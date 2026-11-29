@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { actionCost, isFreeAction, pack, reject } from "@repo/game";
+  import { actionCost, has, hasCompanion, isFreeAction, pack, reject } from "@repo/game";
   import type {
     Action,
     ActionChoice,
@@ -77,6 +77,49 @@
   const refused = (command: Command) =>
     suspended || !canAct || reject(world, snap.phase, command) !== null;
 
+  const STOP_WORDS = new Set([
+    "a",
+    "an",
+    "and",
+    "at",
+    "for",
+    "from",
+    "in",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+    "this",
+    "that",
+    "its",
+  ]);
+
+  const contentWords = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length > 2 && !STOP_WORDS.has(word));
+
+  function redundantReason(title: string, requirement: string, reason: string): boolean {
+    const reqNorm = requirement
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    const whyNorm = reason
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    if (reqNorm === whyNorm) return true;
+    if (whyNorm.split(" ").filter(Boolean).length < 5) return false;
+    const known = new Set([...contentWords(title), ...contentWords(requirement)]);
+    return contentWords(reason).every(
+      (word) => known.has(word) || known.has(word.replace(/s$/, "")),
+    );
+  }
+
   const rows = $derived(
     menu.map((choice) => {
       const offered = ways(world, choice.actions);
@@ -84,21 +127,24 @@
       const target = only ? actionTarget(world, only) : null;
       const summary = offerDetail(world, offered);
       const detail = summary ?? (only ? actionDetail(world, only) : sharedCost(world, offered));
+      const open = live && choice.actions.length > 0;
+      const title = live && target ? actionAt(choice.a, target) : ACTION_NAMES[choice.a];
+      const requirement = actionText(world, seat, choice.a);
+      const reason = live && !open ? choice.reason : null;
+      const why = reason && !redundantReason(title, requirement, reason) ? reason : null;
       const free =
-        live &&
-        choice.actions.length > 0 &&
-        (isFreeAction(choice.a) ||
-          choice.actions.every((action) => actionCost(world, seat, action) === 0));
+        isFreeAction(choice.a) ||
+        (choice.a === "search" && hasCompanion(world, seat, "operative")) ||
+        (choice.a === "drive" &&
+          has(world, seat, "helmsman") &&
+          !game.players[seat]!.used.includes("helmsman")) ||
+        (open && choice.actions.every((action) => actionCost(world, seat, action) === 0));
       return {
         choice,
-        open: live && choice.actions.length > 0,
-        title: live && target ? actionAt(choice.a, target) : ACTION_NAMES[choice.a],
-        text:
-          live && choice.reason
-            ? choice.reason
-            : live && detail?.length
-              ? detail
-              : actionText(world, seat, choice.a),
+        open,
+        title,
+        text: open && detail?.length ? detail : requirement,
+        why,
         count: live && offered.length > 1 && !summary ? offered.length : null,
         free,
       };
@@ -129,7 +175,10 @@
           {#if row.free}<em class="free">free</em>{/if}
           {#if row.count}<em>{row.count}</em>{/if}
         </span>
-        <span class="text" class:why={live && !row.open}><RichText text={row.text} /></span>
+        <span class="text"><RichText text={row.text} /></span>
+        {#if row.why}
+          <span class="text why"><RichText text={row.why} /></span>
+        {/if}
       </span>
     </button>
   </li>
@@ -332,7 +381,8 @@
   }
 
   .unavailable {
-    margin-top: 0.12rem;
+    gap: 0.22rem;
+    margin-top: 0.16rem;
   }
 
   li {
@@ -380,19 +430,24 @@
     background: rgb(227 178 60 / 0.12);
   }
 
-  /* Rows that cannot be taken stay readable, with the reason where the description was. */
+  /* Unavailable rows stay readable, listing their requirements with the blocker underneath. */
   li button.closed {
-    opacity: 0.55;
+    align-items: flex-start;
+    padding: 0.18rem 0.3rem;
+    opacity: 0.72;
     cursor: default;
   }
 
   li button.closed :global(.icon) {
+    margin-top: 0.1rem;
     filter: grayscale(0.85);
+    opacity: 0.8;
   }
 
   .words {
     display: flex;
     flex-direction: column;
+    gap: 0.08rem;
     min-width: 0;
   }
 
@@ -424,11 +479,16 @@
   .text {
     color: var(--muted);
     font-size: 0.7rem;
-    line-height: 1.1;
+    line-height: 1.15;
+  }
+
+  li button.closed .text:not(.why) {
+    color: color-mix(in srgb, var(--ink) 74%, var(--muted));
   }
 
   .text.why {
     color: var(--warn);
+    font-size: 0.68rem;
     font-style: italic;
   }
 

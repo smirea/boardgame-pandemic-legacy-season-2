@@ -7,12 +7,14 @@ export {
   actionCost,
   actionGate,
   actionIds,
+  centerCost,
   checkAction,
   checkEdge,
   hasAction,
   isFreeAction,
   routeCost,
   suppliesMade,
+  towerCost,
 } from "./actions";
 export type { Decide, Play } from "./plays";
 export { playDetail } from "./plays";

@@ -1,14 +1,19 @@
 import {
+  breakthrough,
+  centerCost,
   characterAt,
   cityDef,
   handLimit,
   has,
+  hasCompanion,
   pack,
+  reconned,
   revealDone,
   routeCost,
   sealDef,
   SEAT_IDS,
   suppliesMade,
+  towerCost,
 } from "@repo/game";
 import type {
   Action,
@@ -91,69 +96,221 @@ export const ACTION_NAMES: Record<Action["a"], string> = {
   carry: "Carry cubes over",
 };
 
-/** What a kind of action does for this character, where an ability or piece count changes it. */
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count}\u00a0${count === 1 ? one : many}`;
+
+const leftTag = (count: number) => (count <= 2 ? ` (${count} left)` : "");
+
+/** What a kind of action requires and does for this character, reflecting costs, modifiers and piece limits. */
 export function actionText(world: World, seat: SeatId, a: Action["a"]): string {
-  if (a === "deliver" && has(world, seat, "courier")) return "Put carried cubes here or next door";
-  if (a === "selfInject") {
-    const left = Math.max(0, pack.numbers.selfInfectDoses - world.campaign.dosesUsed);
-    return `Carry the sample, taking a scar (${left} of ${pack.numbers.selfInfectDoses} doses left)`;
-  }
-  const pieces = world.game?.pieces;
-  if (pieces) {
-    if (a === "buildCenter") {
-      if (pieces.center === 0) return "Discard cards of its colour to move a center here (0 left)";
-      if (pieces.center <= 2) return `${ACTION_TEXT.buildCenter} (${pieces.center} left)`;
-    } else if (a === "buildTower") {
-      if (pieces.tower === 0) return "Spend cubes to move a tower here (0 left)";
-      if (pieces.tower <= 2) return `${ACTION_TEXT.buildTower} (${pieces.tower} left)`;
-    } else if (a === "buildShelter") {
-      if (pieces.shelter === 0) return "Move an existing shelter to this city (0 left)";
-      if (pieces.shelter <= 2) return `${ACTION_TEXT.buildShelter} (${pieces.shelter} left)`;
+  const game = world.game;
+  if (!game) return ACTION_TEXT[a];
+  const me = game.players[seat]!;
+  const here = me.location;
+  const def = cityDef(here);
+  const loc = game.locations[here]!;
+  const character = world.campaign.characters[me.character]!;
+  const hasCarrier = Object.values(world.campaign.characters).some(
+    (entry) => entry.carrier && !entry.dead,
+  );
+
+  switch (a) {
+    case "drive":
+      return character.carrier
+        ? "Move to a neighbour; discard a matching City card to enter a city"
+        : ACTION_TEXT.drive;
+    case "makeSupplies": {
+      const pile = has(world, seat, "immunologist") ? "reserve" : "stockpile";
+      const opal = breakthrough(world.campaign, "opal");
+      const atOpalSite = opal && (def.kind === "haven" || loc.center);
+      const base = atOpalSite
+        ? `Take 2\u00a0cubes from the ${pile}`
+        : opal
+          ? `Take 1\u00a0cube from the ${pile} (2 at a haven or supply center)`
+          : `Take 1\u00a0cube from the ${pile}`;
+      return has(world, seat, "embezzler") ? `${base}; 1 goes to reserve` : base;
     }
+    case "produce":
+      return world.campaign.month === 0
+        ? "At a haven or supply center, discard Produce Supplies to fill it to population"
+        : ACTION_TEXT.produce;
+    case "deliver": {
+      const where = has(world, seat, "courier")
+        ? "here or in an adjacent location"
+        : "in your location";
+      const keep = has(world, seat, "hoarder") ? " (must keep 2\u00a0cubes)" : "";
+      return `Place carried cubes ${where}${keep}`;
+    }
+    case "share":
+      return has(world, seat, "instructor") && !me.used.includes("instructor")
+        ? "With a player here, share this city's City card or give any card (1/turn)"
+        : ACTION_TEXT.share;
+    case "buildCenter": {
+      const cost = centerCost(world, seat, false);
+      const alt = has(world, seat, "laborer")
+        ? ` (or ${centerCost(world, seat, true)} + 2\u00a0carried cubes)`
+        : "";
+      const left = game.pieces.center;
+      const move = left === 0;
+      if (def.kind === "city" && def.color && !loc.center) {
+        const cards = `${cost}\u00a0${def.color} City card${cost === 1 ? "" : "s"}`;
+        return move
+          ? `Discard ${cards}${alt} to move a supply center here (0 left)`
+          : `Discard ${cards}${alt} to build a supply center${leftTag(left)}`;
+      }
+      const cards = `${cost}\u00a0City card${cost === 1 ? "" : "s"} of its colour`;
+      return move
+        ? `In a city without a supply center, discard ${cards}${alt} to move one here (0 left)`
+        : `In a city without a supply center, discard ${cards}${alt}${leftTag(left)}`;
+    }
+    case "recon": {
+      const scout = has(world, seat, "scout");
+      const mod = (has(world, seat, "xenophobia") ? 1 : 0) - (has(world, seat, "outrider") ? 1 : 0);
+      const modNote = mod > 0 ? " (+1 card)" : mod < 0 ? " (−1 card)" : "";
+      const routesHere = pack.reconRoutes.filter(
+        (route) =>
+          route.city === here &&
+          world.campaign.routes.includes(route.id) &&
+          !reconned(world.campaign, route),
+      );
+      if (routesHere.length === 1) {
+        const route = routesHere[0]!;
+        const needed = Math.max(1, route.count + mod);
+        const cards = route.unique
+          ? `${needed} different ${route.color} City card${needed === 1 ? "" : "s"}`
+          : `${needed}\u00a0${route.color} City card${needed === 1 ? "" : "s"}`;
+        const center = route.needsCenter && !scout ? " with a supply center" : "";
+        return `At ${cityName(here)}${center}, discard ${cards}`;
+      }
+      if (routesHere.length > 1) {
+        const center =
+          routesHere.some((route) => route.needsCenter) && !scout ? " with a supply center" : "";
+        return `At ${cityName(here)}${center}, discard the route's City cards${modNote}`;
+      }
+      const center = scout ? " (no supply center needed)" : " with a supply center";
+      return `At a recon city${center}, discard its City cards${modNote}`;
+    }
+    case "establishLine": {
+      const cost = routeCost(world, seat, "land");
+      return cost === 0
+        ? "From a grid city, draw a land line to a revealed city (0\u00a0cubes)"
+        : `From a grid city, spend ${plural(cost, "carried cube")} to join a revealed city over land`;
+    }
+    case "chartLane": {
+      const cost = routeCost(world, seat, "sea");
+      return cost === 0
+        ? "From a grid port, draw a sea lane to a revealed port (0\u00a0cubes, max 1 red line)"
+        : `From a grid port, spend ${plural(cost, "carried cube")} to join a revealed port (max 1 red line)`;
+    }
+    case "search": {
+      const where = has(world, seat, "lookout") ? "in hand or discard" : "in hand";
+      const extra = has(world, seat, "impatient") ? " (discards the card)" : "";
+      return `With this city's card ${where}, scratch a search box${extra}`;
+    }
+    case "shuttle":
+      return has(world, seat, "fearOfFlying")
+        ? "Fly between on-grid havens and supply centers (discard 1 card if holding any)"
+        : ACTION_TEXT.shuttle;
+    case "buildTower": {
+      const cost = towerCost(world, seat);
+      const spend = cost === 0 ? "0\u00a0cubes" : plural(cost, "carried cube");
+      const left = game.pieces.tower;
+      return left === 0
+        ? `In a city without a satellite tower, spend ${spend} to move one here (0 left)`
+        : `In a city without a satellite tower, spend ${spend} to build one${leftTag(left)}`;
+    }
+    case "transmit":
+      return loc.tower && def.color
+        ? `Give a ${def.color} City card to any player`
+        : ACTION_TEXT.transmit;
+    case "monitor": {
+      const left = pack.frequencies.length - world.campaign.frequenciesUsed.length;
+      return `${ACTION_TEXT.monitor}${leftTag(left)}`;
+    }
+    case "broadcast":
+      return loc.tower && def.color
+        ? `Move 1\u00a0Hollow Man from a ${def.color} city to a neighbour (max 3)`
+        : ACTION_TEXT.broadcast;
+    case "buildShelter": {
+      const left = game.pieces.shelter;
+      const move = left === 0;
+      if (has(world, seat, "vectorControl"))
+        return move
+          ? "In any location without a shelter, move one here — no card needed (0 left)"
+          : `In any location without a shelter, build one — no card needed${leftTag(left)}`;
+      if (hasCompanion(world, seat, "structuralEngineer"))
+        return move
+          ? "In a city without a shelter, discard any City card to move one here (0 left)"
+          : `In a city without a shelter, discard any City card to build one${leftTag(left)}`;
+      if (def.kind === "city" && def.color && !loc.shelter)
+        return move
+          ? `Discard 1\u00a0${def.color} City card to move a shelter here (0 left)`
+          : `Discard 1\u00a0${def.color} City card to build a shelter${leftTag(left)}`;
+      return move
+        ? "In a city without a shelter, discard 1\u00a0City card of its colour to move one here (0 left)"
+        : `${ACTION_TEXT.buildShelter}${leftTag(left)}`;
+    }
+    case "administratorMove":
+      return hasCarrier
+        ? "Once per turn, move any pawn (not the carrier) to another's location"
+        : ACTION_TEXT.administratorMove;
+    case "coordinate":
+      return hasCarrier
+        ? "Move an adjacent pawn (not the carrier) to yours"
+        : ACTION_TEXT.coordinate;
+    case "selfInject": {
+      const left = Math.max(0, pack.numbers.selfInfectDoses - world.campaign.dosesUsed);
+      return `At ${cityName(pack.sampleFrom)}, take the sample and a scar (${left} of ${pack.numbers.selfInfectDoses} doses left)`;
+    }
+    case "transfer":
+      return has(world, seat, "radioOperator")
+        ? "Give or take carried cubes with a player anywhere"
+        : ACTION_TEXT.transfer;
+    default:
+      return ACTION_TEXT[a];
   }
-  return ACTION_TEXT[a];
 }
 
-/** What each kind of action does, in a line short enough to sit beside its name. */
+/** What each kind of action requires and does, in a line short enough to sit beside its name. */
 export const ACTION_TEXT: Record<Action["a"], string> = {
   drive: "Move along a line or lane to a neighbour",
-  sail: "Discard a City card to sail to that port",
-  charter: "Discard this port's card to sail to any port",
-  captainSail: "Discard any City card to sail to a port",
-  makeSupplies: "Take a cube from the stockpile",
-  produce: "Discard Produce Supplies to fill cities",
-  deliver: "Put carried cubes in this city",
-  share: "Give or take this city's card",
-  buildCenter: "Discard cards of its colour to build one",
-  recon: "Discard City cards to open a region",
-  establishLine: "Spend cubes on a line to a city",
-  chartLane: "Spend cubes on a lane to a port",
-  search: "Use a box on this city's card",
-  shuttle: "Fly between havens and supply centers",
-  buildTower: "Spend cubes to raise a tower here",
-  transmit: "Send a City card from a tower",
-  monitor: "At a tower, discard 4 Player cards and scratch a frequency",
-  broadcast: "Move Hollow Men from a tower",
-  buildShelter: "Build a shelter in this city",
-  administratorMove: "Move a pawn to another's location",
-  sabotage: "Discard a City card to remove Hollow Men",
-  broker: "Swap a City card for one of its colour",
-  investigate: "Swap a City card for a discarded one",
-  supply: "Show a grid city's card to supply it",
-  facilitate: "Take a card from a player here",
-  run: "Discard a City card to reach the grid",
-  misinform: "Lead a Hollow Man to a neighbouring city",
-  rehab: "Discard 2 cards to take a stored City card",
-  selfInject: "Carry the sample, taking a scar",
-  pickUp: "Take cubes from this city",
-  transfer: "Give cubes to a player, or take theirs",
-  inoculate: "Store this city's card out of the decks",
-  salvage: "Discard 2 cards to take one back",
-  destroyInfection: "Destroy this city's Infection card",
-  coordinate: "Move a pawn next door to this location",
-  smuggle: "Discard a City card to supply that city",
-  trade: "Swap a City card for one of its colour in the discard pile",
-  carry: "Bring cubes from next door to here",
+  sail: "At a port, discard a City card to sail to that port on your sea route",
+  charter: "At a port, discard its City card to sail to any port on your sea route",
+  captainSail: "At a port, discard any City card to sail on your sea route",
+  makeSupplies: "Take 1\u00a0cube from the stockpile",
+  produce: "At a haven or supply center, discard Produce Supplies to fill here or all grid sites",
+  deliver: "Place carried cubes in your location",
+  share: "With a player in this city, give or take its City card",
+  buildCenter: `In a city without a supply center, discard ${pack.numbers.costs.center}\u00a0City cards of its colour`,
+  recon: "At a recon city with a supply center, discard its City cards",
+  establishLine: `From a grid city, spend ${pack.numbers.costs.line}\u00a0carried cubes to join a revealed city over land`,
+  chartLane: `From a grid port, spend ${pack.numbers.costs.lane}\u00a0carried cubes to join a revealed port (max 1 red line)`,
+  search: "With this city's card in hand, scratch a search box",
+  shuttle: "Fly between on-grid havens and supply centers",
+  buildTower: `In a city without a satellite tower, spend ${pack.numbers.costs.tower}\u00a0carried cubes to build one`,
+  transmit: "At a satellite tower, give a City card of its colour to any player",
+  monitor: "At a satellite tower, discard top 4\u00a0Player cards from the deck and scratch a frequency",
+  broadcast: "At a satellite tower, move 1\u00a0Hollow Man from a city of its colour to a neighbour",
+  buildShelter: "In a city without a shelter, discard 1\u00a0City card of its colour",
+  administratorMove: "Once per turn, move any pawn to another pawn's location",
+  sabotage: "Discard 1\u00a0City card to remove 1\u00a0Hollow Man from a city of its colour",
+  broker: "Discard 1\u00a0City card to take one of its colour from the Player discard",
+  investigate: "Once per turn, discard any card to take a City card from the Player discard",
+  supply: "Once per turn, show a grid city's card to add 1\u00a0cube from the stockpile",
+  facilitate: "Once per turn, take any card from a player in your location",
+  run: "From a haven or supply center, discard any City card to move anywhere on the grid",
+  misinform: "In a city with Hollow Men, move 1\u00a0Hollow Man to a neighbouring city (max 3)",
+  rehab: "Discard 2\u00a0Player cards to take a City card from storage",
+  selfInject: "At Lake Baikal, take the sample and a scar",
+  pickUp: "Take supply cubes from your location",
+  transfer: "Give or take carried cubes with a player here",
+  inoculate: "Store this city's Player card or Infection card from discard",
+  salvage: "Discard 2\u00a0Player cards to take a City card or Produce Supplies from discard",
+  destroyInfection: "Once per turn, destroy this city's Infection card from discard",
+  coordinate: "Move a pawn from an adjacent location to yours",
+  smuggle: "Discard 1\u00a0City card to add 1\u00a0reserve cube to that city",
+  trade: "Discard 1\u00a0City card to take one of its colour from the Player discard",
+  carry: "Move cubes from an adjacent location into yours",
 };
 
 /** Each action's cell in the generated icon strip, `static/actions/icons.webp`, 16 icons wide. */
@@ -360,8 +517,18 @@ export function actionDetail(world: World, action: Action): Rich {
         ? [cardRef(world, action.card), `, ${card.search[action.box]!.scope} box`]
         : [];
     }
-    case "buildTower":
-      return action.moveFrom ? ["Moved from ", cityRef(action.moveFrom)] : [];
+    case "buildTower": {
+      const cost = towerCost(world, game.active);
+      const left = game.pieces.tower;
+      return [
+        ...(cost === 0 ? ["free"] : cubeCount(cost)),
+        ...(action.moveFrom
+          ? [", moved from ", cityRef(action.moveFrom)]
+          : left <= 2
+            ? [` (${left} left)`]
+            : []),
+      ];
+    }
     case "transmit":
       return [cardRef(world, action.card), ` to ${seatName(world, action.to)}`];
     case "monitor":

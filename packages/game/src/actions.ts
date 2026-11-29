@@ -156,13 +156,17 @@ export const OUT_OF_REACH = "Both pawns must be in the same location";
 const shortfall = (ctx: Ctx, city: CityId) =>
   Math.max(0, ctx.campaign.locations[city]!.population - ctx.game.locations[city]!.supplies);
 
-function centerCost(ctx: Ctx, laborer: boolean) {
+function centerCards(ctx: Ctx, laborer: boolean) {
   return (
     (laborer ? numbers.costs.center - 1 : numbers.costs.center) -
     (trait(ctx, "architect") ? 1 : 0) -
     (companion(ctx, "engineer") ? 1 : 0) +
     (trait(ctx, "fastidious") ? 1 : 0)
   );
+}
+
+function towerCubes(ctx: Ctx) {
+  return Math.max(0, numbers.costs.tower - (companion(ctx, "technician") ? 1 : 0));
 }
 
 function edgeCost(ctx: Ctx, kind: EdgeKind) {
@@ -467,7 +471,7 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
         return "Pick cards from your hand";
       const values = cards.map((card) => cardValue(ctx.campaign, card, color, "build"));
       const total = values.reduce((sum, value) => sum + value, 0);
-      const needed = centerCost(ctx, laborer);
+      const needed = centerCards(ctx, laborer);
       if (values.includes(0) || total < needed) return `Needs ${needed} ${color} cards`;
       if (total - Math.min(...values) >= needed) return "That is more cards than needed";
       if (ctx.game.pieces.center > 0) return ok;
@@ -618,15 +622,16 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
   },
   buildTower: {
     check(ctx, { moveFrom }) {
-      if (ctx.def.kind !== "city" || ctx.loc.tower) return "Pick a city without a tower";
+      if (ctx.def.kind !== "city") return "Satellite towers go in cities";
+      if (ctx.loc.tower) return "This city already has a tower";
       if (ctx.game.pieces.tower === 0 && !(moveFrom && ctx.game.locations[moveFrom]?.tower))
         return "Every tower is placed: pick one to move";
       if (ctx.game.pieces.tower > 0 && moveFrom) return "A tower is still in the box";
-      const cost = Math.max(0, numbers.costs.tower - (companion(ctx, "technician") ? 1 : 0));
+      const cost = towerCubes(ctx);
       return ctx.me.supplies >= cost ? ok : `Needs ${cost} cubes on your character`;
     },
     apply(ctx, { moveFrom }) {
-      spendCubes(ctx, Math.max(0, numbers.costs.tower - (companion(ctx, "technician") ? 1 : 0)));
+      spendCubes(ctx, towerCubes(ctx));
       if (moveFrom) ctx.game.locations[moveFrom]!.tower = false;
       else ctx.game.pieces.tower -= 1;
       ctx.loc.tower = true;
@@ -687,12 +692,12 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
         return "Every shelter is placed: pick one to move";
       if (ctx.game.pieces.shelter > 0 && moveFrom) return "A shelter is still in the box";
       if (trait(ctx, "vectorControl")) return ok;
+      if (ctx.def.kind !== "city" || !ctx.def.color) return "Shelters go in cities";
       const held = card ? cityCard(ctx, card) : null;
-      return ctx.def.kind === "city" &&
-        held &&
-        (companion(ctx, "structuralEngineer") || isColor(held, ctx.def.color))
-        ? ok
-        : "Discard a City card of this city's colour";
+      if (held && (companion(ctx, "structuralEngineer") || isColor(held, ctx.def.color))) return ok;
+      return companion(ctx, "structuralEngineer")
+        ? "Needs any City card"
+        : `Needs a ${ctx.def.color} City card`;
     },
     apply(ctx, { card, moveFrom }) {
       if (card && !trait(ctx, "vectorControl")) discardFromHand(ctx.game, ctx.seat, card);
@@ -1154,3 +1159,10 @@ export function applyAction(world: World, seat: SeatId, action: Action) {
 /** Cubes the seat's character would pay to draw a supply line or sea lane right now. */
 export const routeCost = (world: World, seat: SeatId, kind: EdgeKind) =>
   edgeCost(context(world, seat), kind);
+
+/** City cards of the city's colour the seat needs to build a supply center right now. */
+export const centerCost = (world: World, seat: SeatId, laborer = false) =>
+  centerCards(context(world, seat), laborer);
+
+/** Carried cubes the seat's character would pay to build a satellite tower right now. */
+export const towerCost = (world: World, seat: SeatId) => towerCubes(context(world, seat));

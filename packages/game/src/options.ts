@@ -210,6 +210,11 @@ function candidateActions(world: World, seat: SeatId): Action[] {
       }
     }
   }
+  if (!candidates.some((action) => action.a === "buildCenter")) {
+    candidates.push({ a: "buildCenter", cards: [] });
+    if (has(world, seat, "laborer") && me.supplies >= 2)
+      candidates.push({ a: "buildCenter", cards: [], laborer: true });
+  }
   // With every shelter placed, one is moved: each placed shelter is a way to build.
   const shelterMoves =
     game.pieces.shelter > 0
