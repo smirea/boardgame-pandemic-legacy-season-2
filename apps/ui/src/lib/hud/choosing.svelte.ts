@@ -157,6 +157,8 @@ export type ChoosingSource = {
   readonly plays: ReturnType<typeof legalPlays>;
   readonly recons: ReconBox[];
   readonly decides: Decide[];
+  /** True while a Legacy reading or its recap holds the table, so targeting and pending choices wait. */
+  readonly suspended?: boolean;
   owns(seat: SeatId): boolean;
   send(command: Command): void;
   toast(text: string, tone?: string): void;
@@ -223,6 +225,7 @@ export function createChoosing(source: ChoosingSource) {
   const plays = $derived(source.plays);
   const recons = $derived(source.recons);
   const decides = $derived(source.decides);
+  const suspended = $derived(Boolean(source.suspended));
 
   let targeting = $state.raw<Targeting | null>(null);
   let handPick = $state.raw<HandPick | null>(null);
@@ -282,6 +285,7 @@ export function createChoosing(source: ChoosingSource) {
   // event played over it, and it steps aside while an event is being aimed.
   const held = $derived.by((): { targeting: Targeting | null; cardPick: CardPick | null } => {
     const none = { targeting: null, cardPick: null };
+    if (suspended) return none;
     const pending = game?.pending[0];
     if (!pending || !ANSWERED_ON_TABLE.has(pending.t) || !("seat" in pending) || !pending.seat) return none;
     if (!owns(pending.seat)) return none;
@@ -368,13 +372,14 @@ export function createChoosing(source: ChoosingSource) {
       },
     };
   });
-  const currentTargeting = () => targeting ?? (busy() ? null : held.targeting);
-  const currentCardPick = () => cardPick ?? (busy() ? null : held.cardPick);
+  const currentTargeting = () => (suspended ? null : (targeting ?? (busy() ? null : held.targeting)));
+  const currentCardPick = () => (suspended ? null : (cardPick ?? (busy() ? null : held.cardPick)));
   // Whatever was half-chosen belongs to the game state it was chosen in, so UNDO, PLAY, DECIDE or remote changes clear it.
   $effect(() => {
     void live;
     void snap.phase;
     void game;
+    void suspended;
     untrack(dismiss);
   });
   const actionOption = (action: Action): Option => ({
@@ -1231,6 +1236,7 @@ export function createChoosing(source: ChoosingSource) {
     "run",
   ]);
   function cardUses(seat: SeatId, card: CardId): CardUse[] {
+    if (suspended) return [];
     const uses: CardUse[] = [];
     const held = campaign.playerCards[card];
     let hasProduce = false;
@@ -1340,6 +1346,7 @@ export function createChoosing(source: ChoosingSource) {
   // The clicks that led to whatever is half-chosen now, so the studio can write the screen down and make them again.
   let trail: UiStep[] = [];
   function perform(click: UiStep): boolean {
+    if (suspended) return false;
     if (click.t === "start") {
       const choice = actionChoices.find((entry) => entry.a === click.a);
       if (!choice || !live) return false;
@@ -1794,16 +1801,16 @@ export function createChoosing(source: ChoosingSource) {
       return currentTargeting();
     },
     get handPick() {
-      return handPick;
+      return suspended ? null : handPick;
     },
     get dockChoice() {
-      return dockChoice;
+      return suspended ? null : dockChoice;
     },
     get ring() {
-      return ring;
+      return suspended ? null : ring;
     },
     get chooser() {
-      return chooser;
+      return suspended ? null : chooser;
     },
     get cardPick() {
       return currentCardPick();
@@ -1817,7 +1824,7 @@ export function createChoosing(source: ChoosingSource) {
     },
     /** The clicks that led to whatever is half-chosen now, and none when nothing is. */
     get steps(): UiStep[] {
-      return busy() ? trail : [];
+      return !suspended && busy() ? trail : [];
     },
     step,
     cancel,

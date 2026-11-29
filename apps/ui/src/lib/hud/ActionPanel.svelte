@@ -43,6 +43,8 @@
     send: (command: Command) => void;
     /** Destroying a Lockdown card costs a Player card, so the screen asks whose. */
     onlockdown: (card: CardId) => void;
+    /** True while a Legacy reading or its recap holds the table, so turn controls wait. */
+    suspended?: boolean;
   };
 
   let {
@@ -58,6 +60,7 @@
     onchoose,
     send,
     onlockdown,
+    suspended = false,
   }: Props = $props();
 
   let showUnavailable = $state(false);
@@ -71,7 +74,8 @@
 
   const world = $derived(snap.world);
   const game = $derived(world.game!);
-  const refused = (command: Command) => !canAct || reject(world, snap.phase, command) !== null;
+  const refused = (command: Command) =>
+    suspended || !canAct || reject(world, snap.phase, command) !== null;
 
   const rows = $derived(
     menu.map((choice) => {
@@ -114,7 +118,7 @@
     <button
       class:aiming={aiming === row.choice.a}
       class:closed={!row.open}
-      disabled={!row.open}
+      disabled={suspended || !row.open}
       data-action={row.choice.a}
       onclick={() => onchoose(row.choice)}
     >
@@ -205,7 +209,7 @@
         {game.actionsLeft > 0 ? "End actions" : "Draw cards"}
       </button>
       <button
-        disabled={!snap.canUndo}
+        disabled={suspended || !snap.canUndo}
         onclick={() => send({ type: "UNDO", by: player })}
         data-testid="undo">Undo</button
       >
@@ -213,7 +217,7 @@
     {#each lockable as card (card.id)}
       <button
         class="lockdown"
-        disabled={!card.ready}
+        disabled={suspended || !card.ready}
         onclick={() => onlockdown(card.id)}
         data-testid="lockdown">Lockdown: destroy {cityName(card.city)}</button
       >
