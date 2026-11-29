@@ -1179,12 +1179,12 @@
     />
 
     {#if game && seatAt && snap.phase !== "upkeep"}
-      <div class="column left" class:below-goals={goalsAlign === "left"} bind:this={leftColumn}>
+      <div class="column left" class:below-goals={!seatAt.has("tl")} bind:this={leftColumn}>
         {@render seated("tl")}
         {#if seatAt.has("tr")}{@render turnSlot("left")}{/if}
         {@render seated("bl")}
       </div>
-      <div class="column right" class:below-goals={goalsAlign === "right"} bind:this={rightColumn}>
+      <div class="column right" class:below-goals={!seatAt.has("tr")} bind:this={rightColumn}>
         {@render seated("tr")}
         {#if !seatAt.has("tr")}{@render turnSlot("right")}{/if}
         {@render seated("br")}
@@ -1672,7 +1672,7 @@
     align-items: flex-end;
   }
 
-  /* When the objectives sit at an empty top edge, keep that side column's Actions panel and turn desk clear of them. */
+  /* Without a top seat, keep a side column's Actions panel and turn desk clear of the objectives strip above it. */
   .column.below-goals {
     top: 5.2rem;
   }
