@@ -666,23 +666,25 @@
           )
         );
       };
-      const taken = visibleCities.flatMap((city) => {
+      // A box may lie over printed words when nothing on screen is clear, but never over a piece someone clicks.
+      const pieces = visibleCities.map((city) => layout[city.id]!);
+      const print = visibleCities.flatMap((city) => {
         const at = layout[city.id]!;
         const name = anchors.get(city.id);
-        if (!name) return [at];
+        if (!name) return [];
         const half = nameWidth(view.cities[city.id]!.name, city.port, NAME_SIZE) / 2;
-        return [at, ...[-half, 0, half].map((dx) => ({ x: at.x + name.x + dx, z: at.z + name.z }))];
+        return [-half, 0, half].map((dx) => ({ x: at.x + name.x + dx, z: at.z + name.z }));
       });
       if (showStockpile)
         for (const x of [-STOCKPILE_REACH.x, 0, STOCKPILE_REACH.x])
           for (const z of [-STOCKPILE_REACH.north, 0, STOCKPILE_REACH.south])
-            taken.push({ x: STOCKPILE.x + x, z: STOCKPILE.z + z });
+            pieces.push({ x: STOCKPILE.x + x, z: STOCKPILE.z + z });
       for (const note of view.notes) {
         const at = noteSpots.get(note.id);
         if (!at) continue;
         const { width, depth } = noteSize(note.text, NOTE.size, NOTE.width);
         for (const x of [-width / 2, 0, width / 2])
-          for (const z of [-depth / 2, 0, depth / 2]) taken.push({ x: at.x + x, z: at.z + z });
+          for (const z of [-depth / 2, 0, depth / 2]) print.push({ x: at.x + x, z: at.z + z });
       }
       const rects = placeReconBoxes(
         view.recon.map((box) => ({
@@ -690,7 +692,7 @@
           from: layout[box.city]!,
           toward: middleOf(box.reveals),
         })),
-        taken,
+        { pieces, print },
         { width: box.width * unitsPerPixel, depth: box.height * unitsPerPixel },
         inView,
       );

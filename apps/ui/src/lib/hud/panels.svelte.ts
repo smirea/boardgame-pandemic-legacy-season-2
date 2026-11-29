@@ -97,15 +97,38 @@ export function measurePanels(source: PanelSource) {
       covered = sameCovered(next);
       sides = sameSides(reached);
     };
+    // A panel flying in (the Actions panel, the turn desk) is measured where it lands: a transform resizes nothing,
+    // so no observer reports the end of its flight, and a box measured mid-flight leaves the recon boxes under it.
+    let gone = false;
+    let landing = false;
+    const settle = () => {
+      measure();
+      if (landing) return;
+      const flying = panels
+        .flatMap((panel) => panel.getAnimations())
+        .filter(
+          (animation) =>
+            animation.playState !== "finished" &&
+            Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+        );
+      if (!flying.length) return;
+      landing = true;
+      // A delayed intro is a placeholder animation that starts the flight as it ends, so a frame passes first.
+      void Promise.allSettled(flying.map((animation) => animation.finished)).then(() => {
+        landing = false;
+        if (!gone) requestAnimationFrame(() => !gone && settle());
+      });
+    };
     // A measure moves the floating hand, so it waits a frame rather than run inside the observer's own delivery.
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      frame = requestAnimationFrame(settle);
     });
     for (const element of [stage, ...panels]) observer.observe(element);
-    measure();
+    settle();
     return () => {
+      gone = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
     };

@@ -13,14 +13,15 @@ const overlaps = (a: ReconRect, b: ReconRect) =>
 
 /**
  * Where each recon box is printed: beside its city, reaching toward what it reveals (north when it reveals nothing),
- * turned aside as little as it takes to keep clear of the cities and names already on the board and of each other.
- * `size` is a box's footprint in board units at the current zoom, since a box keeps one size on screen. The fitted
+ * turned aside as little as it takes to keep clear of what is already on the board and of each other. `taken` is what
+ * a box must not cover: `pieces` (city discs, the stockpile) that players click, and `print` (names, notes) that it
+ * may lie over when nothing on screen is clear. `size` is a box's footprint in board units at the current zoom, since a box keeps one size on screen. The fitted
  * view frames the cities, not the boxes, so `inView` says whether a box there shows whole in it, clear of the
  * screen's edges and the panels over the board: a box beside a city at the edge of the screen turns inward.
  */
 export function placeReconBoxes(
   boxes: { route: string; from: BoardPoint; toward: BoardPoint | null }[],
-  taken: BoardPoint[],
+  taken: { pieces: BoardPoint[]; print: BoardPoint[] },
   size: { width: number; depth: number },
   inView: (rect: ReconRect) => boolean,
 ): Map<string, ReconRect> {
@@ -30,17 +31,16 @@ export function placeReconBoxes(
     width: rect.width + MARGIN * 2,
     depth: rect.depth + MARGIN * 2,
   });
-  const clearOfPlaced = (rect: ReconRect) => {
-    const padded = pad(rect);
-    return [...placed.values()].every((other) => !overlaps(padded, other));
-  };
-  const clear = (rect: ReconRect) => {
+  const clearOf = (points: BoardPoint[]) => (rect: ReconRect) => {
     const padded = pad(rect);
     return (
-      taken.every((point) => !overlaps(padded, { ...point, width: 0, depth: 0 })) &&
+      points.every((point) => !overlaps(padded, { ...point, width: 0, depth: 0 })) &&
       [...placed.values()].every((other) => !overlaps(padded, other))
     );
   };
+  const clearOfPlaced = clearOf([]);
+  const clearOfPieces = clearOf(taken.pieces);
+  const clear = clearOf([...taken.pieces, ...taken.print]);
   for (const box of boxes) {
     const dx = box.toward ? box.toward.x - box.from.x : 0;
     const dz = box.toward ? box.toward.z - box.from.z : -1;
@@ -58,6 +58,7 @@ export function placeReconBoxes(
     // neighbour: a box that shows whole over a name beats one off the screen, and boxes stay clear of one another.
     const choice =
       spots.find((rect) => inView(rect) && clear(rect)) ??
+      spots.find((rect) => inView(rect) && clearOfPieces(rect)) ??
       spots.find((rect) => inView(rect) && clearOfPlaced(rect)) ??
       spots.find(clear) ??
       spots.find(clearOfPlaced) ??
