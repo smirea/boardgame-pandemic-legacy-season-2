@@ -142,9 +142,17 @@ export function cityHint(city: CityView): HintText {
       tone: city.infection.hollow > 0 ? "bad" : null,
     });
   if (city.stock) {
-    const piles = city.infection
-      ? [`${city.infection.inDeck} in deck`, `${city.infection.discarded} discarded`]
-      : [`${city.stock.inPlay} in the Infection deck`];
+    const piles = !city.onGrid
+      ? city.stock.inPlay
+        ? [`${city.stock.inPlay} in reserve`]
+        : []
+      : city.infection
+        ? [
+            `${city.infection.inDeck} in deck`,
+            `${city.infection.discarded} discarded`,
+            ...(city.infection.gameEnd ? [`${city.infection.gameEnd} at Game End`] : []),
+          ]
+        : [`${city.stock.inPlay} in the Infection deck`];
     if (city.stock.stored) piles.push(`${city.stock.stored} inoculated`);
     rows.push({
       label: "Infection cards",
