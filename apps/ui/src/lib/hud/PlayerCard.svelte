@@ -23,7 +23,7 @@
 
   export const GLYPH = { event: "✦", produce: "▦", epidemic: "☣" } as const;
 
-  export type CityCardCopies = { live: number; discarded: number; trashed: number };
+  export type CityCardCopies = { live: number; discarded: number };
 
   /** The colour a card is known by at a glance: its city's region, or its kind. */
   export function cardColor(card: PlayerCard): string {
@@ -202,12 +202,10 @@
       copiesFromGame?.(card.city) ?? {
         live: cityDef(card.city).playerCards,
         discarded: 0,
-        trashed: 0,
       };
     const parts = [
       counts.live > 0 && `${counts.live} in deck or hand`,
       counts.discarded > 0 && `${counts.discarded} discarded`,
-      counts.trashed > 0 && `${counts.trashed} out of game`,
     ].filter(Boolean);
     return { ...counts, label: parts.join(", ") || "No copies remaining" };
   });
@@ -505,18 +503,6 @@
           {/each}
           {#each { length: cityCopies.discarded } as _, index (`d${index}`)}
             <i class="pip discarded" aria-hidden="true"></i>
-          {/each}
-          {#each { length: cityCopies.trashed } as _, index (`t${index}`)}
-            <svg class="pip-trash" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="M5.5 2.5h5M2.8 4.2h10.4M4.3 4.2l.7 8.4a1.1 1.1 0 0 0 1.1 1h3.8a1.1 1.1 0 0 0 1.1-1l.7-8.4M6.8 6.8v4.3M9.2 6.8v4.3"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.45"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
           {/each}
         </span>
       </span>
@@ -1253,15 +1239,6 @@
     background: transparent;
     box-sizing: border-box;
     opacity: 0.85;
-  }
-
-  .pip-trash {
-    display: block;
-    width: 0.72em;
-    height: 0.72em;
-    flex: none;
-    color: var(--on);
-    opacity: 0.84;
   }
 
   /* === Event cards === */
