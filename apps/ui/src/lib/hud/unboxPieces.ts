@@ -76,7 +76,8 @@ function stowOf(unlock: BriefedUnlock): Stow {
       if (unlock.rule === "storage" || unlock.rule === "epidemicFromStorage")
         return to("mechanic", "storage", "box");
       if (unlock.rule === "hollowSetup") return to("mechanic", "hollow", "infectionDeck", "box");
-      if (unlock.rule === "labBreakthroughs") return to("mechanic", "labs", "box");
+      if (unlock.rule === "labBreakthroughs" || unlock.rule === "carrier")
+        return to("mechanic", "labs", "box");
       return to("mechanic", "campaignStatus", "box");
     default:
       return to("box", "box");

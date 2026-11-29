@@ -1,23 +1,28 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { breakthrough, LABS } from "@repo/game";
-  import type { Campaign, CityId } from "@repo/game";
+  import { breakthrough, LABS, pack } from "@repo/game";
+  import type { CityId, World } from "@repo/game";
   import type { CitySpot } from "#lib/board/types.ts";
   import { cityName } from "./labels.svelte.ts";
   import RichText from "./RichText.svelte";
   import TopTip from "./TopTip.svelte";
 
-  type LabId = keyof typeof LABS;
+  type BreakthroughLabId = keyof typeof LABS;
+  type LabId = BreakthroughLabId | "pearl";
 
   type Props = {
-    campaign: Campaign;
+    world: World;
     /** Discovered lab cities to point at on the board while hovering; never spots undiscovered labs. */
     onspot?: (spots: ReadonlyMap<CityId, CitySpot> | null) => void;
   };
 
-  let { campaign, onspot }: Props = $props();
+  let { world, onspot }: Props = $props();
 
-  const LAB_DEFS: readonly { id: LabId; name: string; ability: string }[] = [
+  const PEARL_CITY = "lake-baikal" as CityId;
+  const JOHANNESBURG = "johannesburg" as CityId;
+  const totalDoses = pack.numbers.selfInfectDoses;
+
+  const BREAKTHROUGH_DEFS: readonly { id: BreakthroughLabId; name: string; ability: string }[] = [
     {
       id: "opal",
       name: "Opal Lab",
@@ -39,24 +44,64 @@
   let open = $state(false);
   let hovered = $state<LabId | null>(null);
 
-  const labs = $derived(
-    LAB_DEFS.map((entry) => {
+  const campaign = $derived(world.campaign);
+  const game = $derived(world.game);
+  const hasCarrier = $derived(campaign.rules.includes("carrier"));
+  const pearlDiscovered = $derived(Boolean(campaign.locations[PEARL_CITY]?.lab) || hasCarrier);
+  const dosesLeft = $derived(Math.max(0, totalDoses - campaign.dosesUsed));
+  const carrierName = $derived.by(() => {
+    if (!game) return null;
+    const holder = game.seats
+      .map((seat) => campaign.characters[game.players[seat]!.character])
+      .find((character) => character?.carrier);
+    return holder?.name ?? null;
+  });
+
+  const pearlAbility = $derived.by(() => {
+    if (!pearlDiscovered) return "Unknown. A possible cure?";
+    if (hasCarrier) {
+      if (carrierName)
+        return `Carried by ${carrierName}. Deliver to a supply center in ${cityName(JOHANNESBURG)}. (${dosesLeft}/${totalDoses} doses left)`;
+      if (dosesLeft > 0)
+        return `Take the sample at ${cityName(PEARL_CITY)} and deliver it to a supply center in ${cityName(JOHANNESBURG)} (${dosesLeft} of ${totalDoses} doses remaining).`;
+      return `No sample doses remaining (0/${totalDoses}).`;
+    }
+    return "Pearl Lab discovered.";
+  });
+
+  const labs = $derived([
+    ...BREAKTHROUGH_DEFS.map((entry) => {
       const discovered = breakthrough(campaign, entry.id);
       const cityId = LABS[entry.id] as CityId;
       return {
-        ...entry,
+        id: entry.id as LabId,
+        name: entry.name,
+        ability: entry.ability,
         discovered,
         cityId: discovered ? cityId : null,
         city: discovered ? cityName(cityId) : null,
+        detail: null as string | null,
       };
     }),
-  );
+    {
+      id: "pearl" as LabId,
+      name: "Pearl Lab",
+      ability: pearlAbility,
+      discovered: pearlDiscovered,
+      cityId: pearlDiscovered ? PEARL_CITY : null,
+      city: pearlDiscovered ? cityName(PEARL_CITY) : null,
+      detail: pearlDiscovered && hasCarrier ? `${dosesLeft}/${totalDoses} doses` : null,
+    },
+  ]);
 
   const discoveredCount = $derived(labs.filter((lab) => lab.discovered).length);
 
   const counterLabel = $derived(
     `Lab breakthroughs: ${discoveredCount} of ${labs.length} discovered (${labs
-      .map((lab) => `${lab.name}: ${lab.city ?? "not discovered yet"}`)
+      .map(
+        (lab) =>
+          `${lab.name}: ${lab.city ? (lab.detail ? `${lab.city}, ${lab.detail}` : lab.city) : "not discovered yet"}`,
+      )
       .join(", ")})`,
   );
 
@@ -97,11 +142,22 @@
             <stop offset="50%" stop-color="#37b371" />
             <stop offset="100%" stop-color="#175d3c" />
           </linearGradient>
-        {:else}
+        {:else if id === "topaz"}
           <linearGradient id={`lab-${scope}-topaz`} x1="20%" y1="5%" x2="80%" y2="95%">
             <stop offset="0%" stop-color="#fff2b2" />
             <stop offset="50%" stop-color="#efb034" />
             <stop offset="100%" stop-color="#9e5a0e" />
+          </linearGradient>
+        {:else}
+          <radialGradient id={`lab-${scope}-pearl`} cx="36%" cy="30%" r="68%">
+            <stop offset="0%" stop-color="#fffdf8" />
+            <stop offset="52%" stop-color="#e5def2" />
+            <stop offset="100%" stop-color="#9a93b0" />
+          </radialGradient>
+          <linearGradient id={`lab-${scope}-pearl-shell`} x1="15%" y1="15%" x2="85%" y2="85%">
+            <stop offset="0%" stop-color="#f6f1fc" />
+            <stop offset="55%" stop-color="#cfc6e2" />
+            <stop offset="100%" stop-color="#867e9e" />
           </linearGradient>
         {/if}
       </defs>
@@ -138,7 +194,7 @@
         />
         <circle class="hollow-core" cx="10" cy="10" r="2.7" stroke="var(--jade-hollow)" />
       {/if}
-    {:else}
+    {:else if id === "topaz"}
       <path
         class="body"
         d="M10 1.4 L12.9 7.1 L18.6 10 L12.9 12.9 L10 18.6 L7.1 12.9 L1.4 10 L7.1 7.1 Z"
@@ -149,6 +205,32 @@
         <path class="facet" d="M10 5.4 L12.4 10 L10 14.6 L7.6 10 Z" />
         <path class="glint" d="M10 5.4 L12.4 10 L10 9.6 L7.6 10 Z" />
       {/if}
+    {:else}
+      <circle
+        class="body"
+        cx="10"
+        cy="8.1"
+        r="4.9"
+        fill={discovered ? `url(#lab-${scope}-pearl)` : "var(--hollow-fill)"}
+        stroke={discovered ? "var(--pearl-stroke)" : "var(--pearl-hollow)"}
+      />
+      {#if discovered}
+        <ellipse
+          class="glint"
+          cx="8.1"
+          cy="6.4"
+          rx="1.55"
+          ry="1.05"
+          transform="rotate(-28 8.1 6.4)"
+        />
+        <path class="pearl-rim" d="M6.5 10.6 A3.9 3.9 0 0 0 13.4 10.1" />
+      {/if}
+      <path
+        class="body"
+        d="M2.4 11.6 C3.4 16 6.4 18.3 10 18.3 C13.6 18.3 16.6 16 17.6 11.6 C15.4 13.8 12.9 14.9 10 14.9 C7.1 14.9 4.6 13.8 2.4 11.6 Z"
+        fill={discovered ? `url(#lab-${scope}-pearl-shell)` : "var(--hollow-fill)"}
+        stroke={discovered ? "var(--pearl-stroke)" : "var(--pearl-hollow)"}
+      />
     {/if}
   </svg>
 {/snippet}
@@ -160,13 +242,16 @@
   ping="hud:labs"
   label={counterLabel}
   title="Lab breakthroughs"
-  width="23.5rem"
+  width="24rem"
   align="left"
   bind:open
   {@attach feedback("Lab breakthroughs", () => ({
     discovered: labs.filter((lab) => lab.discovered).map((lab) => lab.id),
     undiscovered: labs.filter((lab) => !lab.discovered).map((lab) => lab.id),
     hovered,
+    ...(pearlDiscovered && hasCarrier
+      ? { pearlDosesLeft: dosesLeft, pearlCarrier: carrierName }
+      : {}),
   }))}
 >
   {#snippet counter()}
@@ -177,7 +262,7 @@
           class:discovered={lab.discovered}
           class:hovered={hovered === lab.id}
           role="img"
-          aria-label={`${lab.name}: ${lab.city ?? "not discovered yet"}`}
+          aria-label={`${lab.name}: ${lab.city ? (lab.detail ? `${lab.city} (${lab.detail})` : lab.city) : "not discovered yet"}`}
           data-lab={lab.id}
           data-testid={`lab-${lab.id}`}
           data-discovered={lab.discovered}
@@ -209,11 +294,16 @@
         <div class="lab-body">
           <div class="lab-head">
             <b>{lab.name}</b>
-            {#if lab.city}
-              <span class="status discovered">{lab.city}</span>
-            {:else}
-              <span class="status locked">Not discovered yet</span>
-            {/if}
+            <div class="lab-meta">
+              {#if lab.detail}
+                <span class="status doses">{lab.detail}</span>
+              {/if}
+              {#if lab.city}
+                <span class="status discovered">{lab.city}</span>
+              {:else}
+                <span class="status locked">Not discovered yet</span>
+              {/if}
+            </div>
           </div>
           <p class="ability"><RichText text={lab.ability} /></p>
         </div>
@@ -231,6 +321,8 @@
     --jade-hollow: rgb(118 190 148 / 0.48);
     --topaz-stroke: #ffe799;
     --topaz-hollow: rgb(224 180 96 / 0.48);
+    --pearl-stroke: #f4effc;
+    --pearl-hollow: rgb(210 202 232 / 0.5);
 
     display: inline-flex;
     align-items: center;
@@ -275,6 +367,12 @@
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
   }
 
+  .lab-slot.discovered[data-lab="pearl"] {
+    border-color: rgb(224 216 244 / 0.52);
+    background: radial-gradient(circle at 50% 45%, rgb(196 186 226 / 0.28), rgb(28 25 36 / 0.88));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+  }
+
   .lab-slot.hovered {
     transform: translateY(-1px);
   }
@@ -294,6 +392,10 @@
 
   .lab-slot.discovered.hovered[data-lab="topaz"] {
     border-color: #ffd97d;
+  }
+
+  .lab-slot.discovered.hovered[data-lab="pearl"] {
+    border-color: #f3ecff;
   }
 
   @container topbar (width < 1000px) {
@@ -345,6 +447,13 @@
     stroke-width: 0.85;
   }
 
+  .glyph .pearl-rim {
+    fill: none;
+    stroke: rgb(255 253 248 / 0.42);
+    stroke-width: 0.85;
+    stroke-linecap: round;
+  }
+
   .glyph .hollow-core {
     fill: none;
     stroke-width: 1.15;
@@ -368,6 +477,8 @@
     --jade-hollow: rgb(36 98 66 / 0.62);
     --topaz-stroke: #8f500b;
     --topaz-hollow: rgb(142 90 22 / 0.62);
+    --pearl-stroke: #5f5778;
+    --pearl-hollow: rgb(104 96 130 / 0.62);
 
     display: grid;
     grid-template-columns: auto 1fr;
@@ -408,6 +519,10 @@
     border-left-color: #bd7a18;
   }
 
+  .lab-row.active[data-lab="pearl"] {
+    border-left-color: #7c7399;
+  }
+
   .tip-icon {
     display: inline-grid;
     place-items: center;
@@ -432,6 +547,11 @@
   .tip-icon.discovered[data-lab="topaz"] {
     border-color: rgb(178 112 20 / 0.38);
     background: rgb(224 156 42 / 0.14);
+  }
+
+  .tip-icon.discovered[data-lab="pearl"] {
+    border-color: rgb(116 108 144 / 0.38);
+    background: rgb(164 154 196 / 0.16);
   }
 
   .tip-icon .glyph {
@@ -459,6 +579,13 @@
     color: var(--slip-ink);
   }
 
+  .lab-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+  }
+
   .status {
     font-size: 0.69rem;
     font-weight: 600;
@@ -471,6 +598,14 @@
     border-radius: 2px;
     background: rgb(61 107 85 / 0.14);
     color: var(--ink-good);
+  }
+
+  .status.doses {
+    padding: 0.04rem 0.36rem;
+    border-radius: 2px;
+    background: rgb(116 108 144 / 0.14);
+    color: #534b6d;
+    font-variant-numeric: tabular-nums;
   }
 
   .status.locked {

@@ -69,7 +69,11 @@
   const dealt = $derived(!snap.phase.startsWith("setup"));
   const nextLegacy = $derived(pack.legacyDeck[campaign.legacyIndex]);
   const legacyLeft = $derived(pack.legacyDeck.length - campaign.legacyIndex);
-  const hasLabs = $derived(campaign.rules.includes("labBreakthroughs"));
+  const hasLabs = $derived(
+    campaign.rules.includes("labBreakthroughs") ||
+      Boolean(campaign.locations["lake-baikal" as CityId]?.lab) ||
+      campaign.rules.includes("carrier"),
+  );
   const hasStorage = $derived(campaign.rules.includes("storage"));
   const hasScanner = $derived(campaign.actions.includes("monitor"));
   const hasHollow = $derived(game !== null && hollowInPlay(campaign));
@@ -93,7 +97,7 @@
     </div>
     <CampaignStatus world={snap.world} onopen={onbox} />
     {#if hasLabs}
-      <LabBreakthroughs {campaign} {onspot} />
+      <LabBreakthroughs world={snap.world} {onspot} />
     {/if}
     {#if hasStorage}
       <StorageDeck {campaign} onopen={onbox} />
