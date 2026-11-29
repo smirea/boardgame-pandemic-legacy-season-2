@@ -1,5 +1,5 @@
 import { pack } from "./content/pack";
-import { openingInfectionsLeft } from "./flow";
+import { onGridCards, openingInfection, openingInfectionsLeft } from "./flow";
 import {
   cityDef,
   grid,
@@ -81,15 +81,21 @@ export type Insights = {
 
 function playerCardsByCity(world: World): Record<CityId, PlayerCardsAt> {
   const game = world.game!;
+  const { campaign } = world;
   const counts: Record<string, PlayerCardsAt> = {};
   const tally = (cards: CardId[], where: keyof PlayerCardsAt) => {
     for (const id of cards) {
-      const card = world.campaign.playerCards[id];
+      const card = campaign.playerCards[id];
       if (card?.kind !== "city") continue;
       const at = (counts[card.city] ??= { inDeck: 0, inHands: 0, discarded: 0 });
       at[where]++;
     }
   };
+  // Until setup deals the hands the deck is not built, but what goes into it is known: every card of a city on the grid.
+  if (game.turn === 0) {
+    tally(onGridCards(world).cityCards, "inDeck");
+    return counts as Record<CityId, PlayerCardsAt>;
+  }
   tally(game.playerDeck.order, "inDeck");
   for (const seat of game.seats) tally(game.players[seat]!.hand, "inHands");
   tally(game.playerDiscard, "discarded");
@@ -114,21 +120,17 @@ export function insights(world: World): Insights | null {
   const game = world.game;
   if (!game) return null;
   const rates = pack.numbers.infectionRates;
-  // Before the opening infection the deck is not built yet, but its contents are known: every card of a city on the grid.
+  // Before the opening infection the deck is not built yet, but its contents are known: what setup will shuffle into it.
   const unbuilt =
     game.infectionDeck.order.length === 0 && game.infectionDiscard.length === 0 && game.turn === 0;
   const opening = unbuilt || (game.turn === 0 && game.infectionsLeft > 0);
-  const onGridNow = grid(world.campaign);
-  const stored = new Set(world.campaign.stored.infection);
-  const openingDeck = Object.values(world.campaign.infectionCards)
-    .filter((card) => card.kind === "city" && onGridNow.has(card.city) && !stored.has(card.id))
-    .map((card) => card.id);
+  const setup = unbuilt ? openingInfection(world) : null;
   // A forsaken city's card is set aside when it comes up and another is flipped, so it takes no share of the odds.
   const infects = (card: CardId) => {
     const found = world.campaign.infectionCards[card];
     return found?.kind !== "city" || !isForsaken(world.campaign, found.city);
   };
-  const layers = unbuilt ? [openingDeck] : game.infectionDeck.strata;
+  const layers = setup ? [setup.deck] : game.infectionDeck.strata;
   const strata = layers.map((stratum) => stratum.filter(infects));
   const hollowSetup = world.campaign.rules.includes("hollowSetup");
   const setupHollows = hollowSetup ? 3 : 0;
@@ -194,7 +196,7 @@ export function insights(world: World): Insights | null {
         cities: countCities(world, stratum),
         cards: stratum.toSorted(),
       })),
-      discard: countCities(world, game.infectionDiscard),
+      discard: countCities(world, setup?.discard ?? game.infectionDiscard),
       gameEnd: countCities(
         world,
         game.gameEndArea.filter((id) => id in world.campaign.infectionCards),

@@ -190,7 +190,7 @@ export function createGame(world: World, seating: { seat: SeatId; character: Cha
   };
 }
 
-function onGridCards(world: World) {
+export function onGridCards(world: World) {
   const { campaign } = world;
   const onGrid = grid(campaign);
   const stored = new Set([...campaign.stored.player, ...campaign.stored.infection]);
@@ -210,9 +210,13 @@ function onGridCards(world: World) {
   };
 }
 
-/** Setup step 4: build the Infection deck. Its opening cards are then flipped one command at a time, so every screen sees each one. */
-export function setupInfection(world: World) {
-  const { campaign, game } = world as { campaign: World["campaign"]; game: Game };
+/** Where setup puts each Infection card: the cards it shuffles into the deck, and those that start in the discard pile. */
+export function openingInfection(world: World): {
+  deck: CardId[];
+  late: CardId[];
+  discard: CardId[];
+} {
+  const { campaign } = world;
   const cards = onGridCards(world);
   // Utopia forced open at December setup arrives through the discard pile, so its cards wait for the first epidemic.
   const forcedLate =
@@ -221,11 +225,19 @@ export function setupInfection(world: World) {
     const card = campaign.infectionCards[id]!;
     return forcedLate && card.kind === "city" && cityDef(card.city).region === UTOPIA_REGION;
   });
-  game.infectionDeck = newDeck(
-    campaign.rng,
-    cards.infection.filter((id) => !late.includes(id)),
-  );
-  game.infectionDiscard = [...cards.hollowCards, ...late];
+  return {
+    deck: cards.infection.filter((id) => !late.includes(id)),
+    late,
+    discard: [...cards.hollowCards, ...late],
+  };
+}
+
+/** Setup step 4: build the Infection deck. Its opening cards are then flipped one command at a time, so every screen sees each one. */
+export function setupInfection(world: World) {
+  const { campaign, game } = world as { campaign: World["campaign"]; game: Game };
+  const { deck, late, discard } = openingInfection(world);
+  game.infectionDeck = newDeck(campaign.rng, deck);
+  game.infectionDiscard = discard;
   if (late.length)
     log(game, {
       t: "note",
