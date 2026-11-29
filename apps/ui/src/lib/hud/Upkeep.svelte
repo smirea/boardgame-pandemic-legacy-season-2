@@ -35,7 +35,15 @@
   const upkeep = $derived(game.upkeep!);
   const outcome = $derived(game.outcome);
 
+  const campaignEnding = $derived(
+    campaign.month === 12 && (campaign.attempt === 2 || outcome?.won === true),
+  );
   const shop = $derived(shopOf(world));
+  const displayShop = $derived.by(() => {
+    if (!campaignEnding) return shop;
+    const priority: Partial<Record<SectionId, number>> = { restore: 0, population: 1 };
+    return shop.toSorted((a, b) => (priority[a.id] ?? 2) - (priority[b.id] ?? 2));
+  });
   const resources = $derived(upkeepResources(world));
   const hasResources = $derived(resources.permanent.length > 0 || resources.upgrades.length > 0);
   let hoveredResource = $state<string | null>(null);
@@ -49,9 +57,9 @@
     shop.find((section) => section.id === id)?.items.filter((item) => item.targets.length).length ??
     0;
   const section = $derived(
-    shop.find((entry) => entry.id === picked) ??
-      shop.find((entry) => buyable(entry.id) > 0) ??
-      shop[0] ??
+    displayShop.find((entry) => entry.id === picked) ??
+      displayShop.find((entry) => buyable(entry.id) > 0) ??
+      displayShop[0] ??
       null,
   );
   const isCardShop = $derived(
@@ -66,9 +74,6 @@
   const myDone = $derived(upkeep.done.includes(player));
   const voters = $derived(tableVoters(world.table, (who) => upkeep.done.includes(who)));
   const waiting = $derived(waitingOn(voters, player));
-  const campaignEnding = $derived(
-    campaign.month === 12 && (campaign.attempt === 2 || outcome?.won === true),
-  );
 
   /** A character's colour is the seat they played this game, else a neutral ink. */
   function characterColor(id: CharacterId) {
@@ -225,8 +230,8 @@
 
   {#if campaignEnding && !aside}
     <div class="finale-note" role="note" data-testid="upkeep-finale-note">
-      <b>Final spending before The Final Reckoning</b> — each +1 population adds +1 pt and restoring
-      a forsaken city adds +6 pts to your final campaign score.
+      <b>Final spending before the finale</b> — restoring a forsaken city adds +6 pts and each +1
+      population adds +1 pt to your final campaign score.
     </div>
   {/if}
 
@@ -238,8 +243,14 @@
         aria-label="Ways to spend"
         data-ping-fallback="upkeep:panel"
       >
-        {#each shop as entry (entry.id)}
+        {#each displayShop as entry (entry.id)}
           {@const open = buyable(entry.id)}
+          {@const scoreHint =
+            campaignEnding && entry.id === "restore"
+              ? "+6 pts"
+              : campaignEnding && entry.id === "population"
+                ? "+1 pt"
+                : null}
           <button
             role="tab"
             aria-selected={entry.id === section.id}
@@ -255,9 +266,11 @@
                 ? entry.placed > 0
                   ? `${entry.placed} placed`
                   : "Nothing now"
-                : entry.items.length > 1
-                  ? `${open} on offer`
-                  : "Open"}</small
+                : scoreHint
+                  ? scoreHint
+                  : entry.items.length > 1
+                    ? `${open} on offer`
+                    : "Open"}</small
             >
           </button>
         {/each}
@@ -391,7 +404,7 @@
     </section>
     <div class="vote">
       <VoteButton
-        label={campaignEnding ? "Finish & tally score" : "Done"}
+        label={campaignEnding ? "Finish spending" : "Done"}
         tally="done"
         {voters}
         on={myDone}

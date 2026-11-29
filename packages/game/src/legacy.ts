@@ -459,19 +459,21 @@ export function applyUnlock(world: World, unlock: Unlock, by?: SeatId) {
 }
 
 /** Reads the next Legacy card, the one given, into the briefing, when it applies to the campaign as it stands. */
-export function readCard(world: World, card: LegacyCardDef) {
+export function readCard(world: World, card: LegacyCardDef, brief = true) {
   const campaign = world.campaign;
   campaign.legacyIndex += 1;
   const applies = !card.when || (card.when === "delivered") === campaign.sampleDelivered;
   if (!applies) return;
-  campaign.briefing.push({
-    t: "card",
-    title: card.title,
-    text: card.text,
-    from: { t: "legacy", card: card.id },
-  });
+  if (brief) {
+    campaign.briefing.push({
+      t: "card",
+      title: card.title,
+      text: card.text,
+      from: { t: "legacy", card: card.id },
+    });
+  }
   for (const unlock of card.unlocks) {
-    briefUnlock(campaign, unlock);
+    if (brief) briefUnlock(campaign, unlock);
     applyUnlock(world, unlock);
   }
 }
@@ -490,7 +492,8 @@ export function readLegacy(world: World, phase: "setup" | "gameEnd" | "finale", 
       if (campaign.legacyIndex >= pack.legacyDeck.length) campaign.legacyHalt = null;
       return;
     }
-    readCard(world, card);
+    // The Campaign End ceremony presents 12-05..12-13 directly rather than Unboxing stowing them into trash.
+    readCard(world, card, phase !== "finale");
     if (card.halt) {
       campaign.legacyHalt = { kind: card.halt, month: campaign.month };
       return;

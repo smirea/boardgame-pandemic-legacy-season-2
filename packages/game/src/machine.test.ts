@@ -2703,11 +2703,12 @@ test("the December finale cards wait until after Step 4 spending and the second 
   world.campaign.attempt = 1;
   readLegacy(world, "finale", false);
   expect(world.campaign.legacyIndex).toBe(finaleStart);
-  // Second December loss (after Step 4) reads down to the last card.
+  // Second December loss (after Step 4) reads down to the last card without queuing Unboxing briefing entries.
   world.campaign.attempt = 2;
   readLegacy(world, "finale", false);
   expect(world.campaign.legacyIndex).toBe(pack.legacyDeck.length);
   expect(world.campaign.legacyHalt).toBeNull();
+  expect(world.campaign.briefing).toEqual([]);
 });
 
 test("finishing December Step 4 spending includes December's result and final population purchases in the score", () => {

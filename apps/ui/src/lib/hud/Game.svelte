@@ -222,18 +222,54 @@
     gameAudio.stop();
     chatter.stop();
   });
+  // Finale cards (12-05..12-13) are presented by CampaignEnd rather than Unboxing, even if an older save carries them.
+  const FINALE_CARDS = new Set([
+    "12-05",
+    "12-06",
+    "12-07",
+    "12-08",
+    "12-09",
+    "12-10",
+    "12-11",
+    "12-12",
+    "12-13",
+  ]);
+  const isFinaleCard = (entry: BriefingEntry) =>
+    entry.t === "card" && entry.from.t === "legacy" && FINALE_CARDS.has(entry.from.card);
+  const inEndPhase = $derived(snap.phase === "upkeep" || snap.phase === "finished");
+  const visibleBriefing = $derived(
+    inEndPhase ? campaign.briefing.filter((entry) => !isFinaleCard(entry)) : campaign.briefing,
+  );
   // A spectator cannot acknowledge a briefing for the table, so closing it is theirs alone.
   let briefingRead = $state("");
-  const briefingKey = $derived(JSON.stringify(campaign.briefing));
-  const briefingOpen = $derived(campaign.briefing.length > 0 && briefingRead !== briefingKey);
+  const briefingKey = $derived(JSON.stringify(visibleBriefing));
+  const briefingOpen = $derived(visibleBriefing.length > 0 && briefingRead !== briefingKey);
+  let ackedFinaleBriefing = "";
+  $effect(() => {
+    if (
+      spectator ||
+      !inEndPhase ||
+      campaign.briefing.length === 0 ||
+      visibleBriefing.length > 0
+    )
+      return;
+    const rawKey = JSON.stringify(campaign.briefing);
+    if (rawKey === ackedFinaleBriefing) return;
+    ackedFinaleBriefing = rawKey;
+    untrack(() => send({ type: "ACK_BRIEFING" }));
+  });
   // Once the whole table is done with a reading, each player keeps what it said until they close it themselves. It
   // is this browser's alone and the game goes on under it — except at game end, where the table votes together
   // before the city population update plays.
   let recap = $state.raw<BriefingEntry[] | null>(null);
+  const rawUpkeepSummary = $derived(
+    snap.phase === "upkeep" ? (game?.upkeep?.summary ?? []) : [],
+  );
+  const filteredUpkeepSummary = $derived(
+    rawUpkeepSummary.filter((entry) => !isFinaleCard(entry)),
+  );
   const upkeepSummary = $derived(
-    snap.phase === "upkeep" && (game?.upkeep?.summary.length ?? 0) > 0
-      ? game!.upkeep!.summary
-      : null,
+    filteredUpkeepSummary.length > 0 ? filteredUpkeepSummary : null,
   );
   const upkeepSummaryDone = $derived(game?.upkeep?.summaryDone ?? []);
   const upkeepSummaryVoters = $derived(
@@ -243,6 +279,21 @@
   const upkeepSummarySeated = $derived(
     tablePlayers(world.table).length === 0 || tablePlayers(world.table).includes(session.player),
   );
+  let ackedFinaleSummary = "";
+  $effect(() => {
+    if (
+      spectator ||
+      rawUpkeepSummary.length === 0 ||
+      filteredUpkeepSummary.length > 0 ||
+      !upkeepSummarySeated ||
+      upkeepSummaryDone.includes(session.player)
+    )
+      return;
+    const rawKey = JSON.stringify(rawUpkeepSummary);
+    if (rawKey === ackedFinaleSummary) return;
+    ackedFinaleSummary = rawKey;
+    untrack(() => send({ type: "SUMMARY_READY", player: session.player, ready: true }));
+  });
   /** A Legacy reading or its summary/recap holds the table, so turn targeting and pending choices wait until it closes. */
   const briefingUp = $derived(briefingOpen || upkeepSummary !== null || recap !== null);
   const monitorChoice = $derived(actionChoices.find((choice) => choice.a === "monitor") ?? null);
@@ -520,14 +571,14 @@
     }),
   );
   let lastBriefing = untrack(() => ({
-    entries: campaign.briefing,
+    entries: visibleBriefing,
     stowing: world.table.briefing.stowing,
   }));
   $effect.pre(() => {
     const now = {
-      entries: campaign.briefing,
+      entries: visibleBriefing,
       stowing: world.table.briefing.stowing,
-      summary: game?.upkeep?.summary.length ?? 0,
+      summary: filteredUpkeepSummary.length,
     };
     const lived = !spectator || announce;
     untrack(() => {
@@ -594,9 +645,9 @@
     }
   });
   // The closing dialog keeps what it said while it fades, so its objectives are still there to fly to the board.
-  let shownBriefing = $state.raw(untrack(() => campaign.briefing));
+  let shownBriefing = $state.raw(untrack(() => visibleBriefing));
   $effect.pre(() => {
-    if (campaign.briefing.length) shownBriefing = campaign.briefing;
+    if (visibleBriefing.length) shownBriefing = visibleBriefing;
   });
 
   const show = new InfectionShow(said.pulse, (cue) => {

@@ -90,7 +90,7 @@
     return { preset, detail, end };
   });
 
-  let startMode = $state<FinaleStage | "upkeep">("opening");
+  let startMode = $state<FinaleStage | "upkeep">("story");
   let active = $state.raw<{
     title: string;
     session: GameSession;
@@ -122,7 +122,7 @@
   const queryStage = params.get("stage") as FinaleStage | "upkeep" | null;
   if (queryPreset) {
     const found = PRESETS.find((entry) => entry.id === queryPreset);
-    if (found) launch(found, queryStage ?? "opening");
+    if (found) launch(found, queryStage ?? "story");
   }
 
   onDestroy(() => active?.session.close());
@@ -150,8 +150,8 @@
         <h1>Campaign Finale &amp; Final Reckoning</h1>
         <p class="lead">
           Launch any ending scenario on the real game screen, starting from December Step 4 Upkeep,
-          Act I (“At Last”), the suspenseful Final Reckoning tally, the Epilogue, or the settled
-          Campaign Dossier.
+          Act I (At Last &amp; Sample Outcome), Act II (the Final Reckoning score tally), or Act III
+          (The Fate of Your World).
         </p>
       </div>
     </header>
@@ -160,10 +160,9 @@
       <span>Start at:</span>
       {#each [
         { id: "upkeep", label: "December Upkeep → Finale" },
-        { id: "opening", label: "Act I · At Last (12-05)" },
+        { id: "story", label: "Act I · Story & Outcome" },
         { id: "tally", label: "Act II · Final Reckoning Tally" },
-        { id: "epilogue", label: "Act III · Epilogue" },
-        { id: "summary", label: "Act IV · Campaign Dossier" },
+        { id: "epilogue", label: "Act III · Fate of Your World" },
       ] as const as option (option.id)}
         <button
           type="button"

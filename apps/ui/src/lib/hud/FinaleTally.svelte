@@ -25,13 +25,25 @@
 
   type Props = {
     data: FinaleData;
+    /** Start straight on the sealed breakdown without replaying the animation. */
+    instant?: boolean;
+    /** True when opened from the settled Ending screen to inspect or replay the tally. */
+    revisit?: boolean;
     onspot: (spots: ReadonlyMap<CityId, CitySpot> | null) => void;
     onpulse: (city: CityId, kind: FxKind) => void;
     onrevealEpilogue: () => void;
-    onskip: () => void;
   };
 
-  let { data, onspot, onpulse, onrevealEpilogue, onskip }: Props = $props();
+  let {
+    data,
+    instant = false,
+    revisit = false,
+    onspot,
+    onpulse,
+    onrevealEpilogue,
+  }: Props = $props();
+
+  type HoverRow = "population" | "sample" | "labs" | "forsaken";
 
   const still =
     typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -50,6 +62,7 @@
   let subtotalShown = $state(false);
   let forsakenShown = $state(0);
   let verdictReady = $state(false);
+  let hoveredRow = $state<HoverRow | null>(null);
 
   let deltaPopup = $state<{ text: string; tone: "good" | "bonus" | "bad"; key: number } | null>(
     null,
@@ -120,8 +133,36 @@
       case "heartbeat":
         return "Sealing the Final Reckoning…";
       case "verdict":
-        return `${data.bracket} · Ready to unveil the fate of your world.`;
+        return `${data.bracket} · Hover a row to spotlight cities on the map.`;
     }
+  });
+
+  $effect(() => {
+    if (step !== "verdict") return;
+    const row = hoveredRow;
+    if (!row) {
+      onspot(null);
+      return;
+    }
+    const next = new Map<CityId, CitySpot>();
+    if (row === "population") {
+      for (const group of data.populationGroups) {
+        for (const loc of group.cities) {
+          next.set(loc.city, { tone: "warn", label: `+${loc.population}` });
+        }
+      }
+    } else if (row === "sample" && data.delivered) {
+      next.set("johannesburg" as CityId, { tone: "lab", label: "+100" });
+    } else if (row === "labs") {
+      for (const lab of data.labs) {
+        next.set(lab.city, { tone: "lab", label: "+25" });
+      }
+    } else if (row === "forsaken") {
+      for (const city of data.forsaken) {
+        next.set(city.city, { tone: "danger", label: "−5" });
+      }
+    }
+    onspot(next.size ? next : null);
   });
 
   function clearAsync() {
@@ -202,6 +243,7 @@
   async function runSequence() {
     const id = ++runId;
     clearAsync();
+    hoveredRow = null;
     onspot(null);
 
     step = "intro";
@@ -355,9 +397,10 @@
   }
 
   /** Completes the tally at once without skipping the epilogue reveal. */
-  export function revealAll() {
+  export function revealAll(announce = true) {
     ++runId;
     clearAsync();
+    hoveredRow = null;
     onspot(null);
     monthsShown = data.months.length;
     earlyShown = data.breakdown.earlyWins.count;
@@ -374,7 +417,7 @@
     deltaPopup = null;
     step = "verdict";
     verdictReady = true;
-    if (!still) {
+    if (announce && !still) {
       sfxReckoning("verdict", data.triumphant ? 1 : 0);
       ambientMusic.accent(data.triumphant ? "triumph" : "setback");
     }
@@ -387,7 +430,8 @@
   }
 
   onMount(() => {
-    void runSequence();
+    if (instant || still) revealAll(false);
+    else void runSequence();
   });
 
   onDestroy(() => {
@@ -413,8 +457,8 @@
 >
   <header class="head">
     <div class="title-block">
-      <span class="kicker">LEGACY CARD 12-08 · THE FINAL RECKONING</span>
-      <h1>Calculating the Fate of Your World</h1>
+      <span class="kicker">THE FINAL RECKONING</span>
+      <h1>{step === "verdict" ? "Final Campaign Score" : "Calculating the Fate of Your World"}</h1>
       <p class="status" aria-live="polite">{statusLine}</p>
     </div>
 
@@ -513,6 +557,12 @@
       class:waiting={!reached("population")}
       class:active={step === "population"}
       class:done={reached("sample")}
+      class:spot-ready={step === "verdict" && data.populationGroups.length > 0}
+      class:spot-lit={hoveredRow === "population"}
+      role="group"
+      onpointerenter={() =>
+        step === "verdict" && data.populationGroups.length > 0 && (hoveredRow = "population")}
+      onpointerleave={() => hoveredRow === "population" && (hoveredRow = null)}
       {@attach feedback("World population row", () => ({ popShown, regionsShown }))}
     >
       <div class="row-top">
@@ -548,6 +598,11 @@
         class:waiting={!reached("sample")}
         class:active={step === "sample"}
         class:done={reached("labs")}
+        class:spot-ready={step === "verdict" && data.delivered}
+        class:spot-lit={hoveredRow === "sample"}
+        role="group"
+        onpointerenter={() => step === "verdict" && data.delivered && (hoveredRow = "sample")}
+        onpointerleave={() => hoveredRow === "sample" && (hoveredRow = null)}
         {@attach feedback("Sample bonus row", () => ({ delivered: data.delivered, sampleShown }))}
       >
         <div class="row-top">
@@ -578,6 +633,11 @@
         class:waiting={!reached("labs")}
         class:active={step === "labs"}
         class:done={reached("subtotal")}
+        class:spot-ready={step === "verdict" && data.labs.length > 0}
+        class:spot-lit={hoveredRow === "labs"}
+        role="group"
+        onpointerenter={() => step === "verdict" && data.labs.length > 0 && (hoveredRow = "labs")}
+        onpointerleave={() => hoveredRow === "labs" && (hoveredRow = null)}
         {@attach feedback("Laboratories row", () => ({ labsShown, points: labPointsShown }))}
       >
         <div class="row-top">
@@ -638,6 +698,12 @@
       class:waiting={!reached("penalties")}
       class:active={step === "penalties"}
       class:done={reached("heartbeat")}
+      class:spot-ready={step === "verdict" && data.forsaken.length > 0}
+      class:spot-lit={hoveredRow === "forsaken"}
+      role="group"
+      onpointerenter={() =>
+        step === "verdict" && data.forsaken.length > 0 && (hoveredRow = "forsaken")}
+      onpointerleave={() => hoveredRow === "forsaken" && (hoveredRow = null)}
       {@attach feedback("Forsaken penalties row", () => ({ forsakenShown, points: forsakenPointsShown }))}
     >
       <div class="row-top">
@@ -691,16 +757,31 @@
           <strong>{data.bracket}</strong>
         </div>
         {#if verdictReady}
-          <button
-            type="button"
-            class="primary-cta"
-            onclick={onrevealEpilogue}
-            data-testid="reveal-epilogue"
-            in:fade={{ duration: 220 }}
-          >
-            Reveal the Fate of Your World <kbd>Space</kbd>
-            <Beacon gap="0.18rem" turns={4} />
-          </button>
+          <div class="verdict-actions" in:fade={{ duration: 220 }}>
+            {#if revisit}
+              <button
+                type="button"
+                class="quiet-btn"
+                onclick={() => void runSequence()}
+                data-testid="tally-replay-animation"
+              >
+                ↻ Replay animation
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="primary-cta"
+              onclick={onrevealEpilogue}
+              data-testid="reveal-epilogue"
+            >
+              {#if revisit}
+                Back to Ending <kbd>Space</kbd>
+              {:else}
+                Reveal the Fate of Your World <kbd>Space</kbd>
+                <Beacon gap="0.18rem" turns={4} />
+              {/if}
+            </button>
+          </div>
         {/if}
       </div>
     {:else}
@@ -708,18 +789,10 @@
         <button
           type="button"
           class="quiet-btn"
-          onclick={revealAll}
+          onclick={() => revealAll()}
           data-testid="tally-reveal-all"
         >
           Reveal final score <kbd>Space</kbd>
-        </button>
-        <button
-          type="button"
-          class="quiet-btn muted"
-          onclick={onskip}
-          data-testid="tally-skip-dossier"
-        >
-          Skip to dossier
         </button>
       </div>
     {/if}
@@ -939,6 +1012,15 @@
 
   .row.done {
     border-left-color: rgb(141 181 156 / 0.52);
+  }
+
+  .row.spot-ready {
+    cursor: default;
+  }
+
+  .row.spot-lit {
+    border-color: rgb(226 195 106 / 0.55);
+    background: rgb(42 35 23 / 0.82);
   }
 
   .row.subtotal-row {
@@ -1255,6 +1337,14 @@
     font-size: 1.24rem;
     font-weight: 400;
     color: #fff4d8;
+  }
+
+  .verdict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.55rem;
   }
 
   .primary-cta {

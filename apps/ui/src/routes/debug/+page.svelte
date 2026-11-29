@@ -20,7 +20,7 @@
     {
       href: "/debug/finale",
       name: "Campaign finale",
-      text: "Preview the end-of-campaign ceremony, the suspenseful Final Reckoning tally, and the Campaign Dossier for every score bracket and sample outcome — including starting from December Step 4 Upkeep.",
+      text: "Preview the 3-act campaign finale (At Last & Sample Outcome, the single animated Final Reckoning tally, and the Fate of Your World ending) for every score bracket and sample outcome — including starting from December Step 4 Upkeep.",
     },
     {
       href: "/debug/story-mode",

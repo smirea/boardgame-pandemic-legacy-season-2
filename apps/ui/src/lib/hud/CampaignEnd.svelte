@@ -11,19 +11,23 @@
   import LegacyCard from "#lib/cards/LegacyCard.svelte";
   import { onButton, typing } from "#lib/keys.ts";
   import { LS } from "#lib/storage.ts";
-  import { CAST } from "#lib/story/cast.ts";
+  import { CAST, type SpeakerId } from "#lib/story/cast.ts";
   import { STORY_SCENES } from "#lib/story/script.ts";
   import { voicePlayer } from "#lib/story/voice.svelte.ts";
   import { buildFinaleData } from "./campaignEnd.ts";
   import CloseButton from "./CloseButton.svelte";
-  import FinaleFateMeter from "./FinaleFateMeter.svelte";
   import FinaleTally from "./FinaleTally.svelte";
-  import LabGemIcon from "./LabGemIcon.svelte";
   import Portrait from "./Portrait.svelte";
   import { keep } from "./viewState.ts";
 
-  export type FinaleStage = "opening" | "outcome" | "tally" | "epilogue" | "summary";
-  type SummaryTab = "year" | "crew" | "cards";
+  export type FinaleStage = "story" | "tally" | "epilogue";
+  type KeepsakeTab = "year" | "crew" | "cards";
+  type StoryLine = {
+    id: string;
+    speaker: SpeakerId;
+    text: string;
+    phase: "atLast" | "outcome";
+  };
 
   type Props = {
     campaign: Campaign;
@@ -64,43 +68,59 @@
 
   function pickInitialStage(): FinaleStage {
     if (startStage) return startStage;
-    if (spectator) return "summary";
-    if (live) return "opening";
-    if (still) return "summary";
-    return LS.get("finaleSeen", "") === data.fingerprint ? "summary" : "opening";
+    if (spectator || still) return "epilogue";
+    if (live) return "story";
+    return LS.get("finaleSeen", "") === data.fingerprint ? "epilogue" : "story";
   }
 
-  let stage = $state<FinaleStage>(untrack(pickInitialStage));
-  let outcomeBeat = $state(0);
-  let tab = $state<SummaryTab>("year");
+  const initialStage = untrack(pickInitialStage);
+  let stage = $state<FinaleStage>(initialStage);
+  let storyBeat = $state(0);
+  let tab = $state<KeepsakeTab>("year");
   let tallyRun = $state(0);
-  let hoveredRow = $state<"population" | "sample" | "labs" | "forsaken" | null>(null);
+  let tallyInstant = $state(false);
+  let tallyRevisit = $state(false);
+  let playEpoch = $state(0);
+  // Only voice the epilogue automatically when arriving fresh from the tally (or explicitly launched at epilogue in debug).
+  let epiloguePendingVoice = $state(
+    untrack(() => !spectator && (startStage === "epilogue" || initialStage !== "epilogue")),
+  );
   let inspectedCard = $state<{ card: LegacyCardDef; side: "a" | "b"; caption: string } | null>(
     null,
   );
   let tallyRef = $state<FinaleTally>();
   let beatTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastVoicedKey = "";
 
   keep(
     "campaign-end",
-    () => ({ stage, outcomeBeat, tab }),
+    () => ({ stage, storyBeat, tab }),
     (saved) => {
-      stage = saved.stage;
-      outcomeBeat = saved.outcomeBeat;
-      tab = saved.tab;
+      if (saved.stage === "story" || saved.stage === "tally" || saved.stage === "epilogue")
+        stage = saved.stage;
+      if (typeof saved.storyBeat === "number") storyBeat = saved.storyBeat;
+      if (saved.tab === "year" || saved.tab === "crew" || saved.tab === "cards") tab = saved.tab;
     },
   );
 
-  const openingScene = STORY_SCENES["12-05"]!;
-  const outcomeScene = $derived(STORY_SCENES[data.outcomeCardId]!);
-  const activeOutcomeBeat = $derived(
-    outcomeScene.beats[outcomeBeat] ?? outcomeScene.beats[0]!,
-  );
+  const storyLines = $derived.by((): StoryLine[] => {
+    const opening = STORY_SCENES["12-05"]!.beats[0]!;
+    const outcome = STORY_SCENES[data.outcomeCardId]!.beats;
+    return [
+      { id: opening.id, speaker: opening.speaker, text: opening.text, phase: "atLast" },
+      ...outcome.map((beat) => ({
+        id: beat.id,
+        speaker: beat.speaker,
+        text: beat.text,
+        phase: "outcome" as const,
+      })),
+    ];
+  });
+
+  const activeLine = $derived(storyLines[storyBeat] ?? storyLines[0]!);
   const outcomeLeft = $derived(CAST.mara);
   const outcomeRight = $derived(data.delivered ? CAST.amaya : CAST.tomas);
-  const outcomeCard = $derived(data.cards[1]!.card);
-  const openingCard = $derived(data.cards[0]!.card);
-  const tierCard = $derived(data.cards[3]!.card);
+  const isFinalStoryBeat = $derived(storyBeat >= storyLines.length - 1);
 
   function clearBeatTimer() {
     if (beatTimer !== null) {
@@ -113,26 +133,59 @@
     if (!spectator) LS.set({ finaleSeen: data.fingerprint });
   }
 
-  function go(next: FinaleStage) {
+  function openTally(instant = false, revisit = false) {
     clearBeatTimer();
     voicePlayer.stop();
     onspot(null);
     inspectedCard = null;
-    hoveredRow = null;
-    if (next === "outcome") outcomeBeat = 0;
-    if (next === "tally") tallyRun += 1;
-    if (next === "summary") markSeen();
-    if (!still && (next === "outcome" || next === "epilogue")) sfxCardFlip();
-    stage = next;
+    tallyInstant = instant;
+    tallyRevisit = revisit;
+    tallyRun += 1;
+    stage = "tally";
   }
 
-  function advanceOutcome() {
+  function enterEpilogue() {
     clearBeatTimer();
     voicePlayer.stop();
-    if (outcomeBeat < outcomeScene.beats.length - 1) {
-      outcomeBeat += 1;
+    onspot(null);
+    inspectedCard = null;
+    const returningFromBreakdown = tallyRevisit;
+    tallyRevisit = false;
+    tallyInstant = false;
+    if (!returningFromBreakdown && !still) sfxCardFlip();
+    markSeen();
+    stage = "epilogue";
+  }
+
+  function replayFinale() {
+    clearBeatTimer();
+    voicePlayer.stop();
+    onspot(null);
+    inspectedCard = null;
+    storyBeat = 0;
+    tallyInstant = false;
+    tallyRevisit = false;
+    epiloguePendingVoice = !spectator;
+    lastVoicedKey = "";
+    playEpoch += 1;
+    stage = "story";
+  }
+
+  function selectStoryBeat(index: number) {
+    clearBeatTimer();
+    voicePlayer.stop();
+    lastVoicedKey = "";
+    storyBeat = Math.max(0, Math.min(storyLines.length - 1, index));
+    playEpoch += 1;
+  }
+
+  function advanceStory() {
+    clearBeatTimer();
+    voicePlayer.stop();
+    if (storyBeat < storyLines.length - 1) {
+      storyBeat += 1;
     } else {
-      go("tally");
+      openTally(false, false);
     }
   }
 
@@ -142,77 +195,61 @@
     voicePlayer.play(beatId);
   }
 
-  // Tell Game.svelte when narration is speaking so ambient music ducks gracefully under the voices.
+  // Duck ambient music while narration is actively speaking, then let it swell back once the ending settles.
   $effect(() => {
-    onvoicing?.(stage === "opening" || stage === "outcome" || stage === "epilogue");
+    const voicing =
+      stage === "story" ||
+      (stage === "epilogue" && voicePlayer.playingId === data.epilogueVoiceId);
+    onvoicing?.(voicing);
   });
 
-  // Trigger stage-appropriate voiceovers and board spotlights for opening, outcome, and epilogue.
+  // Trigger each voice clip strictly once per stage/beat transition; never tracks `campaign` or `data` references.
   $effect(() => {
     const current = stage;
-    const beatIdx = outcomeBeat;
-    const delivered = data.delivered;
-    const epilogueVoice = data.epilogueVoiceId;
-    const scene = outcomeScene;
+    const beatIdx = storyBeat;
+    const epoch = playEpoch;
+    const shouldVoiceEpilogue = epiloguePendingVoice;
     clearBeatTimer();
 
-    return untrack(() => {
+    untrack(() => {
       if (spectator) return;
 
-      if (current === "opening") {
-        onspot(null);
-        voicePlayer.play(openingScene.beats[0]!.id);
-      } else if (current === "outcome") {
-        const beat = scene.beats[beatIdx];
+      if (current === "story") {
+        const key = `${epoch}:story:${beatIdx}`;
+        if (key === lastVoicedKey) return;
+        lastVoicedKey = key;
+
+        const lines = storyLines;
+        const line = lines[beatIdx];
+        if (!line) return;
+
         if (beatIdx === 0) {
-          ambientMusic.accent(delivered ? "triumph" : "setback");
-          if (delivered) {
+          onspot(null);
+        } else if (beatIdx === 1) {
+          ambientMusic.accent(data.delivered ? "triumph" : "setback");
+          if (data.delivered) {
             onspot(new Map([["johannesburg" as CityId, { tone: "lab", label: "Sample" }]]));
           }
         }
-        if (beat) {
-          voicePlayer.play(beat.id, () => {
-            if (stage === "outcome" && outcomeBeat === beatIdx && beatIdx < scene.beats.length - 1) {
-              beatTimer = setTimeout(() => {
-                if (stage === "outcome" && outcomeBeat === beatIdx) outcomeBeat += 1;
-              }, 850);
-            }
-          });
-        }
+
+        voicePlayer.play(line.id, () => {
+          if (stage === "story" && storyBeat === beatIdx && beatIdx < lines.length - 1) {
+            beatTimer = setTimeout(() => {
+              if (stage === "story" && storyBeat === beatIdx) storyBeat += 1;
+            }, 700);
+          }
+        });
       } else if (current === "epilogue") {
         onspot(null);
-        voicePlayer.play(epilogueVoice);
+        markSeen();
+        if (!shouldVoiceEpilogue) return;
+        const key = `${epoch}:epilogue`;
+        if (key === lastVoicedKey) return;
+        lastVoicedKey = key;
+        epiloguePendingVoice = false;
+        voicePlayer.play(data.epilogueVoiceId);
       }
     });
-  });
-
-  // In the settled Campaign Dossier, hovering a score row spotlights those exact locations on the live map.
-  $effect(() => {
-    if (stage !== "summary") return;
-    const row = hoveredRow;
-    if (!row) {
-      onspot(null);
-      return;
-    }
-    const next = new Map<CityId, CitySpot>();
-    if (row === "population") {
-      for (const group of data.populationGroups) {
-        for (const loc of group.cities) {
-          next.set(loc.city, { tone: "warn", label: `+${loc.population}` });
-        }
-      }
-    } else if (row === "sample" && data.delivered) {
-      next.set("johannesburg" as CityId, { tone: "lab", label: "+100" });
-    } else if (row === "labs") {
-      for (const lab of data.labs) {
-        next.set(lab.city, { tone: "lab", label: "+25" });
-      }
-    } else if (row === "forsaken") {
-      for (const city of data.forsaken) {
-        next.set(city.city, { tone: "danger", label: "−5" });
-      }
-    }
-    onspot(next.size ? next : null);
   });
 
   onDestroy(() => {
@@ -230,18 +267,12 @@
       return;
     }
     if ((event.key === " " || event.key === "Enter") && !onButton(event)) {
-      if (stage === "opening") {
+      if (stage === "story") {
         event.preventDefault();
-        go("outcome");
-      } else if (stage === "outcome") {
-        event.preventDefault();
-        advanceOutcome();
+        advanceStory();
       } else if (stage === "tally") {
         event.preventDefault();
         tallyRef?.advance();
-      } else if (stage === "epilogue") {
-        event.preventDefault();
-        go("summary");
       }
     }
   }
@@ -261,81 +292,27 @@
     bracket: data.bracket,
   }))}
 >
-  {#if stage === "opening"}
+  {#if stage === "story"}
     <section
-      class="act-stage opening-stage"
-      aria-label="At Last — Campaign Complete"
-      in:fade={{ duration: 360 }}
-      {@attach feedback("Opening ceremony", () => ({ card: "12-05" }))}
-    >
-      <div class="act-card-col" in:scale={{ start: 0.92, duration: 420, easing: backOut }}>
-        <div class="card-frame">
-          <LegacyCard card={openingCard} side="b" size="full" {campaign} />
-        </div>
-        <span class="scan-hint">Hold O to view original print</span>
-      </div>
-
-      <div class="act-copy">
-        <span class="kicker">YEAR 71 OF THE FALL · LEGACY CARD 12-05</span>
-        <h1>At Last</h1>
-        <p class="monologue">“{openingScene.beats[0]!.text}”</p>
-        <div class="voice-row">
-          <span class="speaker-tag">{CAST.chronicler.name}</span>
-          <button
-            type="button"
-            class="voice-btn"
-            onclick={() => replayVoice(openingScene.beats[0]!.id)}
-            aria-label="Replay Chronicler narration"
-          >
-            ↻ Replay voice
-          </button>
-        </div>
-
-        <div class="act-actions">
-          <button
-            type="button"
-            class="primary-cta"
-            onclick={() => go("outcome")}
-            data-testid="finale-opening-next"
-          >
-            Continue <kbd>Space</kbd>
-            <Beacon gap="0.18rem" turns={4} />
-          </button>
-          <button
-            type="button"
-            class="quiet-btn"
-            onclick={() => go("tally")}
-            data-testid="finale-skip-tally"
-          >
-            Jump to score tally
-          </button>
-          <button
-            type="button"
-            class="quiet-btn muted"
-            onclick={() => go("summary")}
-            data-testid="finale-skip-summary"
-          >
-            Skip to dossier
-          </button>
-        </div>
-      </div>
-    </section>
-  {:else if stage === "outcome"}
-    <section
-      class="act-stage outcome-stage"
-      aria-label={data.delivered ? "We Are Here to Stay" : "Please Remember Us"}
+      class="story-stage"
+      aria-label={activeLine.phase === "atLast"
+        ? "At Last — Campaign Complete"
+        : data.delivered
+          ? "We Are Here to Stay"
+          : "Please Remember Us"}
       in:fade={{ duration: 340 }}
-      {@attach feedback("Sample outcome", () => ({
-        card: data.outcomeCardId,
+      {@attach feedback("Finale story", () => ({
+        beat: storyBeat,
         delivered: data.delivered,
-        beat: outcomeBeat,
+        line: activeLine.id,
       }))}
     >
       <div class="flanks" aria-hidden="true">
         {#if outcomeLeft.image}
           <img
             class="cutout left"
-            class:active={activeOutcomeBeat.speaker === outcomeLeft.id}
+            class:present={activeLine.phase === "outcome"}
+            class:active={activeLine.speaker === outcomeLeft.id}
             src={outcomeLeft.image}
             alt=""
           />
@@ -343,90 +320,105 @@
         {#if outcomeRight.image}
           <img
             class="cutout right"
-            class:active={activeOutcomeBeat.speaker === outcomeRight.id}
+            class:present={activeLine.phase === "outcome"}
+            class:active={activeLine.speaker === outcomeRight.id}
             src={outcomeRight.image}
             alt=""
           />
         {/if}
       </div>
 
-      <div class="outcome-center">
+      <div class="story-center">
         <div
-          class="outcome-plate"
-          class:delivered={data.delivered}
-          in:scale={{ start: 0.9, duration: 420, easing: backOut }}
+          class="story-plate"
+          class:at-last={activeLine.phase === "atLast"}
+          class:delivered={activeLine.phase === "outcome" && data.delivered}
+          class:failed={activeLine.phase === "outcome" && !data.delivered}
+          in:scale={{ start: 0.92, duration: 380, easing: backOut }}
         >
-          <span class="plate-kicker">
-            {data.delivered
-              ? "SAMPLE DELIVERED TO JOHANNESBURG · 12-07"
-              : "SAMPLE NOT DELIVERED · 12-06"}
-          </span>
-          <h1>{data.delivered ? "We Are Here to Stay" : "Please Remember Us"}</h1>
+          {#if activeLine.phase === "atLast"}
+            <span class="plate-kicker">YEAR 71 OF THE FALL · CAMPAIGN COMPLETE</span>
+            <h1>At Last</h1>
+          {:else}
+            <span class="plate-kicker">
+              {data.delivered ? "SAMPLE DELIVERED TO JOHANNESBURG" : "SAMPLE NOT DELIVERED"}
+            </span>
+            <h1>{data.delivered ? "We Are Here to Stay" : "Please Remember Us"}</h1>
+          {/if}
         </div>
 
-        <div class="outcome-body">
-          <div class="card-frame small">
-            <LegacyCard card={outcomeCard} side="b" size="full" {campaign} />
+        <div class="dialogue-panel">
+          <div class="speaker-head" style:--speaker-color={CAST[activeLine.speaker].accent}>
+            <strong>{CAST[activeLine.speaker].name}</strong>
+            <span>{CAST[activeLine.speaker].title}</span>
+            <div class="beat-dots" role="tablist" aria-label="Story lines">
+              {#each storyLines as line, idx (line.id)}
+                <button
+                  type="button"
+                  role="tab"
+                  class="beat-dot"
+                  class:on={idx === storyBeat}
+                  class:done={idx < storyBeat}
+                  aria-selected={idx === storyBeat}
+                  aria-label={`Line ${idx + 1} of ${storyLines.length}: ${CAST[line.speaker].name}`}
+                  onclick={() => selectStoryBeat(idx)}
+                ></button>
+              {/each}
+            </div>
           </div>
 
-          <div class="dialogue-panel">
-            <div class="speaker-head" style:--speaker-color={CAST[activeOutcomeBeat.speaker].accent}>
-              <strong>{CAST[activeOutcomeBeat.speaker].name}</strong>
-              <span>{CAST[activeOutcomeBeat.speaker].title}</span>
-              <span class="beat-dots" aria-hidden="true">
-                {#each outcomeScene.beats as _, idx (idx)}
-                  <i class:on={idx === outcomeBeat}></i>
-                {/each}
-              </span>
-            </div>
+          {#key activeLine.id}
+            <p
+              class="dialogue-text"
+              class:chronicler={activeLine.phase === "atLast"}
+              data-testid="finale-story-text"
+              in:fly={{ y: 8, duration: 240 }}
+            >
+              “{activeLine.text}”
+            </p>
+          {/key}
 
-            {#key activeOutcomeBeat.id}
-              <p class="dialogue-text" in:fly={{ y: 8, duration: 240 }}>
-                “{activeOutcomeBeat.text}”
-              </p>
-            {/key}
+          <div class="dialogue-foot">
+            <button
+              type="button"
+              class="voice-btn"
+              class:speaking={voicePlayer.playingId === activeLine.id}
+              onclick={() => replayVoice(activeLine.id)}
+              aria-label="Replay voice line"
+              data-testid="finale-replay-line"
+            >
+              {voicePlayer.playingId === activeLine.id ? "● Speaking…" : "↻ Replay voice"}
+            </button>
 
-            <div class="dialogue-foot">
-              <button
-                type="button"
-                class="voice-btn"
-                onclick={() => replayVoice(activeOutcomeBeat.id)}
-                aria-label="Replay character dialogue"
-              >
-                ↻ Replay voice
-              </button>
-
-              <div class="act-actions">
-                {#if outcomeBeat < outcomeScene.beats.length - 1}
-                  <button
-                    type="button"
-                    class="primary-cta"
-                    onclick={advanceOutcome}
-                    data-testid="finale-outcome-next"
-                  >
-                    Next line <kbd>Space</kbd>
-                    <Beacon gap="0.18rem" turns={4} />
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    class="primary-cta"
-                    onclick={() => go("tally")}
-                    data-testid="finale-begin-tally"
-                  >
-                    Begin The Final Reckoning <kbd>Space</kbd>
-                    <Beacon gap="0.18rem" turns={4} />
-                  </button>
-                {/if}
+            <div class="act-actions">
+              {#if !isFinalStoryBeat}
+                <button
+                  type="button"
+                  class="primary-cta"
+                  onclick={advanceStory}
+                  data-testid="finale-story-next"
+                >
+                  Next <kbd>Space</kbd>
+                </button>
                 <button
                   type="button"
                   class="quiet-btn muted"
-                  onclick={() => go("summary")}
-                  data-testid="finale-skip-summary"
+                  onclick={() => openTally(false, false)}
+                  data-testid="finale-skip-tally"
                 >
-                  Skip to dossier
+                  Skip to score
                 </button>
-              </div>
+              {:else}
+                <button
+                  type="button"
+                  class="primary-cta"
+                  onclick={() => openTally(false, false)}
+                  data-testid="finale-begin-tally"
+                >
+                  Begin The Final Reckoning <kbd>Space</kbd>
+                  <Beacon gap="0.18rem" turns={4} />
+                </button>
+              {/if}
             </div>
           </div>
         </div>
@@ -437,100 +429,29 @@
       <FinaleTally
         bind:this={tallyRef}
         {data}
+        instant={tallyInstant}
+        revisit={tallyRevisit}
         {onspot}
         {onpulse}
-        onrevealEpilogue={() => go("epilogue")}
-        onskip={() => go("summary")}
+        onrevealEpilogue={enterEpilogue}
       />
     {/key}
-  {:else if stage === "epilogue"}
-    <section
-      class="act-stage epilogue-stage"
-      aria-label={`Fate of the World: ${data.epilogueTitle}`}
-      in:fade={{ duration: 360 }}
-      {@attach feedback("World fate epilogue", () => ({
-        card: data.tierCardId,
-        bracket: data.bracket,
-        score: data.breakdown.total,
-      }))}
-    >
-      <div class="act-card-col" in:scale={{ start: 0.9, duration: 420, easing: backOut }}>
-        <div class="card-frame">
-          <LegacyCard card={tierCard} side={data.tierCardSide} size="full" {campaign} />
-        </div>
-        <span class="scan-hint">Card {data.tierCardId} · Hold O for printed original</span>
-      </div>
-
-      <div class="epilogue-panel" class:triumphant={data.triumphant}>
-        <div class="epi-head">
-          <div class="epi-meta">
-            <span class="kicker">THE FATE OF YOUR WORLD · {data.bracket.toUpperCase()}</span>
-            <h1>{data.epilogueTitle}</h1>
-          </div>
-          <div class="epi-score">
-            <span>FINAL SCORE</span>
-            <strong>{data.breakdown.total}</strong>
-          </div>
-        </div>
-
-        <blockquote class="epi-quote" data-testid="finale-epilogue-text">
-          {data.epilogueText}
-        </blockquote>
-
-        <div class="voice-row">
-          <span class="speaker-tag">{CAST.chronicler.name}</span>
-          <button
-            type="button"
-            class="voice-btn"
-            onclick={() => replayVoice(data.epilogueVoiceId)}
-            aria-label="Replay epilogue narration"
-          >
-            ↻ Replay voice
-          </button>
-        </div>
-
-        <p class="congrats-line">
-          <b>Congratulations</b> — you have reached the end of the Legacy deck for Pandemic Legacy:
-          Season 2.
-        </p>
-
-        <div class="act-actions">
-          <button
-            type="button"
-            class="primary-cta"
-            onclick={() => go("summary")}
-            data-testid="finale-open-dossier"
-          >
-            View Campaign Dossier <kbd>Space</kbd>
-            <Beacon gap="0.18rem" turns={4} />
-          </button>
-          <button
-            type="button"
-            class="quiet-btn"
-            onclick={() => go("tally")}
-            data-testid="finale-replay-tally"
-          >
-            Replay tally
-          </button>
-        </div>
-      </div>
-    </section>
   {:else}
-    <!-- Stage 5: Settled Campaign End Dossier -->
+    <!-- Act III: The Fate of Your World — single settled campaign ending screen -->
     <section
-      class="dossier"
+      class="ending"
       class:triumphant={data.triumphant}
-      aria-label="Campaign Complete — Final Reckoning Dossier"
-      data-testid="campaign-dossier"
-      in:fade={{ duration: 280 }}
-      {@attach feedback("Campaign dossier", () => ({
+      aria-label={`Campaign Complete — ${data.epilogueTitle}`}
+      data-testid="campaign-ending"
+      in:fade={{ duration: 300 }}
+      {@attach feedback("Campaign ending", () => ({
         score: data.breakdown.total,
         bracket: data.bracket,
         tab,
       }))}
     >
-      <header class="dossier-head">
-        <div class="dossier-title">
+      <header class="ending-head">
+        <div class="ending-title">
           <div class="badge-row">
             <span class="kicker">YEAR 71 OF THE FALL · CAMPAIGN COMPLETE</span>
             <span class="sample-pill" class:yes={data.delivered} class:no={!data.delivered}>
@@ -538,211 +459,98 @@
             </span>
           </div>
           <h1>{data.epilogueTitle}</h1>
-          <p class="bracket-sub">{data.bracket}</p>
         </div>
 
-        <div class="dossier-score-box" {@attach feedback("Final score", () => data.breakdown.total)}>
-          <div class="score-readout">
-            <span class="score-kicker">FINAL SCORE</span>
-            <strong data-testid="final-score">{data.breakdown.total}</strong>
-          </div>
-          <div class="head-meter">
-            <FinaleFateMeter
-              score={data.breakdown.total}
-              delivered={data.delivered}
-              locked
-              compact
-            />
-          </div>
-        </div>
+        <button
+          type="button"
+          class="score-pill"
+          onclick={() => openTally(true, true)}
+          data-testid="ending-score-pill"
+          aria-label={`Final score ${data.breakdown.total}, ${data.rangeLabel}. View score breakdown`}
+          {@attach feedback("Final score", () => data.breakdown.total)}
+        >
+          <span class="score-pill-meta">
+            <span class="score-kicker">FINAL SCORE · {data.shortRange.toUpperCase()}</span>
+            <span class="score-link">Score breakdown →</span>
+          </span>
+          <strong data-testid="final-score">{data.breakdown.total}</strong>
+        </button>
       </header>
 
-      <div class="dossier-body">
-        <!-- Left Column: Epilogue + Interactive Final Reckoning Ledger -->
-        <div class="left-col">
-          <article
-            class="epilogue-card"
-            {@attach feedback("Epilogue", () => ({ title: data.epilogueTitle, bracket: data.bracket }))}
+      <article
+        class="epilogue-hero"
+        {@attach feedback("World fate epilogue", () => ({
+          card: data.tierCardId,
+          bracket: data.bracket,
+          score: data.breakdown.total,
+        }))}
+      >
+        <div class="epi-top">
+          <span class="epi-kicker">THE FATE OF YOUR WORLD · {data.bracket.toUpperCase()}</span>
+          <button
+            type="button"
+            class="voice-btn compact"
+            class:speaking={voicePlayer.playingId === data.epilogueVoiceId}
+            onclick={() => replayVoice(data.epilogueVoiceId)}
+            aria-label="Play epilogue narration"
+            data-testid="epilogue-voice-btn"
           >
-            <div class="card-top">
-              <h2>The Fate of Your World</h2>
-              <button
-                type="button"
-                class="voice-btn compact"
-                onclick={() => replayVoice(data.epilogueVoiceId)}
-                aria-label="Play epilogue narration"
-              >
-                ▶ Listen
-              </button>
-            </div>
-            <p data-testid="dossier-epilogue-text">{data.epilogueText}</p>
-          </article>
+            {voicePlayer.playingId === data.epilogueVoiceId ? "● Speaking…" : "▶ Listen"}
+          </button>
+        </div>
+        <blockquote class="epi-quote" data-testid="finale-epilogue-text">
+          {data.epilogueText}
+        </blockquote>
+        <p class="congrats-line">
+          <b>Congratulations</b> — you have reached the end of Pandemic Legacy: Season 2.
+        </p>
+      </article>
 
-          <section
-            class="summary-ledger"
-            aria-label="Score breakdown"
-            {@attach feedback("Score ledger", () => ({
-              total: data.breakdown.total,
-              subtotal: data.breakdown.subtotal,
-            }))}
+      <div
+        class="keepsake"
+        {@attach feedback("Campaign keepsake", () => ({ tab, games: data.stats.gamesPlayed }))}
+      >
+        <div class="tabs" role="tablist" aria-label="Campaign chronicle">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "year"}
+            class:on={tab === "year"}
+            onclick={() => (tab = "year")}
+            data-testid="ending-tab-year"
           >
-            <div class="ledger-head">
-              <h2>Final Reckoning Ledger</h2>
-              <span class="hover-hint">Hover a row to spotlight on the map</span>
-            </div>
-
-            <dl class="score-dl">
-              <div class="dl-row">
-                <dt>
-                  <b>Months won early</b>
-                  <small>{data.breakdown.earlyWins.count} × 50</small>
-                </dt>
-                <dd class="good">+{data.breakdown.earlyWins.points}</dd>
-              </div>
-              <div class="dl-row">
-                <dt>
-                  <b>Months won late</b>
-                  <small>{data.breakdown.lateWins.count} × 30</small>
-                </dt>
-                <dd class="good">+{data.breakdown.lateWins.points}</dd>
-              </div>
-              <div
-                class="dl-row interactive"
-                class:lit={hoveredRow === "population"}
-                role="group"
-                onpointerenter={() => (hoveredRow = "population")}
-                onpointerleave={() => hoveredRow === "population" && (hoveredRow = null)}
-              >
-                <dt>
-                  <b>World population</b>
-                  <small>{data.breakdown.population.locations.length} on-grid locations</small>
-                </dt>
-                <dd class="good">+{data.breakdown.population.total}</dd>
-              </div>
-              <div
-                class="dl-row"
-                class:interactive={data.delivered}
-                class:lit={hoveredRow === "sample"}
-                role="group"
-                onpointerenter={() => data.delivered && (hoveredRow = "sample")}
-                onpointerleave={() => hoveredRow === "sample" && (hoveredRow = null)}
-              >
-                <dt>
-                  <b>Sample delivered</b>
-                  <small>{data.delivered ? "Johannesburg" : "Not delivered"}</small>
-                </dt>
-                <dd class:bonus={data.delivered} class:zero={!data.delivered}>
-                  {data.delivered ? "+100" : "0"}
-                </dd>
-              </div>
-              <div
-                class="dl-row"
-                class:interactive={data.labs.length > 0}
-                class:lit={hoveredRow === "labs"}
-                role="group"
-                onpointerenter={() => data.labs.length > 0 && (hoveredRow = "labs")}
-                onpointerleave={() => hoveredRow === "labs" && (hoveredRow = null)}
-              >
-                <dt>
-                  <b>Laboratories found</b>
-                  <span class="inline-gems">
-                    {#each data.labs as lab (lab.city)}
-                      <LabGemIcon gem={lab.gem} size="0.88rem" />
-                    {/each}
-                    <small>{data.labs.length} × 25</small>
-                  </span>
-                </dt>
-                <dd class:bonus={data.labs.length > 0} class:zero={data.labs.length === 0}>
-                  {data.breakdown.labs.points > 0 ? `+${data.breakdown.labs.points}` : "0"}
-                </dd>
-              </div>
-
-              <div class="dl-row subtotal">
-                <dt><b>Subtotal</b></dt>
-                <dd class="gold">{data.breakdown.subtotal}</dd>
-              </div>
-
-              <div
-                class="dl-row"
-                class:interactive={data.forsaken.length > 0}
-                class:lit={hoveredRow === "forsaken"}
-                role="group"
-                onpointerenter={() => data.forsaken.length > 0 && (hoveredRow = "forsaken")}
-                onpointerleave={() => hoveredRow === "forsaken" && (hoveredRow = null)}
-              >
-                <dt>
-                  <b>Forsaken cities</b>
-                  <small>{data.forsaken.length} × −5</small>
-                </dt>
-                <dd class:bad={data.forsaken.length > 0} class:good={data.forsaken.length === 0}>
-                  {data.breakdown.forsaken.points < 0
-                    ? `−${Math.abs(data.breakdown.forsaken.points)}`
-                    : "0"}
-                </dd>
-              </div>
-
-              <div class="dl-row grand">
-                <dt><b>Grand Total</b></dt>
-                <dd class="gold">{data.breakdown.total}</dd>
-              </div>
-            </dl>
-          </section>
+            The Year
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "crew"}
+            class:on={tab === "crew"}
+            onclick={() => (tab = "crew")}
+            data-testid="ending-tab-crew"
+          >
+            The Crew ({data.crew.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "cards"}
+            class:on={tab === "cards"}
+            onclick={() => (tab = "cards")}
+            data-testid="ending-tab-cards"
+          >
+            Finale Cards
+          </button>
         </div>
 
-        <!-- Right Column: Tabbed Campaign Keepsake -->
-        <div
-          class="right-col"
-          {@attach feedback("Campaign keepsake", () => ({ tab, games: data.stats.gamesPlayed }))}
-        >
-          <div class="tabs" role="tablist" aria-label="Campaign archive">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "year"}
-              class:on={tab === "year"}
-              onclick={() => (tab = "year")}
-              data-testid="dossier-tab-year"
-            >
-              The Year
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "crew"}
-              class:on={tab === "crew"}
-              onclick={() => (tab = "crew")}
-              data-testid="dossier-tab-crew"
-            >
-              The Crew ({data.crew.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "cards"}
-              class:on={tab === "cards"}
-              onclick={() => (tab = "cards")}
-              data-testid="dossier-tab-cards"
-            >
-              Finale Cards
-            </button>
-          </div>
-
-          <div class="tab-panel" role="tabpanel">
-            {#if tab === "year"}
-              <div class="year-grid">
-                {#each data.months as entry (entry.month)}
-                  <div class="month-tile {entry.outcome}" data-month={entry.month}>
-                    <div class="mt-head">
-                      <strong>{entry.short}</strong>
-                      <span class="mt-pts">
-                        {entry.points > 0
-                          ? `+${entry.points}`
-                          : entry.outcome === "lost"
-                            ? "Lost"
-                            : "—"}
-                      </span>
-                    </div>
-                    <span class="mt-label">
+        <div class="tab-panel" role="tabpanel">
+          {#if tab === "year"}
+            <div class="year-grid">
+              {#each data.months as entry (entry.month)}
+                <div class="month-tile {entry.outcome}" data-month={entry.month}>
+                  <div class="mt-head">
+                    <strong>{entry.short}</strong>
+                    <span class="mt-badge">
                       {#if entry.outcome === "early"}
                         Early win
                       {:else if entry.outcome === "late"}
@@ -750,165 +558,167 @@
                       {:else if entry.outcome === "lost"}
                         Missed
                       {:else}
-                        Unplayed
+                        —
                       {/if}
                     </span>
-                    {#if entry.turns > 0 || entry.deaths > 0}
-                      <span class="mt-meta">
-                        {#if entry.turns > 0}{entry.turns}t{/if}
-                        {#if entry.deaths > 0} · {entry.deaths} fallen{/if}
-                      </span>
+                  </div>
+                  {#if entry.turns > 0 || entry.deaths > 0}
+                    <span class="mt-meta">
+                      {#if entry.turns > 0}{entry.turns}t{/if}
+                      {#if entry.deaths > 0} · {entry.deaths} fallen{/if}
+                    </span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+
+            <div class="stats-grid" aria-label="Campaign totals">
+              <div class="stat">
+                <b>{data.stats.wins}–{data.stats.losses}</b>
+                <span>Win–Loss</span>
+              </div>
+              <div class="stat">
+                <b>{data.stats.gridCities}</b>
+                <span>Grid cities</span>
+              </div>
+              <div class="stat">
+                <b>{data.stats.regionsCharted}/{data.stats.totalRegions}</b>
+                <span>Regions</span>
+              </div>
+              <div class="stat">
+                <b>{data.stats.permanentStructures}</b>
+                <span>Permanent</span>
+              </div>
+              {#if data.stats.turns > 0}
+                <div class="stat">
+                  <b>{data.stats.turns}</b>
+                  <span>Turns</span>
+                </div>
+                <div class="stat">
+                  <b>{data.stats.incidents}</b>
+                  <span>Incidents</span>
+                </div>
+                <div class="stat">
+                  <b>{data.stats.epidemics}</b>
+                  <span>Epidemics</span>
+                </div>
+              {/if}
+              <div class="stat" class:warn={data.stats.fallen > 0}>
+                <b>{data.stats.fallen}</b>
+                <span>Fallen</span>
+              </div>
+            </div>
+          {:else if tab === "crew"}
+            <div class="crew-grid">
+              {#each data.crew as member (member.character.id)}
+                <article
+                  class="crew-card"
+                  class:fallen={member.character.dead}
+                  {@attach feedback("Crew member", () => ({
+                    name: member.character.name,
+                    job: member.jobName,
+                    dead: member.character.dead,
+                  }))}
+                >
+                  <div class="crew-face">
+                    <Portrait
+                      portrait={member.character.portrait}
+                      color={member.character.dead ? "#585049" : "#b89552"}
+                      job={member.character.job}
+                      dead={member.character.dead}
+                    />
+                  </div>
+                  <div class="crew-info">
+                    <div class="crew-head">
+                      <strong>{member.character.name}</strong>
+                      {#if member.jobName !== member.character.name}
+                        <span class="crew-job">{member.jobName}</span>
+                      {/if}
+                      {#if member.character.dead}
+                        <span class="fallen-tag">
+                          Fallen{member.diedAtName ? ` · ${member.diedAtName}` : ""}
+                        </span>
+                      {/if}
+                    </div>
+                    <p class="crew-meta">
+                      {member.games} game{member.games === 1 ? "" : "s"}
+                      {#if member.games > 0} · {member.wins} won{/if}
+                    </p>
+                    {#if member.abilities.length || member.scars.length}
+                      <div class="crew-traits">
+                        {#each member.abilities as ability (ability)}
+                          <span class="trait good">{ability}</span>
+                        {/each}
+                        {#each member.scars as scar (scar)}
+                          <span class="trait bad">{scar}</span>
+                        {/each}
+                      </div>
                     {/if}
                   </div>
-                {/each}
-              </div>
-
-              <div class="stats-grid" aria-label="Campaign totals">
-                <div class="stat">
-                  <b>{data.stats.wins}–{data.stats.losses}</b>
-                  <span>Win–Loss</span>
-                </div>
-                <div class="stat">
-                  <b>{data.stats.gridCities}</b>
-                  <span>Grid cities</span>
-                </div>
-                <div class="stat">
-                  <b>{data.stats.regionsCharted}/{data.stats.totalRegions}</b>
-                  <span>Regions</span>
-                </div>
-                <div class="stat">
-                  <b>{data.stats.permanentStructures}</b>
-                  <span>Permanent</span>
-                </div>
-                {#if data.stats.turns > 0}
-                  <div class="stat">
-                    <b>{data.stats.turns}</b>
-                    <span>Turns</span>
-                  </div>
-                  <div class="stat">
-                    <b>{data.stats.incidents}</b>
-                    <span>Incidents</span>
-                  </div>
-                  <div class="stat">
-                    <b>{data.stats.epidemics}</b>
-                    <span>Epidemics</span>
-                  </div>
-                {/if}
-                <div class="stat" class:warn={data.stats.fallen > 0}>
-                  <b>{data.stats.fallen}</b>
-                  <span>Fallen</span>
-                </div>
-              </div>
-            {:else if tab === "crew"}
-              <div class="crew-list">
-                {#each data.crew as member (member.character.id)}
-                  <article
-                    class="crew-card"
-                    class:fallen={member.character.dead}
-                    {@attach feedback("Crew member", () => ({
-                      name: member.character.name,
-                      job: member.jobName,
-                      dead: member.character.dead,
-                    }))}
-                  >
-                    <div class="crew-face">
-                      <Portrait
-                        portrait={member.character.portrait}
-                        color={member.character.dead ? "#585049" : "#b89552"}
-                        job={member.character.job}
-                        dead={member.character.dead}
-                      />
-                    </div>
-                    <div class="crew-info">
-                      <div class="crew-head">
-                        <strong>{member.character.name}</strong>
-                        <span class="crew-job">{member.jobName}</span>
-                        {#if member.character.dead}
-                          <span class="fallen-tag">
-                            Fallen{member.diedAtName ? ` · ${member.diedAtName}` : ""}
-                          </span>
-                        {/if}
-                      </div>
-                      <p class="crew-meta">
-                        {member.games} game{member.games === 1 ? "" : "s"}
-                        {#if member.games > 0} · {member.wins} won{/if}
-                      </p>
-                      {#if member.abilities.length || member.scars.length}
-                        <div class="crew-traits">
-                          {#each member.abilities as ability (ability)}
-                            <span class="trait good">{ability}</span>
-                          {/each}
-                          {#each member.scars as scar (scar)}
-                            <span class="trait bad">{scar}</span>
-                          {/each}
-                        </div>
-                      {/if}
-                    </div>
-                  </article>
-                {/each}
-              </div>
-            {:else}
-              <p class="cards-hint">
-                Click any closing Legacy card to inspect it full-size. Hold <b>O</b> for the printed
-                original.
-              </p>
-              <div class="cards-gallery">
-                {#each data.cards as entry (entry.card.id)}
-                  <button
-                    type="button"
-                    class="gallery-card"
-                    onclick={() => (inspectedCard = entry)}
-                    aria-label={`Inspect Legacy card ${entry.card.id}: ${entry.caption}`}
-                    {@attach feedback("Finale card", () => ({
-                      id: entry.card.id,
-                      caption: entry.caption,
-                    }))}
-                  >
-                    <span class="thumb-wrap">
-                      <LegacyCard card={entry.card} side={entry.side} size="thumb" {campaign} />
-                    </span>
-                    <b>{entry.card.id}</b>
-                    <span>{entry.caption}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
+                </article>
+              {/each}
+            </div>
+          {:else}
+            <p class="cards-hint">
+              Click any closing Legacy card to inspect it full-size. Hold <b>O</b> for the printed
+              original.
+            </p>
+            <div class="cards-gallery">
+              {#each data.cards as entry (entry.card.id)}
+                <button
+                  type="button"
+                  class="gallery-card"
+                  onclick={() => (inspectedCard = entry)}
+                  aria-label={`Inspect Legacy card ${entry.card.id}: ${entry.caption}`}
+                  {@attach feedback("Finale card", () => ({
+                    id: entry.card.id,
+                    caption: entry.caption,
+                  }))}
+                >
+                  <span class="thumb-wrap">
+                    <LegacyCard card={entry.card} side={entry.side} size="thumb" {campaign} />
+                  </span>
+                  <b>{entry.card.id}</b>
+                  <span>{entry.caption}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
 
-      <footer class="dossier-foot" {@attach feedback("Dossier actions", () => ({ canReset }))}>
+      <footer class="ending-foot" {@attach feedback("Ending actions", () => ({ canReset }))}>
         <div class="foot-left">
           <button
             type="button"
-            class="primary-cta compact"
-            onclick={() => go("tally")}
-            data-testid="replay-tally"
+            class="quiet-btn"
+            onclick={() => openTally(true, true)}
+            data-testid="view-score-breakdown"
           >
-            ↻ Replay Final Reckoning
+            Score breakdown
           </button>
           <button
             type="button"
             class="quiet-btn"
-            onclick={() => go("opening")}
+            onclick={replayFinale}
             data-testid="replay-full-finale"
           >
-            Replay Full Finale
+            ↻ Replay finale
           </button>
         </div>
 
         <div class="foot-right">
-          <button type="button" class="quiet-btn" onclick={onpeek} data-testid="dossier-show-board">
+          <button type="button" class="quiet-btn" onclick={onpeek} data-testid="ending-show-board">
             Show board
           </button>
-          <button type="button" class="quiet-btn" onclick={onbox} data-testid="dossier-open-box">
+          <button type="button" class="quiet-btn" onclick={onbox} data-testid="ending-open-box">
             Box &amp; Logbook
           </button>
-          <button type="button" class="quiet-btn" onclick={onexport} data-testid="dossier-export">
+          <button type="button" class="quiet-btn" onclick={onexport} data-testid="ending-export">
             Export save
           </button>
           {#if canReset && onnew}
-            <button type="button" class="quiet-btn danger" onclick={onnew} data-testid="dossier-new">
+            <button type="button" class="quiet-btn danger" onclick={onnew} data-testid="ending-new">
               New campaign
             </button>
           {/if}
@@ -958,11 +768,10 @@
     color: var(--ink);
   }
 
-  /* === Shared ceremony typography & buttons === */
   .kicker {
     display: block;
     color: var(--warn);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -973,21 +782,16 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.55rem 1.2rem;
+    padding: 0.52rem 1.15rem;
     border: 1px solid #e8c774;
     border-radius: 3px;
     background: linear-gradient(180deg, #e5c678, #c49841);
     color: #1c140a;
     font: inherit;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 700;
     cursor: pointer;
     transition: transform 150ms ease, filter 150ms ease;
-  }
-
-  .primary-cta.compact {
-    padding: 0.42rem 0.95rem;
-    font-size: 0.84rem;
   }
 
   .primary-cta:hover,
@@ -1006,13 +810,13 @@
   }
 
   .quiet-btn {
-    padding: 0.42rem 0.85rem;
+    padding: 0.4rem 0.82rem;
     border: 1px solid var(--line-strong);
     border-radius: 3px;
     background: rgb(255 248 232 / 0.04);
     color: var(--ink);
     font: inherit;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     cursor: pointer;
     transition:
       border-color 140ms ease,
@@ -1038,22 +842,8 @@
     color: #ff9c86;
   }
 
-  .voice-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .speaker-tag {
-    color: var(--warn);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
   .voice-btn {
-    padding: 0.22rem 0.62rem;
+    padding: 0.22rem 0.65rem;
     border: 1px solid rgb(226 195 106 / 0.35);
     border-radius: 999px;
     background: rgb(226 195 106 / 0.08);
@@ -1067,6 +857,12 @@
       background-color 140ms ease;
   }
 
+  .voice-btn.speaking {
+    border-color: #e8c774;
+    background: rgb(226 195 106 / 0.2);
+    color: #fff3d2;
+  }
+
   .voice-btn:hover,
   .voice-btn:focus-visible {
     border-color: #e8c774;
@@ -1075,7 +871,7 @@
   }
 
   .voice-btn.compact {
-    padding: 0.16rem 0.55rem;
+    padding: 0.16rem 0.58rem;
     font-size: 0.74rem;
   }
 
@@ -1083,17 +879,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
-  }
-
-  .card-frame {
-    display: inline-flex;
-    border-radius: 7px;
-    box-shadow: 0 1.4rem 3.5rem rgb(0 0 0 / 0.72);
-  }
-
-  .card-frame.small :global(.legacy-card) {
-    font-size: 0.82rem;
+    gap: 0.55rem;
   }
 
   .scan-hint {
@@ -1102,119 +888,8 @@
     text-align: center;
   }
 
-  /* === Stage 1 (Opening) & Stage 4 (Epilogue) === */
-  .opening-stage,
-  .epilogue-stage {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 1.6rem;
-    width: min(58rem, calc(100vw - 2.6rem));
-    max-height: 100%;
-    padding: 1.4rem 1.75rem;
-    border: 1px solid rgb(226 195 106 / 0.32);
-    border-radius: 5px;
-    background: linear-gradient(160deg, rgb(28 24 19 / 0.96), rgb(16 13 10 / 0.97));
-    box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.75);
-    overflow: auto;
-  }
-
-  .act-card-col {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .act-copy,
-  .epilogue-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.95rem;
-    min-width: 0;
-  }
-
-  .act-copy h1,
-  .epilogue-panel h1 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(2.1rem, 3.2vw, 2.8rem);
-    font-weight: 400;
-    line-height: 1.05;
-    color: #fff3d6;
-  }
-
-  .monologue {
-    margin: 0;
-    padding: 0.85rem 1.05rem;
-    border-left: 3px solid var(--warn);
-    background: rgb(255 244 214 / 0.04);
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    line-height: 1.48;
-    color: #f3e6cc;
-  }
-
-  .epi-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .epi-score {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid rgb(226 195 106 / 0.45);
-    border-radius: 4px;
-    background: rgb(42 32 16 / 0.65);
-  }
-
-  .epi-score span {
-    color: var(--warn);
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-  }
-
-  .epi-score strong {
-    font-family: var(--font-display);
-    font-size: 2.15rem;
-    font-weight: 400;
-    line-height: 1;
-    color: #fff3d2;
-  }
-
-  .epi-quote {
-    margin: 0;
-    padding: 0.95rem 1.15rem;
-    border-left: 3px solid var(--danger);
-    border-radius: 2px;
-    background: rgb(255 244 214 / 0.045);
-    font-size: 1.03rem;
-    line-height: 1.56;
-    color: #f5ead4;
-  }
-
-  .epilogue-panel.triumphant .epi-quote {
-    border-left-color: var(--good);
-  }
-
-  .congrats-line {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.84rem;
-  }
-
-  .congrats-line b {
-    color: #f0ddb2;
-  }
-
-  /* === Stage 2 (Outcome — 12-06 / 12-07 with Cast Cutouts) === */
-  .outcome-stage {
+  /* === Act I: Unified Voiced Story (12-05 At Last → 12-06 / 12-07 Outcome) === */
+  .story-stage {
     position: relative;
     display: grid;
     place-items: center;
@@ -1235,12 +910,12 @@
     height: min(78vh, 38rem);
     max-width: 28vw;
     object-fit: contain;
-    opacity: 0.35;
-    filter: brightness(0.68) saturate(0.75);
+    opacity: 0.22;
+    filter: brightness(0.55) saturate(0.65);
     transition:
-      opacity 300ms ease,
-      transform 320ms ease,
-      filter 300ms ease;
+      opacity 360ms ease,
+      transform 360ms ease,
+      filter 360ms ease;
   }
 
   .cutout.left {
@@ -1253,125 +928,153 @@
     transform: translateX(0.5rem);
   }
 
+  .cutout.present {
+    opacity: 0.4;
+    filter: brightness(0.72) saturate(0.78);
+  }
+
   .cutout.active {
-    opacity: 0.95;
+    opacity: 0.96;
     filter: brightness(1) saturate(1);
     transform: translateX(0) scale(1.03);
   }
 
-  .outcome-center {
+  .story-center {
     position: relative;
     z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.85rem;
-    width: min(52rem, calc(100vw - 3.6rem));
+    gap: 0.95rem;
+    width: min(44rem, calc(100vw - 3rem));
     max-height: 100%;
   }
 
-  .outcome-plate {
+  .story-plate {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.16rem;
-    padding: 0.62rem 1.9rem 0.72rem;
-    border: 1px solid rgb(207 91 62 / 0.55);
+    padding: 0.65rem 2rem 0.74rem;
+    border: 1px solid rgb(226 195 106 / 0.48);
     border-radius: 4px;
-    background: linear-gradient(180deg, rgb(48 19 16 / 0.94), rgb(24 12 10 / 0.96));
+    background: linear-gradient(180deg, rgb(42 34 22 / 0.94), rgb(22 18 13 / 0.96));
     box-shadow: 0 1.4rem 3.5rem rgb(0 0 0 / 0.72);
     text-align: center;
+    transition:
+      border-color 360ms ease,
+      background 360ms ease;
   }
 
-  .outcome-plate.delivered {
-    border-color: rgb(141 181 156 / 0.6);
+  .story-plate.delivered {
+    border-color: rgb(141 181 156 / 0.62);
     background: linear-gradient(180deg, rgb(22 46 36 / 0.94), rgb(14 24 20 / 0.96));
   }
 
+  .story-plate.failed {
+    border-color: rgb(207 91 62 / 0.56);
+    background: linear-gradient(180deg, rgb(48 19 16 / 0.94), rgb(24 12 10 / 0.96));
+  }
+
   .plate-kicker {
-    color: #f3a18d;
+    color: var(--warn);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }
 
-  .outcome-plate.delivered .plate-kicker {
+  .story-plate.delivered .plate-kicker {
     color: #9fe0be;
   }
 
-  .outcome-plate h1 {
+  .story-plate.failed .plate-kicker {
+    color: #f3a18d;
+  }
+
+  .story-plate h1 {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(2rem, 3.6vw, 3rem);
+    font-size: clamp(2.05rem, 3.6vw, 3rem);
     font-weight: 400;
     line-height: 1.04;
     color: #fff4d8;
   }
 
-  .outcome-body {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 1.15rem;
-    width: 100%;
-    padding: 1rem 1.25rem;
-    border: 1px solid rgb(226 195 106 / 0.28);
-    border-radius: 5px;
-    background: linear-gradient(165deg, rgb(27 23 18 / 0.95), rgb(16 14 11 / 0.96));
-    box-shadow: 0 1.6rem 4rem rgb(0 0 0 / 0.74);
-  }
-
   .dialogue-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    min-width: 0;
+    gap: 0.9rem;
+    width: 100%;
+    padding: 1.2rem 1.45rem;
+    border: 1px solid rgb(226 195 106 / 0.3);
+    border-radius: 5px;
+    background: linear-gradient(165deg, rgb(27 23 18 / 0.96), rgb(16 14 11 / 0.97));
+    box-shadow: 0 1.6rem 4rem rgb(0 0 0 / 0.74);
   }
 
   .speaker-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
     gap: 0.2rem 0.65rem;
-    padding-bottom: 0.45rem;
+    padding-bottom: 0.5rem;
     border-bottom: 1px solid rgb(231 220 198 / 0.14);
   }
 
   .speaker-head strong {
     color: var(--speaker-color, #e8c774);
     font-family: var(--font-display);
-    font-size: 1.25rem;
+    font-size: 1.32rem;
     font-weight: 400;
   }
 
   .speaker-head span {
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
   }
 
   .beat-dots {
     display: inline-flex;
-    gap: 0.3rem;
+    align-items: center;
+    gap: 0.35rem;
     margin-left: auto;
   }
 
-  .beat-dots i {
-    width: 0.44rem;
-    height: 0.44rem;
+  .beat-dot {
+    width: 0.56rem;
+    height: 0.56rem;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    background: rgb(231 220 198 / 0.25);
+    background: rgb(231 220 198 / 0.22);
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      transform 180ms ease;
   }
 
-  .beat-dots i.on {
+  .beat-dot.done {
+    background: rgb(226 195 106 / 0.52);
+  }
+
+  .beat-dot.on {
     background: #e8c774;
+    transform: scale(1.22);
   }
 
   .dialogue-text {
     margin: 0;
-    font-size: 1.05rem;
-    line-height: 1.54;
+    min-height: 4.5rem;
+    font-size: 1.12rem;
+    line-height: 1.56;
     color: #f4ead6;
+  }
+
+  .dialogue-text.chronicler {
+    font-family: var(--font-display);
+    font-size: 1.34rem;
+    line-height: 1.46;
   }
 
   .dialogue-foot {
@@ -1383,15 +1086,15 @@
     padding-top: 0.3rem;
   }
 
-  /* === Stage 5 (Settled Campaign Dossier) === */
-  .dossier {
+  /* === Act III: Settled Ending Screen === */
+  .ending {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    width: min(74rem, calc(100vw - 2.4rem));
+    gap: 0.65rem;
+    width: min(68rem, calc(100vw - 2.4rem));
     height: min(44rem, 100%);
     max-height: 100%;
-    padding: 0.9rem 1.2rem 0.78rem;
+    padding: 0.95rem 1.25rem 0.82rem;
     border: 1px solid rgb(226 195 106 / 0.32);
     border-radius: 5px;
     background: linear-gradient(165deg, rgb(28 24 19 / 0.96), rgb(16 14 11 / 0.97));
@@ -1401,14 +1104,18 @@
     overflow: hidden;
   }
 
-  .dossier-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(24rem, 31rem);
+  .ending-head {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 1rem;
-    padding-bottom: 0.58rem;
+    padding-bottom: 0.6rem;
     border-bottom: 1px solid rgb(231 220 198 / 0.14);
     flex: none;
+  }
+
+  .ending-title {
+    min-width: 0;
   }
 
   .badge-row {
@@ -1422,7 +1129,7 @@
     padding: 0.08rem 0.52rem;
     border: 1px solid transparent;
     border-radius: 999px;
-    font-size: 0.7rem;
+    font-size: 0.69rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -1440,225 +1147,127 @@
     color: #f3a18d;
   }
 
-  .dossier-title h1 {
-    margin: 0.1rem 0 0;
+  .ending-title h1 {
+    margin: 0.12rem 0 0;
     font-family: var(--font-display);
-    font-size: clamp(1.5rem, 2.2vw, 2.05rem);
+    font-size: clamp(1.65rem, 2.5vw, 2.25rem);
     font-weight: 400;
     line-height: 1.05;
     color: #fff4d8;
   }
 
-  .bracket-sub {
-    margin: 0.12rem 0 0;
-    color: var(--muted);
-    font-size: 0.82rem;
-  }
-
-  .dossier-score-box {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+  .score-pill {
+    flex: none;
+    display: flex;
     align-items: center;
-    gap: 0.8rem;
-    padding: 0.42rem 0.72rem;
-    border: 1px solid rgb(226 195 106 / 0.34);
+    gap: 0.85rem;
+    padding: 0.42rem 0.85rem;
+    border: 1px solid rgb(226 195 106 / 0.36);
     border-radius: 4px;
-    background: rgb(14 11 8 / 0.76);
+    background: rgb(14 11 8 / 0.78);
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    cursor: pointer;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      transform 150ms ease;
   }
 
-  .score-readout {
+  .score-pill:hover,
+  .score-pill:focus-visible {
+    border-color: #e8c774;
+    background: rgb(38 30 18 / 0.88);
+    transform: translateY(-1px);
+    outline: none;
+  }
+
+  .score-pill-meta {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    padding-right: 0.72rem;
-    border-right: 1px solid rgb(231 220 198 / 0.14);
+    gap: 0.12rem;
   }
 
   .score-kicker {
     color: var(--warn);
-    font-size: 0.6rem;
+    font-size: 0.62rem;
     font-weight: 700;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.12em;
   }
 
-  .score-readout strong {
+  .score-link {
+    color: var(--muted);
+    font-size: 0.74rem;
+  }
+
+  .score-pill strong {
     font-family: var(--font-display);
-    font-size: 2.15rem;
+    font-size: 2.25rem;
     font-weight: 400;
-    line-height: 0.95;
+    line-height: 0.92;
     color: #fff3cf;
     font-variant-numeric: tabular-nums;
   }
 
-  .dossier-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
-    gap: 0.95rem;
-    flex: 1 1 0;
-    min-height: 0;
-  }
-
-  .left-col,
-  .right-col {
+  .epilogue-hero {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    min-height: 0;
-  }
-
-  .epilogue-card {
-    padding: 0.56rem 0.82rem;
+    gap: 0.52rem;
+    padding: 0.82rem 1.05rem;
     border: 1px solid rgb(231 220 198 / 0.14);
     border-left: 3px solid var(--danger);
     border-radius: 3px;
-    background: rgb(15 13 10 / 0.62);
+    background: rgb(15 13 10 / 0.68);
     flex: none;
   }
 
-  .dossier.triumphant .epilogue-card {
+  .ending.triumphant .epilogue-hero {
     border-left-color: var(--good);
   }
 
-  .card-top {
+  .epi-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.24rem;
+    gap: 0.6rem;
+    flex-wrap: wrap;
   }
 
-  .card-top h2,
-  .ledger-head h2 {
+  .epi-kicker {
+    color: var(--warn);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  .epi-quote {
     margin: 0;
-    font-family: var(--font-display);
-    font-size: 1rem;
-    font-weight: 400;
-    color: #f3e8d2;
+    font-size: 0.98rem;
+    line-height: 1.54;
+    color: #f4ead6;
   }
 
-  .epilogue-card p {
+  .congrats-line {
     margin: 0;
-    font-size: 0.81rem;
-    line-height: 1.42;
-    color: #e9dec7;
+    color: var(--muted);
+    font-size: 0.8rem;
   }
 
-  .summary-ledger {
+  .congrats-line b {
+    color: #f0ddb2;
+  }
+
+  .keepsake {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.52rem 0.82rem;
-    border: 1px solid rgb(231 220 198 / 0.14);
-    border-radius: 3px;
-    background: rgb(15 13 10 / 0.62);
+    gap: 0.45rem;
     flex: 1 1 0;
     min-height: 0;
-    overflow: auto;
   }
 
-  .ledger-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .hover-hint {
-    color: var(--muted);
-    font-size: 0.71rem;
-  }
-
-  .score-dl {
-    display: flex;
-    flex-direction: column;
-    gap: 0.06rem;
-    margin: 0;
-  }
-
-  .dl-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding: 0.16rem 0.4rem;
-    margin-inline: -0.4rem;
-    border-radius: 3px;
-    transition: background-color 140ms ease;
-  }
-
-  .dl-row.interactive {
-    cursor: default;
-  }
-
-  .dl-row.interactive.lit {
-    background: rgb(226 195 106 / 0.12);
-  }
-
-  .dl-row.subtotal {
-    margin-top: 0.1rem;
-    padding-top: 0.24rem;
-    border-top: 1px solid rgb(231 220 198 / 0.16);
-  }
-
-  .dl-row.grand {
-    margin-top: 0.08rem;
-    padding-top: 0.26rem;
-    border-top: 1px double rgb(226 195 106 / 0.45);
-  }
-
-  .dl-row dt {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.15rem 0.48rem;
-  }
-
-  .dl-row dt b {
-    font-weight: 600;
-    color: #efe4ce;
-    font-size: 0.84rem;
-  }
-
-  .dl-row dt small {
-    color: var(--muted);
-    font-size: 0.73rem;
-  }
-
-  .inline-gems {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.22rem;
-  }
-
-  .dl-row dd {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.1rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .dl-row.grand dd {
-    font-size: 1.36rem;
-  }
-
-  .dl-row dd.good {
-    color: #9dd4b2;
-  }
-
-  .dl-row dd.bonus,
-  .dl-row dd.gold {
-    color: #f5d882;
-  }
-
-  .dl-row dd.bad {
-    color: #f48c74;
-  }
-
-  .dl-row dd.zero {
-    color: var(--muted);
-  }
-
-  /* Right column tabs */
   .tabs {
     display: flex;
     gap: 0.35rem;
@@ -1666,13 +1275,13 @@
   }
 
   .tabs button {
-    padding: 0.36rem 0.85rem;
+    padding: 0.34rem 0.85rem;
     border: 1px solid var(--line);
     border-radius: 3px;
     background: rgb(15 13 10 / 0.5);
     color: var(--muted);
     font: inherit;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     font-weight: 600;
     cursor: pointer;
     transition:
@@ -1697,10 +1306,10 @@
   .tab-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.52rem;
+    gap: 0.6rem;
     flex: 1 1 0;
     min-height: 0;
-    padding: 0.6rem 0.75rem;
+    padding: 0.65rem 0.82rem;
     border: 1px solid rgb(231 220 198 / 0.14);
     border-radius: 3px;
     background: rgb(15 13 10 / 0.62);
@@ -1709,15 +1318,15 @@
 
   .year-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.34rem;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.36rem;
   }
 
   .month-tile {
     display: flex;
     flex-direction: column;
-    gap: 0.06rem;
-    padding: 0.32rem 0.46rem;
+    gap: 0.08rem;
+    padding: 0.36rem 0.52rem;
     border: 1px solid rgb(231 220 198 / 0.12);
     border-left: 3px solid rgb(231 220 198 / 0.25);
     border-radius: 3px;
@@ -1750,38 +1359,33 @@
     color: #f3e7cf;
   }
 
-  .mt-pts {
-    font-size: 0.8rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
+  .mt-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted);
   }
 
-  .month-tile.early .mt-pts {
+  .month-tile.early .mt-badge {
     color: #9fe0be;
   }
 
-  .month-tile.late .mt-pts {
+  .month-tile.late .mt-badge {
     color: #f3d284;
   }
 
-  .month-tile.lost .mt-pts {
+  .month-tile.lost .mt-badge {
     color: #f18d76;
   }
 
-  .mt-label {
-    color: var(--muted);
-    font-size: 0.74rem;
-  }
-
   .mt-meta {
-    color: rgb(231 220 198 / 0.55);
+    color: rgb(231 220 198 / 0.58);
     font-size: 0.69rem;
   }
 
   .stats-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.34rem;
+    grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+    gap: 0.36rem;
     margin-top: auto;
   }
 
@@ -1789,7 +1393,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 0.34rem 0.28rem;
+    padding: 0.38rem 0.3rem;
     border: 1px solid rgb(231 220 198 / 0.1);
     border-radius: 3px;
     background: rgb(11 9 7 / 0.58);
@@ -1798,7 +1402,7 @@
 
   .stat b {
     font-family: var(--font-display);
-    font-size: 1.14rem;
+    font-size: 1.18rem;
     font-weight: 400;
     color: #f5ebd5;
     font-variant-numeric: tabular-nums;
@@ -1815,10 +1419,10 @@
     letter-spacing: 0.05em;
   }
 
-  .crew-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
+  .crew-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 0.48rem;
   }
 
   .crew-card {
@@ -1826,7 +1430,7 @@
     grid-template-columns: 3rem minmax(0, 1fr);
     align-items: center;
     gap: 0.7rem;
-    padding: 0.46rem 0.62rem;
+    padding: 0.48rem 0.65rem;
     border: 1px solid rgb(231 220 198 / 0.14);
     border-radius: 3px;
     background: rgb(24 20 16 / 0.82);
@@ -1862,14 +1466,14 @@
 
   .crew-head strong {
     font-family: var(--font-display);
-    font-size: 1.12rem;
+    font-size: 1.1rem;
     font-weight: 400;
     color: #f6ecd7;
   }
 
   .crew-job {
     color: var(--warn);
-    font-size: 0.78rem;
+    font-size: 0.77rem;
   }
 
   .fallen-tag {
@@ -1879,7 +1483,7 @@
     border-radius: 2px;
     background: rgb(125 38 26 / 0.35);
     color: #f5a08c;
-    font-size: 0.68rem;
+    font-size: 0.67rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -1888,20 +1492,20 @@
   .crew-meta {
     margin: 0;
     color: var(--muted);
-    font-size: 0.78rem;
+    font-size: 0.77rem;
   }
 
   .crew-traits {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-top: 0.12rem;
+    gap: 0.24rem;
+    margin-top: 0.1rem;
   }
 
   .trait {
-    padding: 0.06rem 0.38rem;
+    padding: 0.05rem 0.38rem;
     border-radius: 2px;
-    font-size: 0.72rem;
+    font-size: 0.71rem;
   }
 
   .trait.good {
@@ -1924,22 +1528,24 @@
 
   .cards-gallery {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7.8rem, 1fr));
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(10.8rem, 1fr));
+    gap: 0.6rem;
   }
 
   .gallery-card {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.28rem;
-    padding: 0.5rem 0.4rem;
+    justify-content: flex-end;
+    gap: 0.32rem;
+    padding: 0.6rem 0.45rem;
     border: 1px solid rgb(231 220 198 / 0.14);
     border-radius: 4px;
     background: rgb(24 20 16 / 0.78);
     color: var(--ink);
     font: inherit;
     text-align: center;
+    overflow: hidden;
     cursor: pointer;
     transition:
       border-color 150ms ease,
@@ -1955,7 +1561,17 @@
 
   .thumb-wrap {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    max-width: 100%;
     pointer-events: none;
+  }
+
+  .thumb-wrap :global(.legacy-card.size-thumb.landscape) {
+    --w: 9.2rem;
+    --h: 6.45rem;
+    --fs: 0.44rem;
   }
 
   .gallery-card b {
@@ -1970,8 +1586,7 @@
     line-height: 1.25;
   }
 
-  /* Footer */
-  .dossier-foot {
+  .ending-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1990,7 +1605,7 @@
     gap: 0.45rem;
   }
 
-  /* Full-size Legacy card lightbox inside dossier */
+  /* Full-size Legacy card lightbox inside ending screen */
   .card-zoom {
     position: absolute;
     inset: 0;
@@ -2028,58 +1643,51 @@
       padding: 0.5rem;
     }
 
-    .opening-stage,
-    .epilogue-stage,
-    .outcome-body {
-      grid-template-columns: minmax(0, 1fr);
-      width: calc(100vw - 1rem);
-      padding: 1rem;
-      gap: 1rem;
-      overflow-y: auto;
-    }
-
     .flanks {
       display: none;
     }
 
-    .outcome-center {
+    .story-center {
       width: calc(100vw - 1rem);
       overflow-y: auto;
     }
 
-    .dossier {
+    .story-plate {
+      padding: 0.55rem 1.1rem 0.62rem;
+    }
+
+    .dialogue-panel {
+      padding: 0.95rem 1rem;
+    }
+
+    .dialogue-text {
+      min-height: 0;
+      font-size: 1rem;
+    }
+
+    .ending {
       width: calc(100vw - 1rem);
       height: 100%;
       padding: 0.72rem 0.78rem;
       overflow-y: auto;
     }
 
-    .dossier-head {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.65rem;
+    .ending-head {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.6rem;
     }
 
-    .dossier-score-box {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.45rem;
-    }
-
-    .score-readout {
-      flex-direction: row;
-      align-items: baseline;
+    .score-pill {
       justify-content: space-between;
-      padding-right: 0;
-      padding-bottom: 0.35rem;
-      border-right: none;
-      border-bottom: 1px solid rgb(231 220 198 / 0.14);
     }
 
-    .dossier-body {
-      grid-template-columns: minmax(0, 1fr);
-      flex: none;
+    .score-pill-meta {
+      align-items: flex-start;
+      text-align: left;
     }
 
-    .summary-ledger,
+    .keepsake,
     .tab-panel {
       flex: none;
       overflow: visible;
@@ -2089,8 +1697,28 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .stats-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .mt-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.04rem;
+    }
+
+    .mt-badge {
+      white-space: nowrap;
+    }
+
+    .crew-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ending-foot {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .foot-left,
+    .foot-right {
+      justify-content: flex-start;
     }
   }
 </style>
