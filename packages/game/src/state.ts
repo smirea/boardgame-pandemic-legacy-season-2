@@ -249,7 +249,7 @@ export type RevealSource = { t: "monitor"; frequency: number } | { t: "cautiousA
 
 export type LogEntry = { seq: number } & (
   | { t: "turn"; seat: SeatId }
-  | { t: "action"; seat: SeatId; action: ActionId; command: Action; cost: number }
+  | { t: "action"; seat: SeatId; action: ActionId; command: Action; at: CityId; cost: number }
   | { t: "move"; seat: SeatId; from: CityId; to: CityId; by: string }
   | { t: "draw"; seat: SeatId; card: CardId }
   | { t: "epidemic"; city: CityId | null; card: CardId | null; rate: number; removed: number }

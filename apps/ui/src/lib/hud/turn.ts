@@ -1,7 +1,8 @@
 import { neighbours, pack } from "@repo/game";
-import type { Action, CardId, CityId, LogEntry, SeatId, World } from "@repo/game";
-import { ACTION_NAMES, cardRef, cityRef, cubeCount, seatName } from "./labels.svelte.ts";
-import { plain, withGlyphs } from "./rich.ts";
+import type { Action, CardId, CityId, SeatId, World } from "@repo/game";
+import { cityColor } from "#lib/board/CityMarker.svelte";
+import { ACTION_NAMES, cardRef, cityName, cityRef, cubeCount, seatName } from "./labels.svelte.ts";
+import { withGlyphs } from "./rich.ts";
 import type { Rich } from "./rich.ts";
 
 /** One thing the active player did this turn, in the order they did it. */
@@ -17,7 +18,8 @@ export type TurnStep = {
   count: number;
 };
 
-type Taken = { seq: number; action: Action; paid: boolean; effects: LogEntry[]; here: CityId };
+/** An action as the log keeps it: the command, and the city its seat stood in when it took it. */
+type Taken = { seq: number; action: Action; paid: boolean; here: CityId };
 
 /** Cubes moved one click at a time to or from one place, which read as one notice with their total. */
 function pile(taken: Taken): string | null {
@@ -41,18 +43,11 @@ function addCubes(action: Action, more: Action): Action {
   return action;
 }
 
-function describe(world: World, seat: SeatId, taken: Taken): { name: string; detail: Rich } {
-  const { action, here, effects } = taken;
+function describe(world: World, taken: Taken): { name: string; detail: Rich } {
+  const { action, here } = taken;
   const name = ACTION_NAMES[action.a];
-  const moved = (pawn: SeatId) =>
-    effects.find((entry) => entry.t === "move" && entry.seat === pawn) as
-      | Extract<LogEntry, { t: "move" }>
-      | undefined;
   const to = (city: CityId): Rich => ["to ", cityRef(city)];
   const at = (city: CityId): Rich => ["in ", cityRef(city)];
-  const built = (): CityId =>
-    (effects.find((entry) => entry.t === "structure") as Extract<LogEntry, { t: "structure" }>)
-      ?.city ?? here;
   const cityOf = (card: CardId) => {
     const def = world.campaign.playerCards[card];
     return def?.kind === "city" ? def.city : null;
@@ -61,12 +56,11 @@ function describe(world: World, seat: SeatId, taken: Taken): { name: string; det
     moveFrom ? [", moved from ", cityRef(moveFrom)] : [];
   switch (action.a) {
     case "drive": {
-      const start = moved(seat)?.from;
-      const land = !start || neighbours(world.campaign, start, "land").includes(action.to);
+      const land = neighbours(world.campaign, here, "land").includes(action.to);
       return { name: land ? "Drive" : "Ferry", detail: to(action.to) };
     }
     case "sail": {
-      const city = moved(seat)?.to ?? cityOf(action.card);
+      const city = cityOf(action.card);
       return { name, detail: city ? to(city) : [] };
     }
     case "charter":
@@ -75,13 +69,11 @@ function describe(world: World, seat: SeatId, taken: Taken): { name: string; det
     case "run":
     case "misinform":
       return { name, detail: to(action.to) };
-    case "administratorMove": {
-      const city = moved(action.pawn)?.to;
+    case "administratorMove":
       return {
         name,
-        detail: [seatName(world, action.pawn), ...(city ? [" ", ...to(city)] : [])],
+        detail: [`${seatName(world, action.pawn)} to ${seatName(world, action.to)}`],
       };
-    }
     case "coordinate":
       return { name, detail: [seatName(world, action.pawn), " ", ...to(here)] };
     case "produce":
@@ -118,7 +110,7 @@ function describe(world: World, seat: SeatId, taken: Taken): { name: string; det
     case "buildCenter":
     case "buildTower":
     case "buildShelter":
-      return { name, detail: [...at(built()), ...from(action.moveFrom)] };
+      return { name, detail: [...at(here), ...from(action.moveFrom)] };
     case "establishLine":
     case "chartLane":
       return { name, detail: [cityRef(here), " to ", cityRef(action.to)] };
@@ -156,8 +148,13 @@ function describe(world: World, seat: SeatId, taken: Taken): { name: string; det
     case "smuggle":
       return { name, detail: ["for ", cardRef(world, action.card)] };
     case "inoculate":
-    case "destroyInfection":
       return { name, detail: [cardRef(world, action.card)] };
+    case "destroyInfection":
+      // The card is gone from the campaign, and it was always the Infection card of the city its seat stood in.
+      return {
+        name,
+        detail: [{ glyph: "infection", color: cityColor(here), text: cityName(here) }],
+      };
     case "salvage":
     case "rehab":
       return { name, detail: [cardRef(world, action.take)] };
@@ -172,20 +169,11 @@ function describe(world: World, seat: SeatId, taken: Taken): { name: string; det
  * one notice, and the same notice again in a row is folded into one.
  */
 export function turnSteps(world: World, seat: SeatId): TurnStep[] {
-  const game = world.game;
-  const log = game?.log ?? [];
+  const log = world.game?.log ?? [];
   const start = log.findLastIndex((entry) => entry.t === "turn");
-  if (!game || start < 0 || log[start]!.t !== "turn" || log[start]!.seat !== seat) return [];
-  // Where the pawn stood when it acted: where its next move left from, or where it stands now.
-  const hereAt = (index: number): CityId => {
-    const next = log.slice(index + 1).find((entry) => entry.t === "move" && entry.seat === seat);
-    return next?.t === "move" ? next.from : game.players[seat]!.location;
-  };
-
+  if (start < 0 || log[start]!.t !== "turn" || log[start]!.seat !== seat) return [];
   const rows: (Taken | Omit<TurnStep, "count">)[] = [];
-  let effects: LogEntry[] = [];
-  log.forEach((entry, index) => {
-    if (index <= start) return;
+  for (const entry of log.slice(start + 1)) {
     if (entry.t === "action" && entry.seat === seat) {
       // Recordings play back as written, and the log kept no command before these notices said what they did to.
       if (!(entry.command as Action | undefined)) {
@@ -196,15 +184,13 @@ export function turnSteps(world: World, seat: SeatId): TurnStep[] {
           kind: "action",
           paid: entry.cost > 0,
         });
-        effects = [];
-        return;
+        continue;
       }
       const taken: Taken = {
         seq: entry.seq,
         action: entry.command,
         paid: entry.cost > 0,
-        effects,
-        here: hereAt(index),
+        here: entry.at,
       };
       const last = rows.at(-1);
       const key = pile(taken);
@@ -215,7 +201,6 @@ export function turnSteps(world: World, seat: SeatId): TurnStep[] {
           paid: last.paid || taken.paid,
         };
       else rows.push(taken);
-      effects = [];
     } else if (entry.t === "event" && entry.seat === seat) {
       const event = pack.events.find((item) => item.id === entry.event);
       rows.push({
@@ -225,22 +210,21 @@ export function turnSteps(world: World, seat: SeatId): TurnStep[] {
         kind: "event",
         paid: false,
       });
-      effects = [];
-    } else effects.push(entry);
-  });
+    }
+  }
 
   const steps: TurnStep[] = [];
   for (const row of rows) {
     const step =
       "action" in row
-        ? { seq: row.seq, ...describe(world, seat, row), kind: "action" as const, paid: row.paid }
+        ? { seq: row.seq, ...describe(world, row), kind: "action" as const, paid: row.paid }
         : row;
     const last = steps.at(-1);
     if (
       last &&
       last.name === step.name &&
       last.kind === step.kind &&
-      plain(last.detail) === plain(step.detail)
+      JSON.stringify(last.detail) === JSON.stringify(step.detail)
     ) {
       last.count++;
       last.paid ||= step.paid;
