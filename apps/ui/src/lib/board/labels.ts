@@ -37,6 +37,17 @@ function overlap(a: Rect, b: Rect): number {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
+/**
+ * How much two names in one row crowd each other: they read as one name when the space between them is narrower
+ * than a name is tall.
+ */
+function abreast(a: Rect, b: Rect) {
+  const apart = Math.abs(a.x - b.x) - a.halfWidth - b.halfWidth;
+  const shared = a.halfHeight + b.halfHeight - Math.abs(a.z - b.z);
+  // Names that already overlap still count as crowded, so a small overlap never scores better than a narrow gap.
+  return shared > 0 ? Math.max(0, NAME_SIZE - Math.max(0, apart)) * shared : 0;
+}
+
 /** How far a point lies from a rectangle's nearest edge. */
 function reach(rect: Rect, point: BoardPoint) {
   const dx = Math.max(0, Math.abs(point.x - rect.x) - rect.halfWidth);
@@ -45,9 +56,10 @@ function reach(rect: Rect, point: BoardPoint) {
 }
 
 /**
- * Places every printed name so that it covers neither another name nor another city's disc, and so that no
- * name sits nearer some other city than its own. A name that has to stand off gets a leader line. Crowded
- * cities choose first, then a few passes let early choices give way to later ones.
+ * Places every printed name so that it covers neither another name nor another city's disc, so that no name sits
+ * nearer some other city than its own, and so that no two names in one row stand close enough to read as one. A name
+ * that has to stand off gets a leader line. Crowded cities choose first, then a few passes let early choices give way
+ * to later ones.
  */
 export function layoutLabels(
   cities: { id: CityId; width: number; at: BoardPoint }[],
@@ -68,15 +80,19 @@ export function layoutLabels(
   const chosen = new Map<CityId, { slot: Slot; rect: Rect }>();
   const cost = (city: (typeof cities)[number], slot: Slot, rect: Rect) => {
     let total = slot.cost;
-    for (const [id, other] of chosen) if (id !== city.id) total += overlap(rect, other.rect) * 5;
+    for (const [id, other] of chosen)
+      if (id !== city.id) total += overlap(rect, other.rect) * 5 + abreast(rect, other.rect) * 0.5;
     const own = reach(rect, city.at);
     for (const other of cities) {
       if (other.id === city.id) continue;
       const disc = { x: other.at.x, z: other.at.z, halfWidth: DISC_REACH, halfHeight: DISC_REACH };
       total += overlap(rect, disc) * 4;
-      // A name nearer another city than its own reads as that city's.
+      // A name nearer another city than its own reads as that city's. One centred over or under its own disc
+      // holds to it more firmly than one off to the side, so another disc may come a little closer: without
+      // that, Istanbul's name fled the discs of Frankfurt and Moscow to stand over Baghdad's.
       const theirs = reach(rect, other.at);
-      if (theirs < own + 2) total += (own + 2 - theirs) * 6;
+      const margin = slot.leader ? 2 : 1.5;
+      if (theirs < own + margin) total += (own + margin - theirs) * 6;
     }
     return total;
   };
