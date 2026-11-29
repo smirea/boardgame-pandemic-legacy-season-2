@@ -2537,6 +2537,24 @@ test("Utopia forced open at December setup puts its Infection cards in the disca
   }
 });
 
+test("before setup builds the Infection deck, the insights show the deck and discard pile it will build", () => {
+  const world = mutable(late());
+  world.campaign.forced.push("package:8");
+  world.campaign.attempt = 1;
+  const game = world.game!;
+  game.turn = 0;
+  game.infectionDeck = { order: [], strata: [] };
+  game.infectionDiscard = [];
+  const before = insights(world)!.infection;
+  setupInfection(world);
+  game.infectionsLeft = 0;
+  const after = insights(world)!.infection;
+  expect(before.strata.map((stratum) => stratum.cards)).toEqual(
+    after.strata.map((stratum) => stratum.cards),
+  );
+  expect(before.discard).toEqual(after.discard);
+});
+
 test("Triangulate needs towers in blue, yellow and black, and a red tower does not stand in", () => {
   const scene = (third: string) =>
     late((world, game) => {

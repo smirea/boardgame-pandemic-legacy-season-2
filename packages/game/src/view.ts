@@ -1,5 +1,5 @@
 import { pack } from "./content/pack";
-import { onGridCards, openingInfectionsLeft } from "./flow";
+import { onGridCards, openingInfection, openingInfectionsLeft } from "./flow";
 import {
   cityDef,
   grid,
@@ -120,17 +120,17 @@ export function insights(world: World): Insights | null {
   const game = world.game;
   if (!game) return null;
   const rates = pack.numbers.infectionRates;
-  // Before the opening infection the deck is not built yet, but its contents are known: every card of a city on the grid.
+  // Before the opening infection the deck is not built yet, but its contents are known: what setup will shuffle into it.
   const unbuilt =
     game.infectionDeck.order.length === 0 && game.infectionDiscard.length === 0 && game.turn === 0;
   const opening = unbuilt || (game.turn === 0 && game.infectionsLeft > 0);
-  const openingDeck = onGridCards(world).infection;
+  const setup = unbuilt ? openingInfection(world) : null;
   // A forsaken city's card is set aside when it comes up and another is flipped, so it takes no share of the odds.
   const infects = (card: CardId) => {
     const found = world.campaign.infectionCards[card];
     return found?.kind !== "city" || !isForsaken(world.campaign, found.city);
   };
-  const layers = unbuilt ? [openingDeck] : game.infectionDeck.strata;
+  const layers = setup ? [setup.deck] : game.infectionDeck.strata;
   const strata = layers.map((stratum) => stratum.filter(infects));
   const hollowSetup = world.campaign.rules.includes("hollowSetup");
   const setupHollows = hollowSetup ? 3 : 0;
@@ -196,7 +196,7 @@ export function insights(world: World): Insights | null {
         cities: countCities(world, stratum),
         cards: stratum.toSorted(),
       })),
-      discard: countCities(world, game.infectionDiscard),
+      discard: countCities(world, setup?.discard ?? game.infectionDiscard),
       gameEnd: countCities(
         world,
         game.gameEndArea.filter((id) => id in world.campaign.infectionCards),
