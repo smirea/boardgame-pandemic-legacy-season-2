@@ -874,7 +874,7 @@
       return playing;
     },
     get info() {
-      return info;
+      return playing || snap.phase.startsWith("setup") ? info : null;
     },
     get onGrid() {
       return gridSet;

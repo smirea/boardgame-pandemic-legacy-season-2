@@ -190,7 +190,7 @@ export function createGame(world: World, seating: { seat: SeatId; character: Cha
   };
 }
 
-function onGridCards(world: World) {
+export function onGridCards(world: World) {
   const { campaign } = world;
   const onGrid = grid(campaign);
   const stored = new Set([...campaign.stored.player, ...campaign.stored.infection]);

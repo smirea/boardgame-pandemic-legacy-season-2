@@ -31,6 +31,7 @@ const LAB_META: Record<string, { id?: keyof typeof LABS; name: string; effect: s
 export type BoardSource = {
   readonly world: World;
   readonly playing: boolean;
+  /** What is known about the decks, while a game is set up or played; null at game end, when nothing more is drawn. */
   readonly info: Insights | null;
   readonly onGrid: ReadonlySet<CityId>;
   /** Changes the state already holds that the infection show has not played yet. */
@@ -89,7 +90,7 @@ export function createBoardView(source: BoardSource): BoardView {
 
   const sameCities = reconciler<Record<CityId, CityView>>();
   const cities = $derived.by(() => {
-    const info = source.playing ? source.info : null;
+    const info = source.info;
     const { lag, mapLag, populationLag, onGrid, selected, targets, hints, spots, picked } = source;
     const stocks = inoculation(source.world);
     const storageLeaks = campaign.rules.includes("epidemicFromStorage");

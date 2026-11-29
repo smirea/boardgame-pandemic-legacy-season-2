@@ -150,7 +150,7 @@ export function cityHint(city: CityView): HintText {
       value: piles.join(", "),
       tone: city.inoculated ? "good" : null,
     });
-  }
+  } else if (!city.haven) rows.push({ label: "Infection cards", value: "None", tone: "good" });
   if (city.cards)
     rows.push({
       label: "Player cards",
@@ -181,7 +181,11 @@ export function cityHint(city: CityView): HintText {
   const notes = [
     ...(city.haven
       ? ["No Infection card names a haven. An outbreak in a neighbouring city still strikes it."]
-      : []),
+      : city.stock
+        ? []
+        : [
+            `No Infection card names ${city.name}. An outbreak in a neighbouring city still strikes it.`,
+          ]),
     ...(city.labInfo?.effect ? [`${city.labInfo.name}: ${city.labInfo.effect}`] : []),
   ];
   return { title: city.name, marks, counts, effects: cityEffects(city), rows, notes };
