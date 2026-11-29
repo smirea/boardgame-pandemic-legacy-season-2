@@ -26,7 +26,7 @@
   import Flags from "./Flags.svelte";
   import { FogMask } from "./chart";
   import { loadChart } from "./chartLoader";
-  import { DEFAULT_TILT, fitBoard, focusBoard } from "./fit";
+  import { DEFAULT_TILT, fitBoard, focusBoard, screenOf } from "./fit";
   import { restWhenStill } from "./frameLoop";
   import Fog from "./Fog.svelte";
   import type { Part } from "./hints";
@@ -626,25 +626,46 @@
   // A string, like `revealedKey`, so boxes are placed again only when one comes or goes.
   const boxKey = $derived(view.recon.map((box) => box.route).join());
   /** A box's size on screen in rem, a little generous for a status line that wraps. */
-  const BOX_REM = { width: 12, height: 7.4 };
+  const BOX_REM = { width: 13, height: 8 };
+  /** Room a box keeps from the screen's edges and the panels over the board, in pixels. */
+  const BOX_CLEARANCE = 8;
   const boxLayout = $derived.by(() => {
     void boxKey;
     void revealedKey;
     void anchors;
-    void aspect;
-    void showStockpile;
+    void fit;
+    void covered;
     void noteSpots;
     return untrack(() => {
-      // A box keeps one size on screen, so its footprint on the board follows the zoom of the fitted view.
-      const zoom = fitBoard(citiesBounds, aspect, FOV, DEFAULT_TILT, {
-        bounds: citiesBounds,
-        ...insets,
-      });
-      // The boxes widen the view a little, which makes them a little larger on the board than this.
-      const plannedDistance = zoom.distance * 1.15;
+      // A box keeps one size on screen, so its footprint on the board follows the zoom of the fitted view, and it is
+      // placed where it shows whole in that view.
+      const plannedDistance = fit.distance;
+      const width = Math.max(1, $size.width);
+      const height = Math.max(1, $size.height);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const unitsPerPixel =
-        (2 * plannedDistance * Math.tan((FOV * Math.PI) / 360)) / Math.max(1, $size.height);
+      const unitsPerPixel = (2 * plannedDistance * Math.tan((FOV * Math.PI) / 360)) / height;
+      const box = { width: BOX_REM.width * rem, height: BOX_REM.height * rem };
+      const onScreen = screenOf(fit, aspect, FOV);
+      const inView = (rect: ReconRect) => {
+        const centre = onScreen(rect);
+        const left = centre.x * width - box.width / 2 - BOX_CLEARANCE;
+        const top = centre.y * height - box.height / 2 - BOX_CLEARANCE;
+        const right = left + box.width + BOX_CLEARANCE * 2;
+        const bottom = top + box.height + BOX_CLEARANCE * 2;
+        return (
+          left >= 0 &&
+          top >= 0 &&
+          right <= width &&
+          bottom <= height &&
+          covered.every(
+            (panel) =>
+              right <= panel.x ||
+              left >= panel.x + panel.width ||
+              bottom <= panel.y ||
+              top >= panel.y + panel.height,
+          )
+        );
+      };
       const taken = visibleCities.flatMap((city) => {
         const at = layout[city.id]!;
         const name = anchors.get(city.id);
@@ -670,7 +691,8 @@
           toward: middleOf(box.reveals),
         })),
         taken,
-        { width: BOX_REM.width * rem * unitsPerPixel, depth: BOX_REM.height * rem * unitsPerPixel },
+        { width: box.width * unitsPerPixel, depth: box.height * unitsPerPixel },
+        inView,
       );
       return { rects, plannedDistance };
     });

@@ -14,12 +14,15 @@ const overlaps = (a: ReconRect, b: ReconRect) =>
 /**
  * Where each recon box is printed: beside its city, reaching toward what it reveals (north when it reveals nothing),
  * turned aside as little as it takes to keep clear of the cities and names already on the board and of each other.
- * `size` is a box's footprint in board units at the current zoom, since a box keeps one size on screen.
+ * `size` is a box's footprint in board units at the current zoom, since a box keeps one size on screen. The fitted
+ * view frames the cities, not the boxes, so `inView` says whether a box there shows whole in it, clear of the
+ * screen's edges and the panels over the board: a box beside a city at the edge of the screen turns inward.
  */
 export function placeReconBoxes(
   boxes: { route: string; from: BoardPoint; toward: BoardPoint | null }[],
   taken: BoardPoint[],
   size: { width: number; depth: number },
+  inView: (rect: ReconRect) => boolean,
 ): Map<string, ReconRect> {
   const placed = new Map<string, ReconRect>();
   const pad = (rect: ReconRect) => ({
@@ -50,20 +53,16 @@ export function placeReconBoxes(
       const span = reach + (Math.abs(ux) * size.width) / 2 + (Math.abs(uz) * size.depth) / 2;
       return { x: box.from.x + ux * span, z: box.from.z + uz * span, ...size };
     };
-    let choice: ReconRect | null = null;
-    for (const turn of TURNS) {
-      choice = REACHES.map((reach) => at(turn, reach)).find(clear) ?? null;
-      if (choice) break;
-    }
-    if (!choice) {
-      // When a busy city leaves no spot clear of all neighbours (e.g. multiple Plan routes at Shanghai),
-      // still keep boxes clear of one another.
-      for (const turn of TURNS) {
-        choice = REACHES.map((reach) => at(turn, reach)).find(clearOfPlaced) ?? null;
-        if (choice) break;
-      }
-    }
-    placed.set(box.route, choice ?? at(0, GAP));
+    const spots = TURNS.flatMap((turn) => REACHES.map((reach) => at(turn, reach)));
+    // A busy city (e.g. multiple Plan routes at Shanghai) or one at the screen's edge may leave no spot clear of every
+    // neighbour: a box that shows whole over a name beats one off the screen, and boxes stay clear of one another.
+    const choice =
+      spots.find((rect) => inView(rect) && clear(rect)) ??
+      spots.find((rect) => inView(rect) && clearOfPlaced(rect)) ??
+      spots.find(clear) ??
+      spots.find(clearOfPlaced) ??
+      at(0, GAP);
+    placed.set(box.route, choice);
   }
   return placed;
 }
