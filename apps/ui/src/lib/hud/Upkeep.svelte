@@ -9,6 +9,7 @@
   import { cityName, seatColor } from "./labels.svelte.ts";
   import { REASON } from "./populationShow.svelte.ts";
   import Portrait from "./Portrait.svelte";
+  import UpkeepAbilities from "./UpkeepAbilities.svelte";
   import { purchaseName, purchaseTarget, shopOf } from "./upkeepShop.ts";
   import type { SectionId, ShopTarget } from "./upkeepShop.ts";
   import { keep } from "./viewState.ts";
@@ -91,6 +92,7 @@
 <div
   class="upkeep"
   class:aside
+  class:abilities-open={!aside && section?.id === "abilities"}
   data-testid="upkeep"
   {@attach feedback("Upkeep", () => ({
     units: upkeep.units,
@@ -193,62 +195,74 @@
       </div>
       <div
         class="items"
+        class:abilities={section.id === "abilities"}
         role="tabpanel"
         aria-label={section.title}
         data-ping-fallback={`upkeep-section:${section.id} upkeep:panel`}
         {@attach feedback(section.title, () => section)}
       >
-        <p class="blurb">{section.blurb}</p>
-        <div class="grid">
-          {#each section.items as item (item.key)}
-            <article
-              class="item"
-              class:closed={item.targets.length === 0}
-              data-item={item.key}
-              data-ping={`upkeep-item:${section.id}:${item.key}`}
-            >
-              <div class="head">
-                <b>{item.name}</b>
-                {#if item.left !== null && item.left > 1}<small class="left">×{item.left}</small
-                  >{/if}
-                {@render pips(item.cost)}
-              </div>
-              <p class="text">{item.text}</p>
-              {#if item.targets.length}
-                <div class="targets">
-                  {#each item.targets as target (target.key)}
-                    <button
-                      disabled={!canSpend}
-                      onclick={() => buy(target)}
-                      data-target={target.label}
-                      data-ping={`upkeep-target:${target.key}`}
-                    >
-                      {#if target.character}
-                        {@const character = campaign.characters[target.character]!}
-                        <span class="face"
-                          ><Portrait
-                            portrait={character.portrait}
-                            color={characterColor(character.id)}
-                            job={character.job}
-                          /></span
-                        >
-                      {:else if target.city}
-                        <i class="dot" style:background={cityColor(target.city)}></i>
-                      {/if}
-                      {target.label}
-                      {#if target.purchase.t === "population"}
-                        {@const now = campaign.locations[target.purchase.city]!.population}
-                        <small>{now} → {now + 1}</small>
-                      {/if}
-                    </button>
-                  {/each}
+        {#if section.id === "abilities"}
+          <UpkeepAbilities
+            {snap}
+            items={section.items}
+            {player}
+            {canSpend}
+            {send}
+            onbuy={buy}
+          />
+        {:else}
+          <p class="blurb">{section.blurb}</p>
+          <div class="grid">
+            {#each section.items as item (item.key)}
+              <article
+                class="item"
+                class:closed={item.targets.length === 0}
+                data-item={item.key}
+                data-ping={`upkeep-item:${section.id}:${item.key}`}
+              >
+                <div class="head">
+                  <b>{item.name}</b>
+                  {#if item.left !== null && item.left > 1}<small class="left">×{item.left}</small
+                    >{/if}
+                  {@render pips(item.cost)}
                 </div>
-              {:else}
-                <small class="reason">{item.reason}</small>
-              {/if}
-            </article>
-          {/each}
-        </div>
+                <p class="text">{item.text}</p>
+                {#if item.targets.length}
+                  <div class="targets">
+                    {#each item.targets as target (target.key)}
+                      <button
+                        disabled={!canSpend}
+                        onclick={() => buy(target)}
+                        data-target={target.label}
+                        data-ping={`upkeep-target:${target.key}`}
+                      >
+                        {#if target.character}
+                          {@const character = campaign.characters[target.character]!}
+                          <span class="face"
+                            ><Portrait
+                              portrait={character.portrait}
+                              color={characterColor(character.id)}
+                              job={character.job}
+                            /></span
+                          >
+                        {:else if target.city}
+                          <i class="dot" style:background={cityColor(target.city)}></i>
+                        {/if}
+                        {target.label}
+                        {#if target.purchase.t === "population"}
+                          {@const now = campaign.locations[target.purchase.city]!.population}
+                          <small>{now} → {now + 1}</small>
+                        {/if}
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <small class="reason">{item.reason}</small>
+                {/if}
+              </article>
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
   {/if}
@@ -329,6 +343,11 @@
     box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.6);
     color: var(--ink);
     animation: laid 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  }
+
+  .upkeep.abilities-open {
+    width: min(88rem, calc(100vw - 2.5rem));
+    height: min(56rem, calc(100vh - 5rem));
   }
 
   @keyframes laid {
@@ -573,6 +592,10 @@
     min-height: 0;
   }
 
+  .abilities-open .shop {
+    grid-template-columns: 12.5rem minmax(0, 1fr);
+  }
+
   .sections {
     display: flex;
     flex-direction: column;
@@ -624,6 +647,52 @@
     padding: 0.1rem 0.3rem 0.4rem 0.1rem;
     overflow: auto;
     scrollbar-width: thin;
+  }
+
+  .items.abilities {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  @media (max-width: 720px) {
+    .upkeep:not(.aside) {
+      width: calc(100vw - 1rem);
+      height: calc(100vh - 4rem);
+      padding: 0.75rem;
+      gap: 0.55rem;
+    }
+
+    .upkeep:not(.aside) header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+
+    .upkeep:not(.aside) h1 {
+      font-size: 1.6rem;
+    }
+
+    .upkeep:not(.aside) .changes {
+      max-height: 2.2rem;
+    }
+
+    .shop,
+    .abilities-open .shop {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 0.5rem;
+    }
+
+    .sections {
+      flex-direction: row;
+      overflow-x: auto;
+      padding-bottom: 0.2rem;
+    }
+
+    .sections button {
+      flex: none;
+      white-space: nowrap;
+    }
   }
 
   .grid {

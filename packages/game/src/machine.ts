@@ -154,12 +154,17 @@ export function reject(world: World, phase: Phase, command: Command): string | n
     case "LEAVE":
     case "READY":
     case "CLAIM":
+      return phase === "finished" && command.type !== "LEAVE"
+        ? "The campaign is over"
+        : rejectTable(world, phase === "lobby", command);
     case "DRAFT":
+      return phase === "finished"
+        ? "The campaign is over"
+        : rejectTable(world, phase === "lobby" || phase === "upkeep", command);
     case "WEAR":
     case "BRIEFING_STEP":
     case "BRIEFING_READY":
       return phase === "finished" &&
-        command.type !== "LEAVE" &&
         command.type !== "BRIEFING_STEP" &&
         command.type !== "BRIEFING_READY"
         ? "The campaign is over"
@@ -188,7 +193,7 @@ export function reject(world: World, phase: Phase, command: Command): string | n
         )
       )
         return "Pick one of the portraits";
-      return command.name.trim() ? inPhase("lobby") : "Give the character a name";
+      return command.name.trim() ? inPhase("lobby", "upkeep") : "Give the character a name";
     }
     case "SET_RATIONING":
       return Number.isInteger(command.value) && command.value >= 0 && command.value <= 10
@@ -207,7 +212,9 @@ export function reject(world: World, phase: Phase, command: Command): string | n
       if (!character || character.dead || character.worker) return "Pick a living character";
       if (command.name.trim().length === 0 || command.name.length > 24)
         return "Names run from 1 to 24 characters";
-      return phase === "lobby" || campaign.briefing.length > 0 ? null : "Not available right now";
+      return phase === "lobby" || phase === "upkeep" || campaign.briefing.length > 0
+        ? null
+        : "Not available right now";
     }
     case "BEGIN_CAMPAIGN":
       return campaign.month === 0 ? inPhase("lobby") : "The campaign has already begun";
@@ -588,6 +595,11 @@ export const gameMachine = setup({
         const { player, ...input } = event as Of<"CREATE_CHARACTER">;
         const created = createCharacter(campaign, input);
         world.table.draft = newDraft();
+        if (world.game?.upkeep) {
+          // A new character joins the roster for upkeep spending without altering current game seats or claims.
+          world.game.upkeep.done = [];
+          return;
+        }
         if (player && world.table.seats.some((entry) => entry.player === player))
           claimCharacter(world, player, created.id);
         // A new character takes the first empty seat, so a new group is seated as it is created.
@@ -1038,6 +1050,15 @@ export const gameMachine = setup({
         ],
         PURCHASE: { guard: { type: "legal", params: "upkeep" }, actions: "purchase" },
         REFUND: { guard: { type: "legal", params: "upkeep" }, actions: "refund" },
+        DRAFT: { guard: { type: "legal", params: "upkeep" }, actions: "table" },
+        CREATE_CHARACTER: {
+          guard: { type: "legal", params: "upkeep" },
+          actions: "createCharacter",
+        },
+        RENAME_CHARACTER: {
+          guard: { type: "legal", params: "upkeep" },
+          actions: "renameCharacter",
+        },
         FINISH_UPKEEP: [
           {
             guard: and(["upkeepAgreed", "campaignEnding"]),

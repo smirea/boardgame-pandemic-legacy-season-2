@@ -1413,6 +1413,69 @@ describe("game end and the campaign", () => {
     expect(phase(actor)).toBe("lobby");
   });
 
+  test("characters can be drafted, created, renamed, and upgraded during upkeep without touching active claims", () => {
+    const ann = "ann" as PlayerId;
+    const ben = "ben" as PlayerId;
+    const actor = ended(true, (world) => {
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+      // Ensure one starting job and blank character card are free for creation during upkeep.
+      const seated = new Set(Object.values(world.game!.players).map((p) => p.character));
+      for (const character of Object.values(world.campaign.characters)) {
+        if (!seated.has(character.id)) {
+          if (world.campaign.characterCards.length === 0)
+            world.campaign.characterCards.push({ track: character.exposureTrack, exposure: 0 });
+          delete world.campaign.characters[character.id];
+        }
+      }
+    });
+    const takenJobs = new Set(
+      Object.values(worldOf(actor).campaign.characters).map((character) => character.job),
+    );
+    const { jobsFound } = worldOf(actor).campaign;
+    const openJob = pack.jobs.find(
+      (job) =>
+        (job.starting || jobsFound.some((entry) => entry.job === job.id)) && !takenJobs.has(job.id),
+    )!;
+    const home =
+      (!openJob.starting && jobsFound.find((entry) => entry.job === openJob.id)?.home) ||
+      pack.cities.find((entry) => entry.kind === "haven" && !entry.lost)!.id;
+    const beforeClaim = Object.values(worldOf(actor).campaign.characters).find(
+      (character) => character.player === ann,
+    )?.id;
+
+    send(actor, { type: "FINISH_UPKEEP", player: ann, done: true });
+    expect(gameOf(actor).upkeep!.done).toEqual([ann]);
+
+    send(actor, { type: "DRAFT", set: { job: openJob.id, home, name: "Cora" } });
+    expect(worldOf(actor).table.draft.job).toBe(openJob.id);
+
+    send(actor, { type: "CREATE_CHARACTER", name: "Cora", job: openJob.id, home, player: ann });
+    const cora = Object.values(worldOf(actor).campaign.characters).find(
+      (character) => character.name === "Cora",
+    )!;
+    expect(cora).toBeDefined();
+    expect(worldOf(actor).table.draft.job).toBeNull();
+    expect(gameOf(actor).upkeep!.done).toEqual([]);
+    expect(cora.player).toBeNull();
+    if (beforeClaim) expect(worldOf(actor).campaign.characters[beforeClaim]!.player).toBe(ann);
+
+    send(actor, { type: "RENAME_CHARACTER", character: cora.id, name: "Corinne" });
+    expect(worldOf(actor).campaign.characters[cora.id]!.name).toBe("Corinne");
+
+    const ability = worldOf(actor).campaign.abilitiesForSale[0]!;
+    send(actor, {
+      type: "PURCHASE",
+      purchase: { t: "ability", ability, character: cora.id, slot: 0 },
+    });
+    expect(worldOf(actor).campaign.characters[cora.id]!.slots[0]).toEqual({
+      kind: "ability",
+      id: ability,
+    });
+  });
+
   test("every purchase applies, and permanent structures stand at the next setup", () => {
     const actor = ended(false, (world) => {
       const game = world.game!;

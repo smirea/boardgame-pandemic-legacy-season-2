@@ -25,7 +25,12 @@
     rename: (city: CityId, name: string) => void;
     look: (city: CityId | null) => void;
     /** Whether the list of havens is open, while the rest of the table steps aside for the map. */
-    picking: boolean;
+    picking?: boolean;
+    submitLabel?: string;
+    /** Whether creating the character claims it for `player` (lobby) vs leaving claims alone (upkeep). */
+    claim?: boolean;
+    disabled?: boolean;
+    oncreate?: () => void;
   };
 
   let {
@@ -36,7 +41,11 @@
     canRename,
     rename,
     look,
-    picking = $bindable(),
+    picking = $bindable(false),
+    submitLabel = "Create & take",
+    claim = true,
+    disabled = false,
+    oncreate,
   }: Props = $props();
 
   const world = $derived(snap.world);
@@ -78,7 +87,7 @@
           name: option.name,
           job: option.id,
           home: homeOf(option.id) ?? draft.home ?? havens[0]!,
-          player,
+          ...(claim ? { player } : {}),
         }),
       })),
   );
@@ -124,7 +133,7 @@
           job: job.id,
           home,
           ...(own || face === null ? {} : { portrait: face }),
-          player,
+          ...(claim ? { player } : {}),
         }
       : null,
   );
@@ -138,10 +147,11 @@
           : reject(world, snap.phase, create!),
   );
   function mint() {
-    if (!create || refusal) return;
+    if (disabled || !create || refusal) return;
     const key = (own ?? (face !== null ? `survivor-${face}` : null)) as FigureKey | null;
     if (key) characterVoice.play(key, "punchline", { priority: "ui" });
     clearTimeout(timer);
+    oncreate?.();
     send(create);
     typing = null;
   }
@@ -171,6 +181,7 @@
         maxlength="24"
         placeholder="New character"
         aria-label="Character name"
+        {disabled}
         oninput={(event) => type(event.currentTarget.value)}
         onblur={settle}
         onkeydown={(event) => event.key === "Enter" && event.currentTarget.blur()}
@@ -185,7 +196,7 @@
             {home}
             {canRename}
             {rename}
-            options={fixedHome ? undefined : havens}
+            options={fixedHome || disabled ? undefined : havens}
             pick={(city) => send({ type: "DRAFT", set: { home: city } })}
             {look}
             bind:open={picking}
@@ -213,7 +224,7 @@
             name={option.name}
             text={option.text}
             refusal={job ? null : option.refusal}
-            onclick={job
+            onclick={job || disabled
               ? undefined
               : () => {
                   const special = jobFigure(option.id) as FigureKey | null;
@@ -222,7 +233,7 @@
                 }}
             testid={job ? undefined : `job-${option.id}`}
           >
-            {#if job}
+            {#if job && !disabled}
               <button
                 type="button"
                 class="change"
@@ -242,7 +253,7 @@
       {/if}
     {/snippet}
     {#snippet over()}
-      {#if !own}
+      {#if !own && !disabled}
         <Faces
           {faces}
           chosen={face}
@@ -256,8 +267,11 @@
       {/if}
     {/snippet}
     {#snippet base()}
-      <button class="mint" disabled={refusal !== null} onclick={mint} data-testid="create-character"
-        >Create &amp; take</button
+      <button
+        class="mint"
+        disabled={disabled || refusal !== null}
+        onclick={mint}
+        data-testid="create-character">{submitLabel}</button
       >
       <span class="why" aria-live="polite">{refusal ?? ""}</span>
     {/snippet}

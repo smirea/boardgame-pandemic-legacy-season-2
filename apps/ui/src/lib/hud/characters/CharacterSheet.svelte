@@ -26,6 +26,21 @@
     over?: Snippet;
     /** Clicking anywhere on the card, such as taking it for the next game. */
     toggle?: () => void;
+    toggleLabel?: string;
+    selected?: boolean;
+    hitDisabled?: boolean;
+    /** Makes the first empty ability slot an interactive button (used during upkeep spending). */
+    emptySlot?: {
+      label: string;
+      text?: string;
+      onclick?: () => void;
+      refusal?: string | null;
+      ping?: string;
+      testid?: string;
+      chosen?: boolean;
+    } | null;
+    /** Optional refund handler for an ability slot added during the current spending step. */
+    slotUndo?: (slot: number) => (() => void) | null;
     canRename?: (city: CityId) => boolean;
     rename?: (city: CityId, name: string) => void;
     /** When provided, lets the player rename this character inline on the card. */
@@ -51,6 +66,11 @@
     base,
     over,
     toggle,
+    toggleLabel,
+    selected,
+    hitDisabled,
+    emptySlot = null,
+    slotUndo,
     canRename = () => false,
     rename = () => {},
     onrenameCharacter,
@@ -118,9 +138,10 @@
   <button
     class="hit"
     onclick={toggle}
-    disabled={tone === "taken"}
-    aria-pressed={tone === "mine"}
-    aria-label={tone === "mine" ? `Let go of ${character.name}` : `Take ${character.name}`}
+    disabled={hitDisabled ?? tone === "taken"}
+    aria-pressed={selected ?? tone === "mine"}
+    aria-label={toggleLabel ??
+      (tone === "mine" ? `Let go of ${character.name}` : `Take ${character.name}`)}
     data-testid={`claim-${character.id}`}
   ></button>
 {/snippet}
@@ -239,6 +260,8 @@
     {/snippet}
     {#snippet arch()}
       {#each traits as trait, index (`${trait.kind}:${trait.name}:${index}`)}
+        {@const undo =
+          trait.kind === "ability" && trait.slot !== undefined ? slotUndo?.(trait.slot) : null}
         <TraitPanel
           at={(index + 0.5) / stones}
           kind={trait.kind}
@@ -247,10 +270,38 @@
           text={trait.text}
           struck={trait.struck}
           taken={trait.taken}
-        />
+        >
+          {#if undo}
+            <button
+              type="button"
+              class="slot-undo"
+              onclick={(event) => {
+                event.stopPropagation();
+                undo();
+              }}
+              aria-label={`Undo ${trait.name} on ${character.name}`}
+              data-testid={`undo-slot-${character.id}-${trait.slot}`}>Undo</button
+            >
+          {/if}
+        </TraitPanel>
       {/each}
       {#each { length: empty } as _, index (index)}
-        <TraitPanel at={(traits.length + index + 0.5) / stones} kind="empty" />
+        {#if index === 0 && emptySlot}
+          <TraitPanel
+            at={(traits.length + 0.5) / stones}
+            kind="empty"
+            label="Empty slot"
+            name={emptySlot.label}
+            text={emptySlot.text}
+            onclick={emptySlot.onclick}
+            refusal={emptySlot.refusal}
+            ping={emptySlot.ping}
+            testid={emptySlot.testid}
+            chosen={emptySlot.chosen}
+          />
+        {:else}
+          <TraitPanel at={(traits.length + index + 0.5) / stones} kind="empty" />
+        {/if}
       {/each}
     {/snippet}
   </Sheet>
@@ -280,6 +331,26 @@
   .hit:focus-visible {
     outline: 2px solid rgb(226 195 106 / 0.7);
     outline-offset: 0.4cqh;
+  }
+
+  .slot-undo {
+    align-self: center;
+    flex: none;
+    padding: 0.2em 0.55em;
+    border: 1px solid rgb(226 195 106 / 0.55);
+    border-radius: 999px;
+    background: rgb(14 11 9 / 0.75);
+    color: #e2c36a;
+    font: inherit;
+    font-size: 0.78em;
+    cursor: pointer;
+  }
+
+  .slot-undo:hover,
+  .slot-undo:focus-visible {
+    border-color: #e2c36a;
+    background: rgb(42 31 16 / 0.92);
+    outline: none;
   }
 
   .char-rename {

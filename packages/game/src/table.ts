@@ -151,7 +151,7 @@ export function rejectTable(world: World, lobby: boolean, command: TableCommand)
       return null;
     }
     case "DRAFT": {
-      if (!lobby) return "Characters are made before a game";
+      if (!lobby) return "Characters are made in the lobby or between games";
       const { name, portrait, job, home } = command.set;
       if (name !== undefined && name.length > 24) return "Names run from 1 to 24 characters";
       if (

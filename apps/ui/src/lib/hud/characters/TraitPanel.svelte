@@ -55,7 +55,7 @@
   class:choice={Boolean(onclick)}
   class:chosen
   style:--at={at}
-  aria-hidden={kind === "empty" ? "true" : undefined}
+  aria-hidden={kind === "empty" && !name ? "true" : undefined}
   aria-disabled={refusal !== null ? "true" : undefined}
   onclick={refusal === null ? onclick : undefined}
   data-testid={testid}
@@ -147,6 +147,20 @@
     border: 1px dashed rgb(240 230 206 / 0.2);
     background: rgb(14 11 9 / 0.16);
     box-shadow: none;
+  }
+
+  .empty.choice:not([aria-disabled]) {
+    flex-grow: 1.2;
+    border-color: rgb(232 167 74 / 0.72);
+    background: linear-gradient(100deg, rgb(42 30 14 / 0.78), rgb(24 17 10 / 0.56));
+    color: #f6e4bc;
+  }
+
+  .empty.choice:hover:not([aria-disabled]),
+  .empty.choice:focus-visible {
+    border-style: solid;
+    border-color: #f0b95c;
+    background: linear-gradient(100deg, rgb(62 42 16 / 0.9), rgb(34 23 11 / 0.76));
   }
 
   .mark {

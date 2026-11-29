@@ -1,10 +1,12 @@
 import { pack } from "@repo/game";
-import type { Character, CityId, JobId, ScarId } from "@repo/game";
+import type { AbilityId, Character, CityId, JobId, ScarId } from "@repo/game";
 import { cityName, MONTHS } from "./labels.svelte.ts";
 
 export type Trait = {
   kind: "job" | "ability" | "scar";
   job?: JobId;
+  ability?: AbilityId;
+  slot?: number;
   name: string;
   text: string;
   struck?: boolean;
@@ -48,7 +50,7 @@ export function characterTraits(character: Character): Trait[] {
   }
   // A scar printed across two slots, such as Carrier, is one sticker: it is listed once.
   const spanning = new Set<string>();
-  for (const slot of character.slots) {
+  for (const [index, slot] of character.slots.entries()) {
     if (!slot) continue;
     if (slot.kind === "scar" && (pack.scars.find((scar) => scar.id === slot.id)?.slots ?? 1) > 1) {
       if (spanning.has(slot.id)) continue;
@@ -61,6 +63,7 @@ export function characterTraits(character: Character): Trait[] {
     if (def)
       lines.push({
         kind: slot.kind,
+        ...(slot.kind === "ability" ? { ability: slot.id, slot: index } : {}),
         name: def.name,
         text: def.text,
         taken: slot.kind === "scar" ? takenOf(character, slot.id) : undefined,
