@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from "svelte";
+  import { getContext, onDestroy } from "svelte";
   import type { CardId } from "@repo/game";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack, SEAT_IDS } from "@repo/game";
@@ -109,6 +109,22 @@
   // The whole character and its whole hand open while the pointer rests anywhere on the seat: the character or its
   // piles. Leaving waits a beat, so crossing the gap between them does not close it.
   let reading = $state(false);
+  const openSheet = $derived(reading && Boolean(character));
+  let miniHovered = false;
+  const enterMini = (ids: CardId[]) => {
+    if (openSheet) return;
+    miniHovered = true;
+    hoverCard?.(ids);
+  };
+  const leaveMini = () => {
+    if (!miniHovered) return;
+    miniHovered = false;
+    hoverCard?.(null);
+  };
+  $effect(() => {
+    if (openSheet && miniHovered) leaveMini();
+  });
+  onDestroy(leaveMini);
   let closing: ReturnType<typeof setTimeout> | undefined;
   const open = (event?: Event) => {
     // Keep the corner card steady while Transfer is aimed or when targeting the cubes directly, so the cubes never jump under the pointer.
@@ -231,7 +247,7 @@
             {/snippet}
           </CharacterSheet>
         </div>
-        {#if showHand}
+        {#if showHand && hand.length}
           <div class="fan">
             <HandFan label="{name}'s hand" cards={hand} size="0.82rem" testid="corner-full-hand" />
           </div>
@@ -286,10 +302,10 @@
         {@const ids = group.cards.map((card) => card.id)}
         <button
           class="mini"
-          onmouseenter={() => hoverCard?.(ids)}
-          onmouseleave={() => hoverCard?.(null)}
-          onfocus={() => hoverCard?.(ids)}
-          onblur={() => hoverCard?.(null)}
+          onmouseenter={() => enterMini(ids)}
+          onmouseleave={leaveMini}
+          onfocus={() => enterMini(ids)}
+          onblur={leaveMini}
           style:--band={group.color}
           style:--ink={inkOn(group.color)}
           aria-label={group.title}
@@ -425,8 +441,10 @@
     outline-offset: 3px;
   }
 
-  /* The full card takes the mini's place while it is open. */
-  .seat:has(.big) .slip :global(.mini) {
+  /* The full card and fanned hand take the mini card and piles' place while open. */
+  .seat:has(.big) .slip :global(.mini),
+  .corner:has(.big) .hand,
+  .corner:has(.big) .hand .mini {
     opacity: 0;
   }
 
@@ -473,17 +491,22 @@
     transform-origin: bottom right;
   }
 
-  /* The hand fanned beside the card, on the side toward the middle of the screen. */
+  /* The hand fanned beside the card, on the side toward the middle of the screen.
+     Padding meets the sheet's edge so moving the pointer onto the fan never drops hover. */
   .fan {
     position: absolute;
     left: 1.4rem;
-    bottom: calc(100% + 0.8rem);
+    bottom: 100%;
+    z-index: 1;
+    padding-bottom: 0.8rem;
   }
 
   .tl .fan,
   .tr .fan {
-    top: calc(100% + 0.8rem);
+    top: 100%;
     bottom: auto;
+    padding-top: 0.8rem;
+    padding-bottom: 0;
   }
 
   .tr .fan,
@@ -640,16 +663,16 @@
     margin-left: min(0.3rem, calc((100% - var(--n) * var(--card)) / max(1, var(--n) - 1)));
   }
 
-  .mini:hover,
-  .mini:focus-visible {
+  .corner:not(:has(.big)) .mini:hover,
+  .corner:not(:has(.big)) .mini:focus-visible {
     z-index: 2;
     translate: 0 -0.3rem;
   }
 
-  .tl .mini:hover,
-  .tr .mini:hover,
-  .tl .mini:focus-visible,
-  .tr .mini:focus-visible {
+  .corner:not(:has(.big)).tl .mini:hover,
+  .corner:not(:has(.big)).tr .mini:hover,
+  .corner:not(:has(.big)).tl .mini:focus-visible,
+  .corner:not(:has(.big)).tr .mini:focus-visible {
     translate: 0 0.3rem;
   }
 
