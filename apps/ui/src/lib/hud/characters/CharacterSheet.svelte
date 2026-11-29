@@ -30,11 +30,21 @@
     toggleLabel?: string;
     selected?: boolean;
     hitDisabled?: boolean;
-    /** Makes the first empty ability slot an interactive button (used during upkeep spending). */
+    /** Makes the first empty ability slot an interactive button (used during upkeep spending and Renewal). */
     emptySlot?: {
       label: string;
       text?: string;
+      note?: string | null;
       onclick?: () => void;
+      refusal?: string | null;
+      ping?: string;
+      testid?: string;
+      chosen?: boolean;
+    } | null;
+    /** Makes a coverable scar slot on the arch an interactive button (used by Renewal). */
+    scarSlot?: (slot: number) => {
+      onclick?: () => void;
+      note?: string | null;
       refusal?: string | null;
       ping?: string;
       testid?: string;
@@ -72,6 +82,7 @@
     selected,
     hitDisabled,
     emptySlot = null,
+    scarSlot,
     slotUndo,
     canRename = () => false,
     rename = () => {},
@@ -266,6 +277,8 @@
       {#each traits as trait, index (`${trait.kind}:${trait.name}:${index}`)}
         {@const undo =
           trait.kind === "ability" && trait.slot !== undefined ? slotUndo?.(trait.slot) : null}
+        {@const scar =
+          trait.kind === "scar" && trait.slot !== undefined ? scarSlot?.(trait.slot) : null}
         <TraitPanel
           at={(index + 0.5) / stones}
           kind={trait.kind}
@@ -274,6 +287,13 @@
           text={trait.text}
           struck={trait.struck}
           taken={trait.taken}
+          onclick={scar?.onclick}
+          note={scar?.note ?? null}
+          refusal={scar?.refusal ?? null}
+          ping={scar?.ping}
+          testid={scar?.testid}
+          chosen={scar?.chosen ?? false}
+          accent={scar ? "upgrade" : "scar"}
         >
           {#if undo}
             <button
@@ -297,11 +317,13 @@
             label="Empty slot"
             name={emptySlot.label}
             text={emptySlot.text}
+            note={emptySlot.note ?? null}
             onclick={emptySlot.onclick}
             refusal={emptySlot.refusal}
             ping={emptySlot.ping}
             testid={emptySlot.testid}
             chosen={emptySlot.chosen}
+            accent="upgrade"
           />
         {:else}
           <TraitPanel at={(traits.length + index + 0.5) / stones} kind="empty" />

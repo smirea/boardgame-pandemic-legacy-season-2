@@ -25,6 +25,8 @@
     ping?: string;
     /** Picked, such as the place a scar will go. */
     chosen?: boolean;
+    /** Highlight style for interactive choice / note states ("scar" red by default, "upgrade" amber-gold). */
+    accent?: "scar" | "upgrade";
     /** A line for what is about to happen to it, such as the scar that will cover it. */
     note?: string | null;
   };
@@ -43,6 +45,7 @@
     testid,
     ping,
     chosen = false,
+    accent = "scar",
     note = null,
   }: Props = $props();
 </script>
@@ -54,6 +57,7 @@
   class:struck={struck || refusal !== null}
   class:choice={Boolean(onclick)}
   class:chosen
+  class:upgrade={accent === "upgrade"}
   style:--at={at}
   aria-hidden={kind === "empty" && !name ? "true" : undefined}
   aria-disabled={refusal !== null ? "true" : undefined}
@@ -128,9 +132,21 @@
       0 0.6em 1.6em rgb(0 0 0 / 0.4);
   }
 
+  .upgrade.chosen,
+  .upgrade.chosen:hover {
+    border-color: #e8892b !important;
+    box-shadow:
+      0 0 0 0.15em rgb(232 137 43 / 0.45),
+      0 0.6em 1.6em rgb(0 0 0 / 0.4);
+  }
+
   .note {
     color: #ff9a80;
     font-weight: 700;
+  }
+
+  .upgrade .note {
+    color: #f3c46b;
   }
 
   .choice[aria-disabled] {
@@ -140,6 +156,17 @@
 
   .scar {
     background: linear-gradient(100deg, rgb(32 10 8 / 0.8), rgb(24 9 7 / 0.52));
+  }
+
+  .scar.choice.upgrade:not([aria-disabled]) {
+    border-color: rgb(232 167 74 / 0.72);
+    background: linear-gradient(100deg, rgb(48 24 14 / 0.88), rgb(28 14 10 / 0.68));
+  }
+
+  .scar.choice.upgrade:hover:not([aria-disabled]),
+  .scar.choice.upgrade:focus-visible {
+    border-color: #f0b95c;
+    background: linear-gradient(100deg, rgb(66 36 16 / 0.94), rgb(38 20 12 / 0.8));
   }
 
   .empty {

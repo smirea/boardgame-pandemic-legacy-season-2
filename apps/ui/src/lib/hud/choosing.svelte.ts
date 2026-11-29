@@ -141,6 +141,14 @@ export type DockChoice = {
   options: { key: string; label: string; run: () => void }[];
 };
 
+/** Renewal event: legal ability placements across in-play characters' empty slots and coverable scars. */
+export type RenewalPick = {
+  title: string;
+  candidates: readonly Extract<Play, { e: "renewal" }>[];
+  refusal: (play: Extract<Play, { e: "renewal" }>) => string | null;
+  onpick: (play: Extract<Play, { e: "renewal" }>) => void;
+};
+
 export type CardUse = {
   key: string;
   label: string;
@@ -238,6 +246,7 @@ export function createChoosing(source: ChoosingSource) {
   let ring = $state.raw<CityId | null>(null);
   let chooser = $state.raw<Chooser | null>(null);
   let cardPick = $state.raw<CardPick | null>(null);
+  let renewalPick = $state.raw<RenewalPick | null>(null);
   /** What `aimConfirm` sends: the places a card that takes several has picked. */
   let confirmAim: (() => void) | null = null;
   function act(action: Action) {
@@ -277,6 +286,7 @@ export function createChoosing(source: ChoosingSource) {
     chooser = null;
     ring = null;
     cardPick = null;
+    renewalPick = null;
     confirmAim = null;
   }
   function dismiss() {
@@ -285,7 +295,16 @@ export function createChoosing(source: ChoosingSource) {
     only();
   }
   const busy = () =>
-    Boolean(targeting || transferHighlight || handPick || dockChoice || chooser || ring || cardPick);
+    Boolean(
+      targeting ||
+        transferHighlight ||
+        handPick ||
+        dockChoice ||
+        chooser ||
+        ring ||
+        cardPick ||
+        renewalPick,
+    );
 
   /** Direct 1-cube transfers legal for the active player right now, derived strictly from the engine's menu. */
   const transferOptions = $derived.by(() => {
@@ -1432,7 +1451,7 @@ export function createChoosing(source: ChoosingSource) {
   /** Interactive transfer control for a seat's carried supply cubes, or null when no cube transfer applies. */
   function cubeAction(seat: SeatId): CubeControl | null {
     if (!transferOptions) return null;
-    if (handPick || cardPick || dockChoice || chooser) return null;
+    if (handPick || cardPick || dockChoice || chooser || renewalPick) return null;
     if (targeting && targeting.a !== "transfer") return null;
     const lit = Boolean(currentTargeting()?.cubes?.has(seat));
     const { active, takeFrom, giveTo } = transferOptions;
@@ -1749,55 +1768,15 @@ export function createChoosing(source: ChoosingSource) {
     rebuild();
   }
 
-  /** A character on the table, then the ability, then the slot it covers. */
+  /** Renewal: pick an ability (cost ≤ 2) and the in-play character slot or scar it fills. */
   function pickMentor(aim: Aim, candidates: Extract<Play, { e: "renewal" }>[]) {
-    const bySeat = new Map<SeatId, typeof candidates>();
-    for (const play of candidates) bySeat.set(play.seat, [...(bySeat.get(play.seat) ?? []), play]);
-    const slots = (subset: typeof candidates) =>
-      chips(
-        aim.title,
-        null,
-        "Which slot does it cover?",
-        subset.map((play) => {
-          const slot = campaign.characters[game!.players[play.seat]!.character]!.slots[play.slot];
-          const covers = slot ? ` over ${slot.kind === "scar" ? "a scar" : "an ability"}` : "";
-          return {
-            key: `slot:${play.slot}`,
-            label: `Slot ${play.slot + 1}${covers}`,
-            run: () => sendPlay(aim, play),
-          };
-        }),
-      );
-    const abilities = (subset: typeof candidates) => {
-      const byAbility = new Map<string, typeof candidates>();
-      for (const play of subset)
-        byAbility.set(play.ability, [...(byAbility.get(play.ability) ?? []), play]);
-      chips(
-        aim.title,
-        null,
-        "Which ability?",
-        [...byAbility].map(([ability, inner]) => ({
-          key: `ability:${ability}`,
-          label: pack.abilities.find((entry) => entry.id === ability)!.name,
-          run: () => slots(inner),
-        })),
-      );
+    only();
+    renewalPick = {
+      title: aim.title,
+      candidates,
+      refusal: (play) => refusal(aim, play),
+      onpick: (play) => sendPlay(aim, play),
     };
-    aimSeats(
-      aim.title,
-      null,
-      new Map(
-        [...bySeat].map(([seat, subset]) => [
-          seat,
-          () => {
-            const id = game?.players[seat]?.character;
-            const character = id ? campaign.characters[id] : undefined;
-            if (character) characterVoice.playFor(character, "punchline", { priority: "ui" });
-            abilities(subset);
-          },
-        ]),
-      ),
-    );
   }
 
   function lockdown(card: CardId) {
@@ -1853,10 +1832,10 @@ export function createChoosing(source: ChoosingSource) {
     }
     if (several?.field === "cities") return pickSeveralCities(aim, candidates, several);
     if (several) return pickSeveralCards(aim, candidates, several);
+    if (event === "renewal") return pickMentor(aim, candidates as Extract<Play, { e: "renewal" }>[]);
     if (candidates.length === 1) return sendPlay(aim, candidates[0]!);
     if (event === "dataTransfer")
       return pickSwap(aim, candidates as Extract<Play, { e: "dataTransfer" }>[]);
-    if (event === "renewal") return pickMentor(aim, candidates as Extract<Play, { e: "renewal" }>[]);
     if (event === "airlift") {
       const moves = new Map<SeatId, Map<CityId, () => void>>();
       for (const play of candidates) {
@@ -1941,6 +1920,9 @@ export function createChoosing(source: ChoosingSource) {
     },
     get cardPick() {
       return currentCardPick();
+    },
+    get renewalPick() {
+      return suspended ? null : renewalPick;
     },
     get ringEntries() {
       return ringEntries;

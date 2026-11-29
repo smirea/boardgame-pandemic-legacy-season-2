@@ -63,7 +63,8 @@ export function characterTraits(character: Character): Trait[] {
     if (def)
       lines.push({
         kind: slot.kind,
-        ...(slot.kind === "ability" ? { ability: slot.id, slot: index } : {}),
+        ...(slot.kind === "ability" ? { ability: slot.id } : {}),
+        slot: index,
         name: def.name,
         text: def.text,
         taken: slot.kind === "scar" ? takenOf(character, slot.id) : undefined,

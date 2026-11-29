@@ -81,6 +81,7 @@
   import ScarChoice from "./ScarChoice.svelte";
   import ScarVote from "./ScarVote.svelte";
   import Replacement from "./Replacement.svelte";
+  import RenewalDialog from "./RenewalDialog.svelte";
   import SeatPicker from "./SeatPicker.svelte";
   import TopBar from "./TopBar.svelte";
   import UndoVote from "./UndoVote.svelte";
@@ -536,7 +537,8 @@
       storyOpen ||
       revealing !== null ||
       connected.active !== null ||
-      choosing.chooser?.action === "monitor",
+      choosing.chooser?.action === "monitor" ||
+      choosing.renewalPick !== null,
   );
   /** Anything that covers the board. While one does, Show board lifts it off the table and puts it back. */
   const covered = $derived(briefingOpen || modalCovered);
@@ -1617,6 +1619,12 @@
             : undefined}
           onclose={closeScanner}
         />
+      </Scrim>
+    {/if}
+
+    {#if choosing.renewalPick && game}
+      <Scrim label={choosing.renewalPick.title} kind="cover" rise clickaway onclose={cancel}>
+        <RenewalDialog {world} pick={choosing.renewalPick} onclose={cancel} />
       </Scrim>
     {/if}
 
