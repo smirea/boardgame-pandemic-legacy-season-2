@@ -349,6 +349,7 @@ const scenarios: Scenario[] = [
         "hollow-supply",
         "at-risk",
         "campaign-status",
+        "lab-breakthroughs",
         "objectives",
       ]) {
         const point = await center(`[data-testid=${id}]`).catch(() => null);

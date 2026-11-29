@@ -24,6 +24,7 @@
     ping?: string;
     title?: string;
     width?: string;
+    align?: "left" | "right";
     /** A dark frame round a card, in place of the paper slip. */
     frame?: boolean;
     /** The counter itself, for whoever animates it. */
@@ -42,6 +43,7 @@
     ping,
     title,
     width = "19.5rem",
+    align = "right",
     frame = false,
     element = $bindable(),
     counter,
@@ -103,6 +105,7 @@
   {#if open}
     <div
       class="tip"
+      class:align-left={align === "left"}
       class:frame
       style:width={frame ? null : width}
       role="tooltip"
@@ -176,6 +179,11 @@
     line-height: 1.32;
     white-space: normal;
     pointer-events: none;
+  }
+
+  .tip.align-left {
+    right: auto;
+    left: 0;
   }
 
   .tip.frame {

@@ -601,6 +601,10 @@
     background: radial-gradient(circle, transparent 52%, rgb(150 100 220 / 0.4) 100%);
   }
 
+  .spot.lab {
+    background: radial-gradient(circle, transparent 52%, rgb(72 190 174 / 0.4) 100%);
+  }
+
   .spot-label {
     display: block;
     translate: 0 -38%;

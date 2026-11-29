@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { breakthrough, pack } from "@repo/game";
+  import { pack } from "@repo/game";
   import type { TurningPointId, World } from "@repo/game";
   import RichText from "./RichText.svelte";
   import TopTip from "./TopTip.svelte";
@@ -14,27 +14,6 @@
 
   const campaign = $derived(world.campaign);
   const game = $derived(world.game);
-
-  const BREAKTHROUGH_INFO = [
-    {
-      id: "opal" as const,
-      name: "Opal Lab",
-      city: "Buenos Aires",
-      text: "Make Supplies at a haven or supply center takes +1 cube.",
-    },
-    {
-      id: "jade" as const,
-      name: "Jade Lab",
-      city: "Johannesburg",
-      text: "Epidemics remove only 1 cube from the city they strike.",
-    },
-    {
-      id: "topaz" as const,
-      name: "Topaz Lab",
-      city: "Wellington",
-      text: "When a city would lose a cube to infection, any player may discard a matching City card to keep it.",
-    },
-  ];
 
   const TURNING_POINT_INFO: Record<TurningPointId, { title: string; text: string }> = {
     firstForsaken: {
@@ -51,9 +30,6 @@
     },
   };
 
-  const activeBreakthroughs = $derived(
-    BREAKTHROUGH_INFO.filter((entry) => breakthrough(campaign, entry.id)),
-  );
   const hasCarrier = $derived(campaign.rules.includes("carrier"));
   const dosesLeft = $derived(Math.max(0, pack.numbers.selfInfectDoses - campaign.dosesUsed));
   const carrierName = $derived.by(() => {
@@ -69,10 +45,7 @@
   const reliefGames = $derived(campaign.losingStreakBonusGames);
 
   const count = $derived(
-    activeBreakthroughs.length +
-      turningPoints.length +
-      (hasCarrier ? 1 : 0) +
-      (reliefGames > 0 ? 1 : 0),
+    turningPoints.length + (hasCarrier ? 1 : 0) + (reliefGames > 0 ? 1 : 0),
   );
 </script>
 
@@ -85,9 +58,9 @@
     label={`Active campaign effects: ${count}`}
     title="Active campaign effects"
     width="23rem"
+    align="left"
     {onopen}
     {@attach feedback("Campaign rules & turning points", () => ({
-      breakthroughs: activeBreakthroughs.map((entry) => entry.id),
       turningPoints: campaign.turningPoints,
       hasCarrier,
       dosesLeft,
@@ -105,21 +78,6 @@
       </span>
       <strong>{count}</strong>
     {/snippet}
-
-    {#if activeBreakthroughs.length}
-      <section>
-        <h4>Lab breakthroughs</h4>
-        <ul>
-          {#each activeBreakthroughs as lab (lab.id)}
-            <li>
-              <b>{lab.name}</b> <span class="where">({lab.city})</span> — <RichText
-                text={lab.text}
-              />
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
 
     {#if hasCarrier}
       <section>
@@ -210,10 +168,6 @@
     gap: 0.22rem;
     margin: 0;
     padding-left: 1rem;
-  }
-
-  .where {
-    color: var(--slip-muted);
   }
 
   p {

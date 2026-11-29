@@ -18,8 +18,8 @@
     gap?: string;
     width?: string;
     glow?: string;
-    /** Gold calls for a click. The others only point: red, yellow and grey by how much is at stake, violet at the Hollow Men. */
-    tone?: "gold" | "danger" | "warn" | "muted" | "hollow";
+    /** Gold calls for a click. The others only point: red, yellow and grey by how much is at stake, violet at the Hollow Men, teal at discovered labs. */
+    tone?: "gold" | "danger" | "warn" | "muted" | "hollow" | "lab";
   };
 
   let {
@@ -39,6 +39,7 @@
   class:warn={tone === "warn"}
   class:muted={tone === "muted"}
   class:hollow={tone === "hollow"}
+  class:lab={tone === "lab"}
   style:--gap={gap}
   style:--width={width}
   style:--glow={glow}
@@ -107,6 +108,13 @@
     --hot: #f1e6ff;
     --fill: rgb(150 108 205 / 0.62);
     --halo: 150 100 220;
+  }
+
+  .lab {
+    --gold: #5cc9b8;
+    --hot: #e6fffb;
+    --fill: rgb(72 190 174 / 0.62);
+    --halo: 80 205 190;
   }
 
   .sweep {

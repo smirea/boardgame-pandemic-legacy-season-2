@@ -12,6 +12,7 @@
   import Decks from "./Decks.svelte";
   import FrequencyScanner from "./FrequencyScanner.svelte";
   import HollowSupply from "./HollowSupply.svelte";
+  import LabBreakthroughs from "./LabBreakthroughs.svelte";
   import { MONTHS } from "./labels.svelte.ts";
   import StorageDeck from "./StorageDeck.svelte";
 
@@ -68,6 +69,7 @@
   const dealt = $derived(!snap.phase.startsWith("setup"));
   const nextLegacy = $derived(pack.legacyDeck[campaign.legacyIndex]);
   const legacyLeft = $derived(pack.legacyDeck.length - campaign.legacyIndex);
+  const hasLabs = $derived(campaign.rules.includes("labBreakthroughs"));
   const hasStorage = $derived(campaign.rules.includes("storage"));
   const hasScanner = $derived(campaign.actions.includes("monitor"));
   const hasHollow = $derived(game !== null && hollowInPlay(campaign));
@@ -90,6 +92,9 @@
       <Calendar {campaign} />
     </div>
     <CampaignStatus world={snap.world} onopen={onbox} />
+    {#if hasLabs}
+      <LabBreakthroughs {campaign} {onspot} />
+    {/if}
     {#if hasStorage}
       <StorageDeck {campaign} onopen={onbox} />
     {/if}
@@ -294,9 +299,14 @@
     white-space: nowrap;
   }
 
-  @container topbar (width < 1000px) {
+  @container topbar (width < 1050px) {
     .bar {
-      gap: 0.8rem;
+      gap: 0.5rem;
+      padding: 0 0.65rem;
+    }
+
+    .deck-strip {
+      gap: 0.55rem;
     }
   }
 
