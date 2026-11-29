@@ -1,5 +1,6 @@
 import {
   createGameActor,
+  framesOf,
   gameIndexOf,
   parseSave,
   publicState,
@@ -228,6 +229,15 @@ export class GameSession {
           return;
         this.state = after;
         if (before) this.#remember(before, after);
+        else if (this.#record) {
+          // A reload that repaired the save starts the actor ahead of the kept recording's last frame;
+          // bridge the gap before later commands diff against the repaired state.
+          const tip = framesOf(this.#record).at(-1)!;
+          if (recordStep(this.#record, tip, after, { at: Date.now(), by: null, command: null })) {
+            this.#store({ record: this.#record });
+            if (this.#persist) keepSoon(this.#record, after);
+          }
+        }
         // An imported campaign reaches its lobby with nobody seated, so the host sits down there as on arrival.
         if (before && before.phase !== "lobby" && after.phase === "lobby")
           queueMicrotask(() => {
