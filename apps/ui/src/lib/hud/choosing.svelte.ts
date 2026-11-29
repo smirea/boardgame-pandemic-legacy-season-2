@@ -32,6 +32,7 @@ import {
 } from "./labels.svelte.ts";
 import { plain } from "./rich.ts";
 import type { Rich } from "./rich.ts";
+import type { CubeControl } from "./characters/SupplyCubes.svelte";
 import { cardTwin, ways } from "./ways.ts";
 
 export type Option = {
@@ -61,6 +62,8 @@ export type Targeting = {
   lit?: ReadonlySet<CityId>;
   pawns?: Map<SeatId, () => void>;
   pawn?: SeatId;
+  /** Seats whose carried supply cubes are highlighted for direct transfer. */
+  cubes?: ReadonlySet<SeatId>;
   recons?: ReadonlySet<string>;
   prompt?: string;
   /** A choice the game waits on cannot be put down, only answered (or skipped when `skip` is set). */
@@ -228,6 +231,7 @@ export function createChoosing(source: ChoosingSource) {
   const suspended = $derived(Boolean(source.suspended));
 
   let targeting = $state.raw<Targeting | null>(null);
+  let transferHighlight = $state(false);
   let handPick = $state.raw<HandPick | null>(null);
   let dockChoice = $state.raw<DockChoice | null>(null);
   /** The actions shown round a city that was clicked with nothing chosen. */
@@ -267,6 +271,7 @@ export function createChoosing(source: ChoosingSource) {
   /** Puts down whatever is half-chosen, keeping the clicks that led here, before the next part of it shows. */
   function only() {
     targeting = null;
+    transferHighlight = false;
     handPick = null;
     dockChoice = null;
     chooser = null;
@@ -279,7 +284,50 @@ export function createChoosing(source: ChoosingSource) {
     chosen = {};
     only();
   }
-  const busy = () => Boolean(targeting || handPick || dockChoice || chooser || ring || cardPick);
+  const busy = () =>
+    Boolean(targeting || transferHighlight || handPick || dockChoice || chooser || ring || cardPick);
+
+  /** Direct 1-cube transfers legal for the active player right now, derived strictly from the engine's menu. */
+  const transferOptions = $derived.by(() => {
+    if (!live || suspended || !game) return null;
+    const choice = actionChoices.find((entry) => entry.a === "transfer");
+    if (!choice?.actions.length) return null;
+    const takeFrom = new Map<SeatId, Extract<Action, { a: "transfer" }>>();
+    const giveTo = new Map<SeatId, Extract<Action, { a: "transfer" }>>();
+    for (const action of choice.actions) {
+      if (action.a !== "transfer" || action.count !== 1) continue;
+      if (action.give) giveTo.set(action.with, action);
+      else takeFrom.set(action.with, action);
+    }
+    if (!takeFrom.size && !giveTo.size) return null;
+    return { active: game.active, takeFrom, giveTo };
+  });
+
+  const transferTargeting = $derived.by((): Targeting | null => {
+    if (!transferHighlight || !transferOptions) return null;
+    const cubes = new Set<SeatId>([
+      ...transferOptions.takeFrom.keys(),
+      ...(transferOptions.giveTo.size ? [transferOptions.active] : []),
+    ]);
+    if (!cubes.size) return null;
+    const { takeFrom, giveTo } = transferOptions;
+    let prompt: string;
+    if (takeFrom.size && giveTo.size)
+      prompt = "Click lit cubes on a character to take or give one.";
+    else if (takeFrom.size)
+      prompt = "Click a character's lit cubes to take one.";
+    else if (giveTo.size === 1) {
+      const [onlyPartner] = [...giveTo.keys()];
+      prompt = `Click your lit cubes to give one to ${seatName(world, onlyPartner!)}.`;
+    } else prompt = "Click your lit cubes to choose who to give one to.";
+    return {
+      label: "Transfer",
+      a: "transfer",
+      cities: new Map(),
+      cubes,
+      prompt,
+    };
+  });
 
   // A pending choice this browser answers is laid out from the state itself, so it comes back after a reload or an
   // event played over it, and it steps aside while an event is being aimed.
@@ -372,15 +420,23 @@ export function createChoosing(source: ChoosingSource) {
       },
     };
   });
-  const currentTargeting = () => (suspended ? null : (targeting ?? (busy() ? null : held.targeting)));
+  const currentTargeting = () =>
+    suspended ? null : (targeting ?? transferTargeting ?? (busy() ? null : held.targeting));
   const currentCardPick = () => (suspended ? null : (cardPick ?? (busy() ? null : held.cardPick)));
+  // Keep Transfer cube-highlight mode active across consecutive cube clicks until nothing remains or the user cancels.
+  let keepTransfer = false;
   // Whatever was half-chosen belongs to the game state it was chosen in, so UNDO, PLAY, DECIDE or remote changes clear it.
   $effect(() => {
     void live;
     void snap.phase;
     void game;
     void suspended;
-    untrack(dismiss);
+    untrack(() => {
+      const keep = keepTransfer && live && !suspended;
+      keepTransfer = false;
+      dismiss();
+      if (keep && transferOptions) transferHighlight = true;
+    });
   });
   const actionOption = (action: Action): Option => ({
     label: ACTION_NAMES[action.a],
@@ -895,19 +951,6 @@ export function createChoosing(source: ChoosingSource) {
         { key: "give", label: `Give to ${who}`, run: giveFromHand },
         { key: "take", label: `Take from ${who}`, run: () => theirCards(takes) },
       ]);
-    if (name === "transfer")
-      return chips(`${ACTION_NAMES[name]} with ${who}`, name, "Give a cube or take one?", [
-        ...gives.map((action) => ({
-          key: "give",
-          label: `Give ${who} a cube`,
-          run: () => act(action),
-        })),
-        ...takes.map((action) => ({
-          key: "take",
-          label: `Take a cube from ${who}`,
-          run: () => act(action),
-        })),
-      ]);
     choose(who, subset.map(actionOption), name);
   }
 
@@ -1112,6 +1155,10 @@ export function createChoosing(source: ChoosingSource) {
    */
   function start(name: Action["a"], all: Action[]) {
     only();
+    if (name === "transfer") {
+      if (transferOptions) transferHighlight = true;
+      return;
+    }
     const variants = ways(world, all);
     if (variants.length === 1 && name !== "monitor" && !remaining(variants[0]!))
       return act(variants[0]!);
@@ -1343,11 +1390,88 @@ export function createChoosing(source: ChoosingSource) {
     });
   }
 
+  function clickCube(seat: SeatId): boolean {
+    if (!transferOptions) return false;
+    const { active, takeFrom, giveTo } = transferOptions;
+    const stay = transferHighlight || targeting?.a === "transfer";
+    if (seat !== active) {
+      const action = takeFrom.get(seat);
+      if (!action) return false;
+      keepTransfer = stay;
+      send({ type: "ACTION", seat: active, action });
+      if (!stay) dismiss();
+      return true;
+    }
+    if (!giveTo.size) return false;
+    if (giveTo.size === 1) {
+      const action = [...giveTo.values()][0]!;
+      keepTransfer = stay;
+      send({ type: "ACTION", seat: active, action });
+      if (!stay) dismiss();
+      return true;
+    }
+    const runs = new Map(
+      [...giveTo].map(([partner, action]) => [
+        partner,
+        () => {
+          keepTransfer = stay;
+          send({ type: "ACTION", seat: active, action });
+          if (!stay) dismiss();
+        },
+      ]),
+    );
+    aimSeats(
+      "Give a cube to …",
+      "transfer",
+      runs,
+      `Click one of the ${runs.size} lit players to give them a cube.`,
+    );
+    return true;
+  }
+
+  /** Interactive transfer control for a seat's carried supply cubes, or null when no cube transfer applies. */
+  function cubeAction(seat: SeatId): CubeControl | null {
+    if (!transferOptions) return null;
+    if (handPick || cardPick || dockChoice || chooser) return null;
+    if (targeting && targeting.a !== "transfer") return null;
+    const lit = Boolean(currentTargeting()?.cubes?.has(seat));
+    const { active, takeFrom, giveTo } = transferOptions;
+    if (seat !== active) {
+      if (!takeFrom.has(seat)) return null;
+      return {
+        lit,
+        label: `Take 1 supply cube from ${seatName(world, seat)}`,
+        hint: "Click cubes to take",
+        onclick: () => step({ t: "cube", seat }),
+      };
+    }
+    if (!giveTo.size) return null;
+    if (giveTo.size === 1) {
+      const partner = seatName(world, [...giveTo.keys()][0]!);
+      return {
+        lit,
+        label: `Give 1 supply cube to ${partner}`,
+        hint: `Click cubes to give to ${partner}`,
+        onclick: () => step({ t: "cube", seat }),
+      };
+    }
+    return {
+      lit,
+      label: "Give 1 supply cube to another player",
+      hint: "Click cubes to give",
+      onclick: () => step({ t: "cube", seat }),
+    };
+  }
+
   // The clicks that led to whatever is half-chosen now, so the studio can write the screen down and make them again.
   let trail: UiStep[] = [];
   function perform(click: UiStep): boolean {
     if (suspended) return false;
     if (click.t === "start") {
+      if (click.a === "transfer" && (transferHighlight || targeting?.a === "transfer")) {
+        dismiss();
+        return true;
+      }
       const choice = actionChoices.find((entry) => entry.a === click.a);
       if (!choice || !live) return false;
       const variants =
@@ -1371,6 +1495,8 @@ export function createChoosing(source: ChoosingSource) {
       const pickPawn = currentTargeting()?.pawns?.get(click.seat);
       if (!pickPawn) return false;
       pickPawn();
+    } else if (click.t === "cube") {
+      return clickCube(click.seat);
     } else if (click.t === "handCard") {
       if (!handPick || !handPick.eligible(click.seat).has(click.card)) return false;
       handPick.oncard(click.seat, click.card);
@@ -1420,6 +1546,7 @@ export function createChoosing(source: ChoosingSource) {
 
   /** Puts down whatever was half-chosen. True when something was. */
   function cancel() {
+    keepTransfer = false;
     if (!busy()) return false;
     dismiss();
     return true;
@@ -1830,6 +1957,7 @@ export function createChoosing(source: ChoosingSource) {
     cancel,
     dismiss,
     cardUses,
+    cubeAction,
     closeRing() {
       ring = null;
     },

@@ -12,6 +12,7 @@
   import type { ShownBox } from "./Exposure.svelte";
   import HavenChip from "./HavenChip.svelte";
   import Sheet from "./Sheet.svelte";
+  import type { CubeControl } from "./SupplyCubes.svelte";
   import TraitPanel from "./TraitPanel.svelte";
 
   type Props = {
@@ -51,6 +52,7 @@
     supplies?: number;
     /** Cubes flying in, whose places stand empty until they land. */
     coming?: number;
+    cubeAction?: CubeControl | null;
     /** The track shown, when the table is watching a box scratched open. */
     exposure?: { boxes: ShownBox[]; now: number; stage: "covered" | "scratching" | "open" };
     /** Drawn above the card, for the feedback tag. */
@@ -77,6 +79,7 @@
     showJournal = true,
     supplies = 0,
     coming = 0,
+    cubeAction = null,
     exposure,
     label = "Character",
   }: Props = $props();
@@ -222,6 +225,7 @@
     onToggleJournal={hasJournal ? () => (journalOpen = !journalOpen) : undefined}
     {supplies}
     {coming}
+    {cubeAction}
   >
     {#snippet name()}
       {#if onrenameCharacter}

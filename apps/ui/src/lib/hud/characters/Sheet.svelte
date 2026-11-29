@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { fitGroup, fitText } from "#lib/cards/fit.ts";
   import SupplyCubes from "./SupplyCubes.svelte";
+  import type { CubeControl } from "./SupplyCubes.svelte";
 
   type Props = {
     figure: string;
@@ -37,6 +38,7 @@
     supplies?: number;
     /** Cubes flying in, whose places stand empty until they land. */
     coming?: number;
+    cubeAction?: CubeControl | null;
     /** The text the name is fitted to. */
     fitted: string;
   };
@@ -58,6 +60,7 @@
     onToggleJournal,
     supplies = 0,
     coming = 0,
+    cubeAction = null,
     fitted,
   }: Props = $props();
 </script>
@@ -77,7 +80,7 @@
   </svg>
   {#if supplies + coming > 0}
     <div class="cubes-cut">
-      <SupplyCubes {supplies} {coming} {side} />
+      <SupplyCubes {supplies} {coming} {side} action={cubeAction} />
     </div>
   {/if}
   {#if over}<div class="over">{@render over()}</div>{/if}
@@ -254,13 +257,17 @@
     position: absolute;
     bottom: 8.8cqh;
     left: 3cqw;
-    z-index: 3;
+    z-index: 4;
     display: flex;
     justify-content: flex-start;
     width: 38cqw;
     transform-origin: 0 100%;
     rotate: atan2(-7cqh, 53.3333cqw);
     pointer-events: none;
+  }
+
+  .cubes-cut :global(button) {
+    pointer-events: auto;
   }
 
   .right .cubes-cut {

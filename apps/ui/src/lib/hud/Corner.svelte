@@ -21,6 +21,7 @@
   import HandFan from "./HandFan.svelte";
   import CharacterSheet from "./characters/CharacterSheet.svelte";
   import MiniSheet from "./characters/MiniSheet.svelte";
+  import type { CubeControl } from "./characters/SupplyCubes.svelte";
   import RichText from "./RichText.svelte";
   import type { Place } from "./seats.ts";
   import { turnSteps } from "./turn.ts";
@@ -57,6 +58,8 @@
     arriving?: ReadonlySet<CardId>;
     /** Whether the active player is still taking actions. Once they draw, the turn's steps leave the seat. */
     acting: boolean;
+    /** When set, clicking this character's supply cubes transfers a cube directly. */
+    cubeAction?: CubeControl | null;
   };
 
   let {
@@ -77,6 +80,7 @@
     onnote = () => {},
     arriving = new Set(),
     acting,
+    cubeAction = null,
   }: Props = $props();
 
   const cubesFlying = $derived(cubeFlights?.of(seat) ?? { leaving: 0, arriving: 0 });
@@ -103,10 +107,21 @@
   // piles. Leaving waits a beat, so crossing the gap between them does not close it.
   let reading = $state(false);
   let closing: ReturnType<typeof setTimeout> | undefined;
-  const open = () => {
+  const open = (event?: Event) => {
+    // Keep the corner card steady while Transfer is aimed or when targeting the cubes directly, so the cubes never jump under the pointer.
+    if (cubeAction?.lit) return;
+    if (event instanceof PointerEvent) {
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      if (hit?.closest('[data-testid="transfer-cubes"]')) return;
+    } else if ((event?.target as Element | null)?.closest?.('[data-testid="transfer-cubes"]')) {
+      return;
+    }
     clearTimeout(closing);
     reading = true;
   };
+  $effect(() => {
+    if (cubeAction?.lit) reading = false;
+  });
   const close = () => {
     clearTimeout(closing);
     closing = setTimeout(() => (reading = false), 160);
@@ -148,16 +163,20 @@
 {#snippet card()}
   <div class="seat" style:--seat={color} style:--on={inkOn(color)} role="group" aria-label={name}>
     {#if aimed}<Beacon gap="0.25rem" />{/if}
-    <button
+    <div
       class="slip"
       class:highlighted
       class:active
       class:selected
       data-ping-group={`seat:${seat}`}
-      onclick={onselect}
-      aria-pressed={selected}
-      aria-label={`${name}: ${action}`}
     >
+      <button
+        type="button"
+        class="slip-hit"
+        onclick={onselect}
+        aria-pressed={selected}
+        aria-label={`${name}: ${action}`}
+      ></button>
       <MiniSheet
         {character}
         portrait={SEAT_IDS.indexOf(seat)}
@@ -166,9 +185,10 @@
         side={right ? "right" : "left"}
         supplies={shownSupplies}
         coming={cubesFlying.arriving}
+        {cubeAction}
         {active}
       />
-    </button>
+    </div>
 
     {#if reading && character}
       <!-- The whole character, grown out of the seat over the board while the pointer rests on it. -->
@@ -198,8 +218,15 @@
             side={right ? "right" : "left"}
             supplies={shownSupplies}
             coming={cubesFlying.arriving}
+            {cubeAction}
             label="Character sheet"
-          />
+          >
+            {#snippet base()}
+              {#if cubeAction?.hint}
+                <span class="cube-hint">{cubeAction.hint}</span>
+              {/if}
+            {/snippet}
+          </CharacterSheet>
         </div>
         {#if showHand}
           <div class="fan">
@@ -328,6 +355,7 @@
 
   /* The character stands in the corner with no card behind it: the figure, the cut and its lines. */
   .slip {
+    position: relative;
     display: block;
     width: 100%;
     height: 8.8rem;
@@ -336,11 +364,32 @@
     border-radius: 4px;
     background: none;
     font: inherit;
-    cursor: pointer;
     transition:
       height 300ms cubic-bezier(0.2, 0.9, 0.3, 1.1),
       margin 300ms cubic-bezier(0.2, 0.9, 0.3, 1.1),
       opacity 250ms ease;
+  }
+
+  .slip-hit {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    cursor: pointer;
+  }
+
+  .slip-hit:focus-visible {
+    outline: 2px solid #f7d68b;
+    outline-offset: 3px;
+  }
+
+  .slip :global(.mini) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
   }
 
   /* The active character stands taller, with room under its cut line for Current turn. */
@@ -364,9 +413,9 @@
     opacity: 0;
   }
 
-  .slip:focus-visible {
-    outline: 2px solid #f7d68b;
-    outline-offset: 3px;
+  .cube-hint {
+    color: #ffd36a;
+    font-weight: 700;
   }
 
   /* Grown from the seat's outer corner toward the board, over everything near it. */

@@ -1129,6 +1129,7 @@
               showHand={seat !== dockSeat}
               arriving={hiddenCards}
               acting={snap.phase === "playing.actions"}
+              cubeAction={choosing.cubeAction(seat)}
               action="Show this hand in the dock"
               selectedTag="Hand shown"
               onselect={() =>

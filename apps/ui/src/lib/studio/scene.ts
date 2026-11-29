@@ -14,6 +14,8 @@ export type UiStep =
     }
   | { t: "city"; city: CityId }
   | { t: "pawn"; seat: SeatId }
+  /** Clicking a character's supply cubes to transfer directly between players. */
+  | { t: "cube"; seat: SeatId }
   /** A card clicked in a player's hand during hand-card selection (discarding for an action or Lockdown). */
   | { t: "handCard"; seat: SeatId; card: CardId }
   | { t: "handConfirm" }

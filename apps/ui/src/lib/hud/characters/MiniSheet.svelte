@@ -6,6 +6,7 @@
   import { figureKey, figureUrl, headOf } from "#lib/characters/figures.ts";
   import { characterTraits, TRAIT_KIND } from "../traits.ts";
   import SupplyCubes from "./SupplyCubes.svelte";
+  import type { CubeControl } from "./SupplyCubes.svelte";
 
   type Props = {
     character: Character | undefined;
@@ -19,6 +20,7 @@
     supplies: number;
     /** Cubes flying in, whose places stand empty until they land. */
     coming?: number;
+    cubeAction?: CubeControl | null;
     active?: boolean;
   };
 
@@ -30,6 +32,7 @@
     side,
     supplies,
     coming = 0,
+    cubeAction = null,
     active = false,
   }: Props = $props();
 
@@ -61,7 +64,7 @@
   {#if active}<span class="turn" data-testid="current-turn">Current turn</span>{/if}
   {#if supplies + coming > 0}
     <span class="cubes-cut">
-      <SupplyCubes {supplies} {coming} {side} />
+      <SupplyCubes {supplies} {coming} {side} action={cubeAction} />
     </span>
   {/if}
   <span class="info">
@@ -217,11 +220,17 @@
     position: absolute;
     bottom: calc(2.96cqh + 3px);
     left: 3cqw;
+    z-index: 3;
     display: flex;
     justify-content: flex-start;
     width: 40cqw;
     transform-origin: 0 100%;
     rotate: atan2(-10cqh, 52cqw);
+    pointer-events: none;
+  }
+
+  .cubes-cut :global(button) {
+    pointer-events: auto;
   }
 
   .right .cubes-cut {
