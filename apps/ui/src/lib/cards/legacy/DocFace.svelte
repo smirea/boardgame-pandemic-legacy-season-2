@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack, sealKey } from "@repo/game";
   import type { Campaign, LegacyCardDef } from "@repo/game";
   import type { LegacyPrint } from "#lib/cards/print.generated.ts";
@@ -735,6 +736,7 @@
 <div
   class="inner face {face.family}"
   aria-label={`${face.kicker ?? face.title ?? "Legacy card"}, ${monthLabel}`}
+  {@attach feedback("Legacy card face", () => ({ card: card.id, family: face.family }))}
 >
   {#if face.kicker || face.title}
     <header class:band={face.band}>

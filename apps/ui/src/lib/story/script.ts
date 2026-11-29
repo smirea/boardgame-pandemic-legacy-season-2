@@ -39,6 +39,8 @@ export type StoryBeat = {
   listener?: SpeakerId;
   text: string;
   style?: "narrator" | "speech" | "thought" | "radio";
+  /** Legacy card side this beat belongs to in Unboxing; defaults to "b" (after flipping). */
+  side?: "a" | "b";
   cue?: SfxCue;
   /** The story turns here, so the score breaks into its triumph or its setback. */
   swing?: "triumph" | "setback";
@@ -148,6 +150,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "We've barely got our heads around this mess, and yet we now find ourselves in charge. We're covering ourselves up and heading out on supply runs to see the front lines and gauge how bad things are.",
         {
           listener: "kai",
+          side: "a",
           verbatim: true,
           cue: "cardFlip",
           direction:
@@ -160,6 +163,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Things are going to get real very soon. The Hollow Men will tear down our supply centers almost as soon as we build them, but we've got to start restoring our presence on the mainland.",
         {
           listener: "kai",
+          side: "a",
           verbatim: true,
           direction:
             "firm, practical commander rallying the crew with sober grit and urgent determination",
@@ -306,6 +310,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Hollow Men are expanding their raids now that our leaders and soldiers have disappeared. Our supply routes, already abandoned, are unsafe. They are working their way into South America, likely looking for one of the labs working on a cure. We need to find a way to fortify our supply centers so they can resist their attacks.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             "hard-pressed strategic alarm; taut, urgent commander racing an advancing enemy across the map",
@@ -376,6 +381,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Havens have been in trouble for a while. Old records show that the four main labs were never meant to go beyond fifty years. Nor were the supplies. Our leaders have been putting on a good show for a long time now. They knew the end was near. Now they are gone and it's a race between us and the Hollow Men.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             "growing disillusionment and bitter edge at the leaders' facade, tightening into fierce competitive grit on \"it's a race\"",
@@ -461,6 +467,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "This year is already taking its toll. People and resources are getting stretched thin. Gearing up to be out in the world is mentally difficult as we're outsiders there. One bright spot are the laboratories. Although they lost their lead lab, the three labs in the Southern Hemisphere have kept working through the generations. We need to find out if they've made any progress.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             'fatigued and bruised by mainland hostility, then lifting with a genuine spark of hope on "One bright spot are the laboratories"',
@@ -515,6 +522,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Hollow Men have left the Americas alone and seem to be moving—retreating?—into Europe and Africa. They stop at nothing. Wherever they go, the plague follows. After seventy years, old prejudices still exist. Also... we've learned where our leaders went. And why we're still here.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             "taut tactical report suddenly dropping into cold, hollow, stunned quiet on \"Also... we've learned where our leaders went. And why we're still here\"",
@@ -582,6 +590,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Utopia. Can we reach them? Our leaders went there. It's the last true piece of civilization left—secure enough to resist both the plague and the Hollow Men. Perhaps they have a cure? We don't know exactly where Utopia is. Somewhere in the far east. Some think they would help us. Some think they would kill us on sight.",
         {
           listener: "kai",
+          side: "a",
           verbatim: true,
           direction:
             'wary, conflicted yearning mixed with hard-earned paranoia; stark chill on "Some think they would kill us on sight"',
@@ -658,6 +667,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Satellite towers have started picking up faint broadcast signals. Need to know who is transmitting. We think it's Hollow Men, but there's someone else. Could the Hollow Men be taking orders? Is someone ordering them to spread the plague?",
         {
           listener: "mara",
+          side: "a",
           verbatim: true,
           cue: "radioDecode",
           direction:
@@ -670,6 +680,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "The grid is growing and can't handle Hollow Men spreading the plague. We're prepared to forsake some cities if need be. Would that make us the monsters the world thinks we are?",
         {
           listener: "kai",
+          side: "a",
           style: "thought",
           verbatim: true,
           direction:
@@ -724,6 +735,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Have finally fully accessed the satellite towers. Starting to monitor different frequencies. Whoever is broadcasting uses multiple channels. Accessing the towers has given us a sense of purpose. We feel invigorated! Spend up to three production units on character abilities right now.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           cue: "radioDecode",
           direction:
@@ -800,6 +812,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "PEARL and its possible cure is all we have left. We need this. The year is drawing to a close and this is our last chance. We need to find it. We need to get it. We need to start making a cure. What are Utopia's motives? Are they holding PEARL hostage?",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             'desperate, driving, relentless urgency; hammering every "We need..." with fierce white-knuckle intensity and rising suspicion of Utopia',
@@ -896,6 +909,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "So far from our homes. So much chaos. So much hatred toward us. Even still... not sure how much longer we can do this. Not sure humanity is worth it. Still, we have found a way to use the satellite towers against the Hollow Men. If we lure them onto our havens, we think we can persuade some of them to join our cause.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             'bone-deep exhaustion teetering on heartbreak ("Not sure humanity is worth it"), then pulling herself back up with stubborn gritty ingenuity',
@@ -970,6 +984,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "This is our month. Every November, Utopia releases new Hollow Men into the world. For two days, they are distracted. Our recon into the city needs to happen this month or we'll miss our opportunity. We don't know what we'll find in there or what we'll find at PEARL. We need to be prepared for anything.",
         {
           listener: "tomas",
+          side: "a",
           verbatim: true,
           direction:
             'steel-sharp heist briefing before the storm; focused intensity and taut readiness on "This is our month"',
@@ -1045,6 +1060,7 @@ export const STORY_SCENES: Record<string, StoryScene> = {
         "Our supplies are almost gone. We have come so close. We've reconnected the world. Now we hope to cure it. We must reach Lake Baikal, find the PEARL Lab, get whatever cure they have created, and bring it to Johannesburg. We won't have this opportunity again. If we don't do it this month, then all is lost.",
         {
           listener: "amaya",
+          side: "a",
           verbatim: true,
           direction:
             'all-or-nothing final stand speech; voice tight with awe at how far they came, rising to desperate, unbreakable finality on "then all is lost"',
@@ -2525,8 +2541,20 @@ function endingTierScene(id: string, campaign?: Campaign): StoryScene | null {
   };
 }
 
-/** Resolves the voiced narrative scene for a given `Opening` step in `Unboxing.svelte`. */
-export function sceneForOpening(opening: Opening, campaign?: Campaign): StoryScene | null {
+function sceneForSide(scene: StoryScene, side: "a" | "b"): StoryScene | null {
+  const beats = scene.beats.filter((entry) => (entry.side ?? "b") === side);
+  if (!beats.length) return null;
+  if (beats.length === scene.beats.length && side === "b") return scene;
+  const setPiece = beats.find((entry) => entry.setPiece)?.setPiece;
+  return { ...scene, id: `${scene.id}:${side}`, setPiece, beats };
+}
+
+/** Resolves the voiced narrative scene for a given `Opening` step and card side in `Unboxing.svelte`. */
+export function sceneForOpening(
+  opening: Opening,
+  campaign?: Campaign,
+  side: "a" | "b" = "b",
+): StoryScene | null {
   if (opening.from.t === "legacy") {
     const id = opening.from.card;
     if (id in RAID_CARDS && campaign) {
@@ -2534,8 +2562,12 @@ export function sceneForOpening(opening: Opening, campaign?: Campaign): StorySce
       if (!forced) return null;
     }
     if (id === "03-01" && campaign && !campaign.scratched.includes("03-01:1")) return null;
-    if (id in ENDING_CARD_TIERS) return endingTierScene(id, campaign);
-    if (STORY_SCENES[id]) return STORY_SCENES[id]!;
+    if (id in ENDING_CARD_TIERS) {
+      const tier = endingTierScene(id, campaign);
+      return tier ? sceneForSide(tier, side) : null;
+    }
+    if (STORY_SCENES[id]) return sceneForSide(STORY_SCENES[id]!, side);
+    if (side === "a") return null;
     // Check if any door opened inside this step carries a headline scene (e.g., Door 21 in 06-01).
     for (const seal of opening.seals) {
       const key = seal.t === "package" ? `pkg:${seal.id}` : `door:${seal.id}`;
@@ -2543,6 +2575,7 @@ export function sceneForOpening(opening: Opening, campaign?: Campaign): StorySce
     }
     return null;
   }
+  if (side === "a") return null;
   if (opening.from.t === "seal") {
     const primary =
       opening.from.seal.t === "package"
@@ -2721,12 +2754,14 @@ Object.assign(STORY_SCENES, {
     setPiece: "finalReckoning",
     beats: [
       beat("12_10_551", "chronicler", ENDING_TIERS.failed[2].text, {
+        side: "a",
         verbatim: true,
         setPiece: "finalReckoning",
         direction:
           "heavy, reverent elegy balancing awe at the impossible with sorrow over failing to deliver the sample",
       }),
       beat("12_10_401", "chronicler", ENDING_TIERS.failed[3].text, {
+        side: "a",
         verbatim: true,
         setPiece: "finalReckoning",
         swing: "setback",
@@ -2773,6 +2808,7 @@ Object.assign(STORY_SCENES, {
     setPiece: "finalReckoning",
     beats: [
       beat("12_12_551", "chronicler", ENDING_TIERS.delivered[2].text, {
+        side: "a",
         verbatim: true,
         setPiece: "finalReckoning",
         swing: "triumph",
@@ -2780,6 +2816,7 @@ Object.assign(STORY_SCENES, {
           "resilient, proud, gritty triumph lifting sharply on 'But we have a cure!' and closing with steadfast determination",
       }),
       beat("12_12_401", "chronicler", ENDING_TIERS.delivered[3].text, {
+        side: "a",
         verbatim: true,
         setPiece: "finalReckoning",
         direction:

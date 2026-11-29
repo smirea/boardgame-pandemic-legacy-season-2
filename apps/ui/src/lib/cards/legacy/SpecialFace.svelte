@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Campaign, EventId, LegacyCardDef } from "@repo/game";
   import type { LegacyPrint } from "#lib/cards/print.generated.ts";
   import {
@@ -77,7 +78,11 @@
   });
 </script>
 
-<div class="special" class:mandatory={Boolean(objectivePrint?.mandatory)}>
+<div
+  class="special"
+  class:mandatory={Boolean(objectivePrint?.mandatory)}
+  {@attach feedback("Legacy card face", () => ({ card: card.id, kind: card.kind }))}
+>
   {#if card.kind === "objective" && objectivePrint}
     <div
       class="inner obj-face"

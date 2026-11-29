@@ -70,7 +70,7 @@
   const still =
     typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  let dismissedStep = $state<number | null>(null);
+  let dismissedPhase = $state<string | null>(null);
   // A character the box brings stands over the whole table and says hello once its package or door has opened; the
   // next press steps it down into its place among the pieces, and only then is the story read. One already opened
   // when the table sat down (a reload) does not stand up again.
@@ -102,9 +102,9 @@
   /** The opening whose card has arrived, and the one whose reveal has played out. */
   let arrived = $state(untrack(() => drawn));
   let revealed = $state<number | null>(untrack(() => (flipped ? drawn : null)));
-  /** The opening whose story the table asked for, and the one whose story has come in once the table made room. */
-  let asked = $state<number | null>(null);
-  let shown = $state<number | null>(null);
+  /** The opening phase (`${drawn}:${side}`) whose story the table asked for, and the one that has come in once the table made room. */
+  let asked = $state<string | null>(null);
+  let shown = $state<string | null>(null);
   let timers: ReturnType<typeof setTimeout>[] = [];
   const later = (ms: number, run: () => void) => {
     if (still) run();
@@ -123,36 +123,42 @@
     check();
   }
 
-  const story = $derived(current && flipped ? sceneForOpening(current, campaign) : null);
+  const side = $derived<"a" | "b">(flipped ? "b" : "a");
+  const phaseKey = $derived<string | null>(drawn > 0 ? `${drawn}:${side}` : null);
+  const story = $derived(current ? sceneForOpening(current, campaign, side) : null);
   const showing = $derived(current !== null && flipped && revealed !== drawn);
+  const sideReady = $derived(flipped ? revealed === drawn : arrived === drawn);
   const arrival = $derived(revealed === drawn ? (arrivals[0] ?? null) : null);
+  const storyDone = $derived(story === null || dismissedPhase === phaseKey);
   const storyWaits = $derived(
     story !== null &&
-      revealed === drawn &&
+      phaseKey !== null &&
+      sideReady &&
       !arrivals.length &&
-      asked !== drawn &&
-      dismissedStep !== drawn &&
+      asked !== phaseKey &&
+      dismissedPhase !== phaseKey &&
       !progress.stowing,
   );
   const reading = $derived(
-    story !== null && asked === drawn && dismissedStep !== drawn && !progress.stowing,
+    story !== null &&
+      phaseKey !== null &&
+      asked === phaseKey &&
+      dismissedPhase !== phaseKey &&
+      !progress.stowing,
   );
   const activeStory = $derived(
-    reading && shown === drawn && !paused && !arrivals.length ? story : null,
+    reading && shown === phaseKey && !paused && !arrivals.length ? story : null,
   );
   /** The table steps up out of the way of the story's panel first, and the story comes in after it. */
   function readOn() {
-    const d = drawn;
-    asked = d;
-    later(650, () => (shown = d));
+    const key = phaseKey;
+    if (!key) return;
+    asked = key;
+    later(650, () => (shown = key));
   }
-  /** Everything the opening being read has to show has been shown. */
+  /** Everything the opening's current side has to show has been shown. */
   const settled = $derived(
-    drawn === 0 ||
-      (arrived === drawn &&
-        !showing &&
-        !arrivals.length &&
-        (story === null || dismissedStep === drawn || !flipped)),
+    drawn === 0 || (sideReady && !showing && !arrivals.length && storyDone),
   );
   let storyStage = $state<StoryStage>();
   let staging = $state(false);
@@ -163,22 +169,39 @@
     const f = flipped;
     const cur = current;
     if (d !== prevDrawn) {
-      dismissedStep = null;
+      dismissedPhase = null;
+      asked = null;
+      shown = null;
+      plan = new Map();
       tip = null;
       peek = null;
     }
     if (d > prevDrawn) {
       timers.forEach(clearTimeout);
       timers = [];
-      sfxCardDraw();
-      const before = steps[d - 2];
-      const aside = before ? piecesOf(before, d - 2).length : 0;
-      const wait = aside ? (aside - 1) * ASIDE_GAP + 560 : 0;
-      mainAt = performance.now() + (still ? 0 : wait);
-      later(wait + 720, () => (arrived = d));
+      if (f) {
+        arrived = d;
+        revealed = d;
+      } else {
+        sfxCardDraw();
+        const before = steps[d - 2];
+        const aside = before ? piecesOf(before, d - 2).length : 0;
+        const wait = aside ? (aside - 1) * ASIDE_GAP + 560 : 0;
+        mainAt = performance.now() + (still ? 0 : wait);
+        later(wait + 720, () => (arrived = d));
+      }
     } else if (d < prevDrawn) {
+      timers.forEach(clearTimeout);
+      timers = [];
       arrived = d;
       revealed = f ? d : null;
+    } else if (!f && prevFlipped) {
+      timers.forEach(clearTimeout);
+      timers = [];
+      revealed = null;
+      asked = null;
+      shown = null;
+      dismissedPhase = null;
     } else if (f && !prevFlipped && cur) {
       timers.forEach(clearTimeout);
       timers = [];
@@ -791,7 +814,7 @@
   }
 
   const mayDraw = $derived(canDraw && settled);
-  const mayFlip = $derived(needsFlip && arrived === drawn);
+  const mayFlip = $derived(needsFlip && settled);
   const finished = $derived(allDrawn && settled);
   const prompt = $derived(
     mayDraw
@@ -1020,13 +1043,14 @@
         bind:staging
         scene={activeStory}
         overlay
+        finishLabel={!flipped ? "Turn it over" : undefined}
         delivered={campaign.sampleDelivered}
         ondone={() => {
-          if (allDrawn || needsChart) dismissedStep = drawn;
+          if (allDrawn || needsChart) dismissedPhase = phaseKey;
           else step();
         }}
         onclose={() => {
-          dismissedStep = drawn;
+          dismissedPhase = phaseKey;
         }}
       />
     {/if}

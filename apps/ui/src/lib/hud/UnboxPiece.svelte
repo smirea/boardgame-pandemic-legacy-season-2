@@ -69,11 +69,13 @@
   {#if piece.t === "card"}
     <span class="flipper" class:open>
       {#if live}
-        <span class="side front"
+        <span class="side front" class:hidden={open && !fresh} aria-hidden={open || undefined}
           ><LegacyCard card={piece.card} side="a" size="full" {campaign} /></span
         >
       {/if}
-      <span class="side back"><LegacyCard card={piece.card} side="b" size="full" {campaign} /></span>
+      <span class="side back" class:hidden={!open} aria-hidden={!open || undefined}
+        ><LegacyCard card={piece.card} side="b" size="full" {campaign} /></span
+      >
     </span>
   {:else if piece.t === "seal"}
     <span class="shell {piece.seal.t}">
@@ -141,6 +143,11 @@
 
   .side.back {
     transform: rotateY(180deg);
+  }
+
+  .side.hidden {
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .side :global(.legacy-card) {

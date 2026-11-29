@@ -37,6 +37,8 @@
     delivered?: boolean;
     /** Called when the player finishes or skips past the last beat. */
     ondone?: () => void;
+    /** Label for the final beat's button; defaults to "Continue" in overlay mode, else "Close". */
+    finishLabel?: string;
     /** Called when a user explicitly dismisses a standalone scene. */
     onclose?: () => void;
     /** Whether a set piece stands in the middle of the screen, for what lies there to step back. */
@@ -50,6 +52,7 @@
     solo = false,
     delivered = true,
     ondone,
+    finishLabel,
     onclose,
     staging = $bindable(false),
   }: Props = $props();
@@ -438,7 +441,7 @@
                   onclick={() => (ondone ? ondone() : onclose?.())}
                   data-testid="story-finish"
                 >
-                  {overlay ? "Continue" : "Close"}
+                  {finishLabel ?? (overlay ? "Continue" : "Close")}
                 </button>
               {/if}
             </div>
