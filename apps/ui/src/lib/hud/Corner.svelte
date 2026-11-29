@@ -547,20 +547,20 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.28rem;
-    padding: 0.28rem 0.5rem;
-    border: 1px solid var(--line-strong);
-    border-radius: 3px;
-    background: var(--panel);
-    box-shadow: var(--slip-shadow);
+    gap: 0.32rem;
+    padding: 0.1rem 0;
   }
 
   .pips i {
     flex: none;
-    width: 0.7rem;
-    height: 0.7rem;
-    border: 1px solid var(--paper);
+    width: 0.72rem;
+    height: 0.72rem;
+    border: 1.5px solid var(--paper);
     border-radius: 50%;
+    background: rgb(20 14 10 / 0.55);
+    box-shadow:
+      0 0 0 1px rgb(20 14 10 / 0.75),
+      0 1px 3px rgb(20 14 10 / 0.75);
     transition:
       background 250ms ease,
       transform 250ms ease,
@@ -572,8 +572,8 @@
   }
 
   .pips i:not(.on) {
-    transform: scale(0.8);
-    opacity: 0.5;
+    transform: scale(0.82);
+    opacity: 0.65;
   }
 
   .steps {
