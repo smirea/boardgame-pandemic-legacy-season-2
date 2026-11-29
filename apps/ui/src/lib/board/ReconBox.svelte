@@ -51,6 +51,7 @@
     const dx = at.x - from.x;
     const dz = at.z - from.z;
     const span = Math.hypot(dx, dz);
+    if (span < 1e-3) return { x: from.x, z: from.z, length: 0, angle: 0 };
     const length = Math.max(0, span - CLEAR_OF_CITY);
     const mid = CLEAR_OF_CITY + length / 2;
     const ux = dx / span;

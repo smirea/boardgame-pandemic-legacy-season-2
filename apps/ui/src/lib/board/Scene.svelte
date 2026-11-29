@@ -44,7 +44,7 @@
   import Pulse from "./Pulse.svelte";
   import MapNote, { NOTE } from "./MapNote.svelte";
   import ReconBox from "./ReconBox.svelte";
-  import { placeReconBoxes } from "./reconLayout";
+  import { placeReconBoxes, reconBoxRem, reconPlanScale } from "./reconLayout";
   import type { ReconRect } from "./reconLayout";
   import RemoteCursor from "./RemoteCursor.svelte";
   import Ring from "./Ring.svelte";
@@ -625,10 +625,8 @@
   const liveRoutes = $derived(new Set(view.recon.map((box) => box.route)));
   // A string, like `revealedKey`, so boxes are placed again only when one comes or goes.
   const boxKey = $derived(view.recon.map((box) => box.route).join());
-  /** A box's size on screen in rem, a little generous for a status line that wraps. */
-  const BOX_REM = { width: 13, height: 8 };
   /** Room a box keeps from the screen's edges and the panels over the board, in pixels. */
-  const BOX_CLEARANCE = 8;
+  const BOX_CLEARANCE = 4;
   const boxLayout = $derived.by(() => {
     void boxKey;
     void revealedKey;
@@ -637,21 +635,23 @@
     void covered;
     void noteSpots;
     return untrack(() => {
-      // A box keeps one size on screen, so its footprint on the board follows the zoom of the fitted view, and it is
-      // placed where it shows whole in that view.
+      // Boxes are planned at the fitted view's zoom with a board-width cap so they fit their fog/water pockets on
+      // laptop screens, scaling smoothly back up to full size as the player zooms in.
       const plannedDistance = fit.distance;
       const width = Math.max(1, $size.width);
       const height = Math.max(1, $size.height);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const unitsPerPixel = (2 * plannedDistance * Math.tan((FOV * Math.PI) / 360)) / height;
-      const box = { width: BOX_REM.width * rem, height: BOX_REM.height * rem };
+      const planScale = reconPlanScale(unitsPerPixel, rem);
       const onScreen = screenOf(fit, aspect, FOV);
       const inView = (rect: ReconRect) => {
         const centre = onScreen(rect);
-        const left = centre.x * width - box.width / 2 - BOX_CLEARANCE;
-        const top = centre.y * height - box.height / 2 - BOX_CLEARANCE;
-        const right = left + box.width + BOX_CLEARANCE * 2;
-        const bottom = top + box.height + BOX_CLEARANCE * 2;
+        const boxW = rect.width / unitsPerPixel;
+        const boxH = rect.depth / unitsPerPixel;
+        const left = centre.x * width - boxW / 2 - BOX_CLEARANCE;
+        const top = centre.y * height - boxH / 2 - BOX_CLEARANCE;
+        const right = left + boxW + BOX_CLEARANCE * 2;
+        const bottom = top + boxH + BOX_CLEARANCE * 2;
         return (
           left >= 0 &&
           top >= 0 &&
@@ -686,17 +686,28 @@
         for (const x of [-width / 2, 0, width / 2])
           for (const z of [-depth / 2, 0, depth / 2]) print.push({ x: at.x + x, z: at.z + z });
       }
+      const fallbackRem = reconBoxRem({ unique: false, name: "" });
       const rects = placeReconBoxes(
-        view.recon.map((box) => ({
-          route: box.route,
-          from: layout[box.city]!,
-          toward: middleOf(box.reveals),
-        })),
+        view.recon.map((box) => {
+          const boxRem = reconBoxRem(box);
+          return {
+            route: box.route,
+            from: layout[box.city]!,
+            toward: middleOf(box.reveals),
+            size: {
+              width: boxRem.width * rem * planScale * unitsPerPixel,
+              depth: boxRem.height * rem * planScale * unitsPerPixel,
+            },
+          };
+        }),
         { pieces, print },
-        { width: box.width * unitsPerPixel, depth: box.height * unitsPerPixel },
+        {
+          width: fallbackRem.width * rem * planScale * unitsPerPixel,
+          depth: fallbackRem.height * rem * planScale * unitsPerPixel,
+        },
         inView,
       );
-      return { rects, plannedDistance };
+      return { rects, plannedDistance, planScale };
     });
   });
   // A taken box fades out where it last stood.
@@ -704,14 +715,16 @@
   $effect(() => {
     for (const [route, rect] of boxLayout.rects) lastRects.set(route, rect);
   });
-  // Boxes were placed for the fitted view's zoom. Zoomed out past it, the map shrinks under them, so they shrink with
-  // it and keep to the ground they were placed on. Zoomed in, they keep their size.
+  // Boxes were placed at `planScale` for the fitted view's zoom. Zooming out shrinks them with the map so they keep
+  // to the ground they were placed on; zooming in lets them grow back up to full size while still taking less board.
   let cameraDistance = $state(0);
   const trackZoom = () => {
     if (camera && controls) cameraDistance = camera.position.distanceTo(controls.target);
   };
   const boxScale = $derived(
-    cameraDistance > 0 ? Math.min(1, boxLayout.plannedDistance / cameraDistance) : 1,
+    cameraDistance > 0
+      ? Math.min(1, (boxLayout.planScale * boxLayout.plannedDistance) / cameraDistance)
+      : boxLayout.planScale,
   );
   const pawnSlots = $derived.by(() => {
     const perCity = new Map<CityId, number>();
