@@ -1,11 +1,11 @@
-import { LocalStorage } from "./createLocalStorage";
-import { debugIdFromSearch } from "./debugId";
+import { createSvelteLocalStorage } from "@stefan.inc/local-storage/svelte";
 import type { Mode } from "./session/session.svelte.ts";
 
-export const DEBUG_ID = typeof location === "undefined" ? null : debugIdFromSearch(location.search);
-const namespace = `legacy${DEBUG_ID ? `-DEBUG_ID=${DEBUG_ID}` : ""}`;
-
-export const LS = new LocalStorage<{
+export const {
+  LS,
+  state: storage,
+  ref: storageRef,
+} = createSvelteLocalStorage<{
   playerId: string | null;
   name: string;
   passphrase: string;
@@ -29,7 +29,7 @@ export const LS = new LocalStorage<{
   /** Audio mixer volumes, mute and voice acting toggle. */
   audio: unknown;
 }>({
-  namespace,
+  namespace: "legacy",
   getDefaults: () => ({
     playerId: null,
     name: "",
@@ -47,3 +47,5 @@ export const LS = new LocalStorage<{
     audio: null,
   }),
 });
+
+export const DEBUG_ID = LS.debugId;
