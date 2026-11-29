@@ -1341,10 +1341,6 @@
             )}
           heldIncidents={show.heldIncidents}
           surge={show.surge}
-          onwaive={(objective) =>
-            confirm(
-              "Mark this objective impossible for this game? The remaining objectives then decide the win.",
-            ) && send({ type: "WAIVE_OBJECTIVE", objective })}
         />
       </div>
     {/if}

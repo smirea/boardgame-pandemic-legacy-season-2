@@ -9,7 +9,6 @@
 
   type Props = {
     snap: PublicState;
-    onwaive: (objective: ObjectiveId) => void;
     /** Horizontal alignment against the viewport: centered, or flush with an empty top edge. */
     align?: "center" | "left" | "right";
     /** The briefing is showing these objectives, so they wait there and fly here once it closes. */
@@ -22,7 +21,6 @@
 
   let {
     snap,
-    onwaive,
     align = "center",
     held = false,
     heldIncidents = 0,
@@ -297,11 +295,11 @@
         <ObjectiveTag
           {objective}
           {campaign}
+          {game}
           {align}
           progress={game?.progress[objective.id] ?? 0}
           done={game?.completed.includes(objective.id) ?? false}
           waived={game?.waived.includes(objective.id) ?? false}
-          onclick={game ? () => onwaive(objective.id) : undefined}
         />
         {#if stamped.includes(objective.id)}
           <span class="stamp" aria-hidden="true" data-testid="objective-stamp">Complete</span>

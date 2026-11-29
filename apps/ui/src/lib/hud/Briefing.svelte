@@ -180,7 +180,7 @@
                 <span
                   class="tag"
                   data-brief-objective={recap || embedded ? undefined : objective.id}
-                  ><ObjectiveTag {objective} /></span
+                  ><ObjectiveTag {objective} {campaign} /></span
                 >
               {/each}
             </div>
