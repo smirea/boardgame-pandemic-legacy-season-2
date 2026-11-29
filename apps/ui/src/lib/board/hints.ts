@@ -9,6 +9,7 @@ export type HintRow = { label: string; value: string; tone?: HintTone };
 /** A piece, card or printed mark drawn as a small glyph, the way the table shows it. */
 export type Glyph =
   | "port"
+  | "city"
   | StructureKind
   | "supplies"
   | "plague"

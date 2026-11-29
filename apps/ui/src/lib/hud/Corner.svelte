@@ -21,6 +21,7 @@
   import HandFan from "./HandFan.svelte";
   import CharacterSheet from "./characters/CharacterSheet.svelte";
   import MiniSheet from "./characters/MiniSheet.svelte";
+  import RichText from "./RichText.svelte";
   import type { Place } from "./seats.ts";
   import { turnSteps } from "./turn.ts";
 
@@ -217,7 +218,7 @@
             animate:flip={{ duration: 260 }}
           >
             <b>{step.name}</b>
-            {#if step.detail}<span>{step.detail}</span>{/if}
+            {#if step.detail.length}<span><RichText text={step.detail} /></span>{/if}
             {#if step.count > 1}<i aria-label="{step.count} times">×{step.count}</i>{/if}
           </li>
         {/each}

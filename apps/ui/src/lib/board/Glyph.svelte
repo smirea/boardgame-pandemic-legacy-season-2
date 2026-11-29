@@ -84,6 +84,14 @@
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
 
+  .city {
+    width: 0.66em;
+    height: 0.66em;
+    border: 1.5px solid color-mix(in srgb, var(--band, #8d8476) 45%, #140c06);
+    border-radius: 50%;
+    background: var(--band, #8d8476);
+  }
+
   .card,
   .infection {
     --band-dark: color-mix(in srgb, var(--band, #8d8476) 55%, #000);
