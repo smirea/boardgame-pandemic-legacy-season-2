@@ -110,8 +110,14 @@ export function botCommand(world: World, phase: Phase, rng: RngState, seats = 2)
       return { type: "CONTINUE", player: waiting ?? ("bot" as PlayerId), done: true };
     }
     case "upkeep": {
-      const options = legalPurchases(world);
       const upkeep = game!.upkeep!;
+      if (upkeep.summary.length > 0) {
+        const waiting = tablePlayers(world.table).find(
+          (player) => !upkeep.summaryDone.includes(player),
+        );
+        return { type: "SUMMARY_READY", player: waiting ?? ("bot" as PlayerId), ready: true };
+      }
+      const options = legalPurchases(world);
       const refunds = upkeep.bought.flatMap((_, index) =>
         checkRefund(world, index) === null ? [index] : [],
       );

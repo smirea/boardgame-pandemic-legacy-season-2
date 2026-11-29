@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { scarCandidates } from "./flow";
 import { log } from "./helpers";
 import type { PlayerId } from "./ids";
-import { createGameActor, parseSave } from "./machine";
+import { createGameActor, parseSave, reject } from "./machine";
 import type { GameActor } from "./machine";
 import { legalActions } from "./options";
-import { newTableBriefing } from "./table";
+import { briefingNext, newTableBriefing } from "./table";
 import type { World } from "./state";
 import { publicState } from "./view";
 import {
@@ -176,6 +176,85 @@ test("the table leaves game end for the lobby when the only player not yet done 
   expect(phase(over)).toBe("upkeep");
   send(over, { type: "LEAVE", player: ben });
   expect(phase(over)).toBe("lobby");
+});
+
+test("the game-end summary waits for every seated player to vote ready before spending opens", () => {
+  const over = edited(
+    late(),
+    (world) => {
+      world.campaign.month = 1;
+      world.campaign.legacyHalt = { kind: "pause", month: 1 };
+      world.campaign.legacyIndex = 6;
+      world.game!.outcome = { won: true, reason: "test" };
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "over",
+  );
+  send(over, { type: "CONTINUE", player: ann, done: true });
+  send(over, { type: "CONTINUE", player: ben, done: true });
+  expect(phase(over)).toBe("upkeep");
+  expect(worldOf(over).campaign.briefing.length).toBeGreaterThan(0);
+
+  while (briefingNext(worldOf(over)) !== null) send(over, { type: "BRIEFING_STEP" });
+  send(over, { type: "BRIEFING_READY", player: ann, ready: true });
+  send(over, { type: "BRIEFING_READY", player: ben, ready: true });
+  expect(worldOf(over).table.briefing.stowing).toBe(true);
+  send(over, { type: "ACK_BRIEFING" });
+
+  expect(gameOf(over).upkeep!.summary.length).toBeGreaterThan(0);
+  expect(
+    reject(worldOf(over), "upkeep", { type: "FINISH_UPKEEP", player: ann, done: true }),
+  ).toBe("Finish the game-end summary first");
+
+  send(over, { type: "SUMMARY_READY", player: ann, ready: true });
+  // A second browser's late ACK_BRIEFING after stowing does not wipe the open summary or votes.
+  send(over, { type: "ACK_BRIEFING" });
+  expect(gameOf(over).upkeep!.summary.length).toBeGreaterThan(0);
+  expect(gameOf(over).upkeep!.summaryDone).toEqual([ann]);
+
+  send(over, { type: "SUMMARY_READY", player: ann, ready: false });
+  expect(gameOf(over).upkeep!.summaryDone).toEqual([]);
+
+  send(over, { type: "SUMMARY_READY", player: ann, ready: true });
+  send(over, { type: "SUMMARY_READY", player: ben, ready: true });
+  expect(gameOf(over).upkeep!.summary).toEqual([]);
+  expect(gameOf(over).upkeep!.summaryDone).toEqual([]);
+  expect(
+    reject(worldOf(over), "upkeep", { type: "FINISH_UPKEEP", player: ann, done: true }),
+  ).toBeNull();
+});
+
+test("the game-end summary closes when the only player still holding it up gets up", () => {
+  const over = edited(
+    late(),
+    (world) => {
+      world.campaign.month = 1;
+      world.campaign.legacyHalt = { kind: "pause", month: 1 };
+      world.campaign.legacyIndex = 6;
+      world.game!.outcome = { won: true, reason: "test" };
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "over",
+  );
+  send(over, { type: "CONTINUE", player: ann, done: true });
+  send(over, { type: "CONTINUE", player: ben, done: true });
+  while (briefingNext(worldOf(over)) !== null) send(over, { type: "BRIEFING_STEP" });
+  send(over, { type: "BRIEFING_READY", player: ann, ready: true });
+  send(over, { type: "BRIEFING_READY", player: ben, ready: true });
+  send(over, { type: "ACK_BRIEFING" });
+  send(over, { type: "SUMMARY_READY", player: ann, ready: true });
+  expect(gameOf(over).upkeep!.summary.length).toBeGreaterThan(0);
+
+  send(over, { type: "LEAVE", player: ben });
+  expect(phase(over)).toBe("upkeep");
+  expect(gameOf(over).upkeep!.summary).toEqual([]);
+  expect(gameOf(over).upkeep!.summaryDone).toEqual([]);
 });
 
 test("a scar vote is settled when the only player who voted otherwise gets up", () => {

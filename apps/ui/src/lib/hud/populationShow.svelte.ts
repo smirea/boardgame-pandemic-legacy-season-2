@@ -52,13 +52,13 @@ export class PopulationShow {
     this.flags.length ? { trails: [], rings: [], flags: this.flags } : undefined,
   );
 
-  /** `held` while something covers the board, such as the Legacy briefing a game end reads: the show waits for it. */
+  /** `held` while something covers the board, such as the Legacy briefing or its game-end summary: the show waits for it. */
   observe(world: World, live: boolean, phase: Phase, held: boolean) {
     const previous = this.phase;
     this.phase = phase;
     // A jump, such as a replay seeking, shows the state it lands on at once.
     if (phase !== "upkeep" || !live) return this.stop();
-    if (previous === "over") {
+    if (previous === "over" || (previous === null && held)) {
       const changes = world.game?.upkeep?.populationChanges ?? [];
       if (changes.length) {
         this.stop();

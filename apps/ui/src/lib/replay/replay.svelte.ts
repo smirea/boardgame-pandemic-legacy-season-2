@@ -224,6 +224,13 @@ export function commandLabel(
       };
     case "CONTINUE":
       return { who: null, text: command.done ? "Ready for game end" : "Not ready for game end" };
+    case "SUMMARY_READY":
+      return {
+        who: null,
+        text: command.ready
+          ? "Ready for population updates"
+          : "Not ready for population updates",
+      };
     case "PURCHASE": {
       const purchase = command.purchase;
       const what =

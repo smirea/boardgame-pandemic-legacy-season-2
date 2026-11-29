@@ -10,6 +10,7 @@
     pack,
     reconBoxes,
     reject,
+    tablePlayers,
     tableStart,
   } from "@repo/game";
   import type { BriefingEntry, CardId, CityId, Command, Decide, EdgeDef, SeatId } from "@repo/game";
@@ -88,6 +89,7 @@
   import UiPings from "./UiPings.svelte";
   import { playerColor, playerName } from "./uiPing.ts";
   import { provideViewState } from "./viewState.ts";
+  import { tableVoters, waitingOn } from "./voters.ts";
   import type { GameUi } from "#lib/studio/scene.ts";
 
   // A spectator owns no seat, whatever this browser claimed in a live game. Replays use it, and draw their own
@@ -198,10 +200,24 @@
   const briefingKey = $derived(JSON.stringify(campaign.briefing));
   const briefingOpen = $derived(campaign.briefing.length > 0 && briefingRead !== briefingKey);
   // Once the whole table is done with a reading, each player keeps what it said until they close it themselves. It
-  // is this browser's alone and the game goes on under it.
+  // is this browser's alone and the game goes on under it — except at game end, where the table votes together
+  // before the city population update plays.
   let recap = $state.raw<BriefingEntry[] | null>(null);
-  /** A Legacy reading or its recap holds the table, so turn targeting and pending choices wait until it closes. */
-  const briefingUp = $derived(briefingOpen || recap !== null);
+  const upkeepSummary = $derived(
+    snap.phase === "upkeep" && (game?.upkeep?.summary.length ?? 0) > 0
+      ? game!.upkeep!.summary
+      : null,
+  );
+  const upkeepSummaryDone = $derived(game?.upkeep?.summaryDone ?? []);
+  const upkeepSummaryVoters = $derived(
+    tableVoters(world.table, (who) => upkeepSummaryDone.includes(who)),
+  );
+  const upkeepSummaryWaiting = $derived(waitingOn(upkeepSummaryVoters, session.player));
+  const upkeepSummarySeated = $derived(
+    tablePlayers(world.table).length === 0 || tablePlayers(world.table).includes(session.player),
+  );
+  /** A Legacy reading or its summary/recap holds the table, so turn targeting and pending choices wait until it closes. */
+  const briefingUp = $derived(briefingOpen || upkeepSummary !== null || recap !== null);
   const monitorChoice = $derived(actionChoices.find((choice) => choice.a === "monitor") ?? null);
   const canMonitor = $derived(live && !briefingUp && Boolean(monitorChoice?.actions.length));
   const monitorReason = $derived(
@@ -473,10 +489,14 @@
     stowing: world.table.briefing.stowing,
   }));
   $effect.pre(() => {
-    const now = { entries: campaign.briefing, stowing: world.table.briefing.stowing };
+    const now = {
+      entries: campaign.briefing,
+      stowing: world.table.briefing.stowing,
+      summary: game?.upkeep?.summary.length ?? 0,
+    };
     const lived = !spectator || announce;
     untrack(() => {
-      if (now.entries.length) recap = null;
+      if (now.entries.length || now.summary > 0) recap = null;
       // Only a reading the table put away together, everyone having clicked Done.
       else if (lastBriefing.entries.length && lastBriefing.stowing && lived && !spectator)
         recap = lastBriefing.entries;
@@ -492,6 +512,7 @@
   /** Covers that block the board until closed or stepped aside with Show board (excluding a spectator's beside briefing). */
   const modalCovered = $derived(
     (briefingUp && !spectator) ||
+      upkeepSummary !== null ||
       choosingCharacters ||
       snap.phase === "lobby" ||
       snap.phase === "finished" ||
@@ -510,7 +531,8 @@
   const covered = $derived(briefingOpen || modalCovered);
   $effect(() => {
     const lived = !spectator || announce;
-    const quiet = briefingOpen || storyOpen || revealing !== null || recap !== null;
+    const quiet =
+      briefingOpen || storyOpen || revealing !== null || upkeepSummary !== null || recap !== null;
     gameAudio.observe(world, snap.phase, lived, briefingOpen || storyOpen || revealing !== null);
     chatter.observe(world, snap.phase, lived, quiet);
   });
@@ -655,9 +677,9 @@
     const next = world;
     const lived = !spectator || announce;
     const phase = snap.phase;
-    // The reading's recap covers the board too, so the population show waits until this player closes it, and for an
-    // exposure the game's last move scratched open. The exposure is read as it now stands, after the state reached it.
-    const held = briefingOpen || recap !== null || fate.playing;
+    // The reading and its game-end summary cover the board too, so the population show waits until the table agrees
+    // to leave the summary, and for an exposure the game's last move scratched open.
+    const held = briefingOpen || upkeepSummary !== null || recap !== null || fate.playing;
     untrack(() => {
       show.observe(next, lived, phase);
       fate.observe(next, lived);
@@ -668,7 +690,8 @@
     const next = world;
     const lived = !spectator || announce;
     const phase = snap.phase;
-    const quiet = briefingOpen || storyOpen || revealing !== null || recap !== null;
+    const quiet =
+      briefingOpen || storyOpen || revealing !== null || upkeepSummary !== null || recap !== null;
     const busy = show.playing || fate.playing;
     untrack(() => radio.observe(next, phase, lived, quiet, busy));
   });
@@ -1376,6 +1399,34 @@
             />
           {/key}
         {/if}
+      </Scrim>
+    {:else if upkeepSummary}
+      <Scrim label="Game end summary" rise>
+        <Briefing
+          briefing={upkeepSummary}
+          {campaign}
+          passive={false}
+          recap
+          heading="Game end summary"
+          vote={{
+            label:
+              (game?.upkeep?.populationChanges.length ?? 0) > 0
+                ? "Update populations"
+                : "Continue to spending",
+            tally: "ready",
+            voters: upkeepSummaryVoters,
+            waiting: upkeepSummaryWaiting,
+            on: upkeepSummaryDone.includes(session.player),
+            disabled: spectator || !upkeepSummarySeated,
+            onclick: () =>
+              send({
+                type: "SUMMARY_READY",
+                player: session.player,
+                ready: !upkeepSummaryDone.includes(session.player),
+              }),
+            testid: "summary-ready",
+          }}
+        />
       </Scrim>
     {:else if recap}
       <Scrim label="What the reading changed" rise onclose={() => (recap = null)}>

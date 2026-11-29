@@ -2803,7 +2803,14 @@ test("a lost early attempt carries completed objectives and Plan steps, not part
   campaign.month = 10;
   campaign.attempt = 1;
   game.outcome = { won: false, reason: "test" };
-  game.upkeep = { units: 0, populationChanges: [], bought: [], done: [] };
+  game.upkeep = {
+    units: 0,
+    populationChanges: [],
+    summary: [],
+    summaryDone: [],
+    bought: [],
+    done: [],
+  };
   game.completed = ["reconEastAsia"];
   game.progress = { reconEastAsia: 1, defect: 2, plan: 2 };
   closeGame(world);
@@ -3459,7 +3466,14 @@ test("a game needs 2 to 4 seats, and a haven worker only when no living characte
 test("population is bought in whole steps", () => {
   const actor = late((_, game) => {
     game.outcome = { won: false, reason: "test" };
-    game.upkeep = { units: 5, populationChanges: [], bought: [], done: [] };
+    game.upkeep = {
+      units: 5,
+      populationChanges: [],
+      summary: [],
+      summaryDone: [],
+      bought: [],
+      done: [],
+    };
   }, "upkeep");
   const target = [...grid(worldOf(actor).campaign)].find(
     (id) => worldOf(actor).campaign.locations[id]!.population < 6,
@@ -3476,7 +3490,14 @@ test("a game result records who played", () => {
   const world = JSON.parse(JSON.stringify(worldOf(late()))) as World;
   const game = world.game!;
   game.outcome = { won: true, reason: "test" };
-  game.upkeep = { units: 0, populationChanges: [], bought: [], done: [] };
+  game.upkeep = {
+    units: 0,
+    populationChanges: [],
+    summary: [],
+    summaryDone: [],
+    bought: [],
+    done: [],
+  };
   const seated = game.seats.map((seat) => game.players[seat]!.character);
   closeGame(world);
   expect(world.campaign.results.at(-1)!.characters).toEqual(seated);
@@ -4075,7 +4096,14 @@ test("a prologue game leaves no permanent mark on the campaign", () => {
   Object.values(world.campaign.characters)[0]!.exposure = 3;
   const ended = createGameActor({ seed: 1, save: { v: 1, phase: "over", world } }).start();
   send(ended, { type: "CONTINUE", player: "host" as PlayerId, done: true });
-  expect(gameOf(ended).upkeep).toEqual({ units: 0, populationChanges: [], bought: [], done: [] });
+  expect(gameOf(ended).upkeep).toEqual({
+    units: 0,
+    populationChanges: [],
+    summary: [],
+    summaryDone: [],
+    bought: [],
+    done: [],
+  });
   send(ended, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
   const after = worldOf(ended).campaign;
   expect(after.locations).toEqual(before.locations);

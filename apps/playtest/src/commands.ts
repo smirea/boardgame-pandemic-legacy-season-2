@@ -136,6 +136,17 @@ export function optionsFor(
   if (phase === "upkeep") {
     const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
       who.id) as PlayerId;
+    if (game?.upkeep?.summary.length) {
+      const ready = game.upkeep.summaryDone.includes(player);
+      add(
+        "summary-ready",
+        "flow",
+        ready
+          ? "take back your vote on the game-end summary"
+          : "vote to leave the game-end summary and move on to population updates",
+        { type: "SUMMARY_READY", player, ready: !ready },
+      );
+    }
     const done = game?.upkeep?.done.includes(player) ?? false;
     add(
       "finish-upkeep",

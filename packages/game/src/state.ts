@@ -343,6 +343,10 @@ export type Bought = { purchase: Purchase; units: number; free: number };
 export type Upkeep = {
   units: number;
   populationChanges: { city: CityId; delta: number; reason: PopulationReason }[];
+  /** Game-end reading kept as a summary until everyone votes to move on to population updates. */
+  summary: BriefingEntry[];
+  /** Who at the table has voted to move on from the game-end summary. */
+  summaryDone: PlayerId[];
   /** Every purchase of this step, oldest first. */
   bought: Bought[];
   /** Who at the table is done spending. Any purchase or refund clears it, since the table agreed to what it saw. */

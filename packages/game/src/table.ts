@@ -275,32 +275,50 @@ export function applyTable(world: World, command: TableCommand) {
         table.undoVote.by = null;
       break;
     }
-    case "LEAVE":
+    case "LEAVE": {
       table.seats = table.seats.filter(
         (entry) =>
           entry.player !== command.player ||
           (command.seat !== undefined && entry.seat !== command.seat),
       );
-      table.briefing.ready = table.briefing.ready.filter((player) => player !== command.player);
+      const remaining = tablePlayers(table);
+      if (!remaining.includes(command.player)) {
+        table.briefing.ready = table.briefing.ready.filter((player) => player !== command.player);
+      }
       if (
         !table.briefing.stowing &&
         table.briefing.ready.length > 0 &&
-        tablePlayers(table).length > 0 &&
-        tablePlayers(table).every((player) => table.briefing.ready.includes(player))
+        remaining.length > 0 &&
+        remaining.every((player) => table.briefing.ready.includes(player))
       )
         table.briefing.stowing = true;
+      if (game?.upkeep && game.upkeep.summary.length > 0) {
+        if (!remaining.includes(command.player)) {
+          game.upkeep.summaryDone = game.upkeep.summaryDone.filter(
+            (player) => player !== command.player,
+          );
+        }
+        if (
+          game.upkeep.summaryDone.length > 0 &&
+          remaining.length > 0 &&
+          remaining.every((player) => game.upkeep!.summaryDone.includes(player))
+        ) {
+          game.upkeep.summary = [];
+          game.upkeep.summaryDone = [];
+        }
+      }
       if (table.undoVote) {
         const vote = table.undoVote;
-        const players = tablePlayers(table);
-        if (!players.includes(command.player)) {
+        if (!remaining.includes(command.player)) {
           delete vote.votes[command.player];
           // Whoever asked is gone, so anyone still here may withdraw it.
           if (vote.by === command.player) vote.by = null;
         }
         // With everyone left having voted, a vote that was all Yes has already undone the move: this one failed.
-        if (players.every((player) => vote.votes[player] !== undefined)) table.undoVote = null;
+        if (remaining.every((player) => vote.votes[player] !== undefined)) table.undoVote = null;
       }
       break;
+    }
     case "READY":
       if (command.start) table.ready[command.player] = command.start;
       else delete table.ready[command.player];

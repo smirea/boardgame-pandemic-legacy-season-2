@@ -508,7 +508,14 @@ export function resolveGameEnd(world: World) {
   const won = game.outcome?.won ?? false;
   const changes: Upkeep["populationChanges"] = [];
   if (campaign.month === 0) {
-    game.upkeep = { units: 0, populationChanges: [], bought: [], done: [] };
+    game.upkeep = {
+      units: 0,
+      populationChanges: [],
+      summary: [],
+      summaryDone: [],
+      bought: [],
+      done: [],
+    };
     return;
   }
   for (const city of pack.cities) {
@@ -578,6 +585,8 @@ export function resolveGameEnd(world: World) {
   game.upkeep = {
     units: productionUnits(campaign, won),
     populationChanges: changes,
+    summary: [],
+    summaryDone: [],
     bought: [],
     done: [],
   };

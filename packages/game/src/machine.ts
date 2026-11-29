@@ -103,6 +103,8 @@ export type Command =
   | { type: "WAIVE_OBJECTIVE"; objective: ObjectiveId }
   | { type: "UNDO"; by?: PlayerId }
   | { type: "CONTINUE"; player: PlayerId; done: boolean }
+  /** A player's vote to leave the game-end summary and move on to population updates. */
+  | { type: "SUMMARY_READY"; player: PlayerId; ready: boolean }
   | { type: "PURCHASE"; purchase: Purchase }
   /** Gives back the purchase at this place in the spending step's list. */
   | { type: "REFUND"; index: number }
@@ -361,13 +363,26 @@ export function reject(world: World, phase: Phase, command: Command): string | n
       if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
         return "Sit down first";
       return inPhase("over");
+    case "SUMMARY_READY":
+      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
+        return "Sit down first";
+      return (
+        inPhase("upkeep") ??
+        (world.game?.upkeep?.summary.length ? null : "No game-end summary to confirm")
+      );
     case "PURCHASE":
+      if (phase === "upkeep" && (world.game?.upkeep?.summary.length ?? 0) > 0)
+        return "Finish the game-end summary first";
       return inPhase("upkeep", "setup.supply") ?? checkPurchase(world, command.purchase);
     case "REFUND":
+      if (phase === "upkeep" && (world.game?.upkeep?.summary.length ?? 0) > 0)
+        return "Finish the game-end summary first";
       return inPhase("upkeep") ?? checkRefund(world, command.index);
     case "FINISH_UPKEEP":
       if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
         return "Sit down first";
+      if (phase === "upkeep" && (world.game?.upkeep?.summary.length ?? 0) > 0)
+        return "Finish the game-end summary first";
       return inPhase("upkeep");
   }
 }
@@ -577,11 +592,10 @@ export const gameMachine = setup({
     },
     leaveAgreesUpkeep: ({ context, event }: Args) => {
       if (reject(context.world, "upkeep", event) !== null) return false;
+      const upkeep = context.world.game!.upkeep!;
+      if (upkeep.summary.length > 0) return false;
       const players = playersAfter(context.world, event as TableCommand);
-      return (
-        players.length > 0 &&
-        players.every((player) => context.world.game!.upkeep!.done.includes(player))
-      );
+      return players.length > 0 && players.every((player) => upkeep.done.includes(player));
     },
     campaignEnding: ({ context }: Args) => {
       const { campaign, game } = context.world;
@@ -675,6 +689,14 @@ export const gameMachine = setup({
     ),
     ackBriefing: assign(({ context }: Args) => ({
       world: produce(context.world, (draft) => {
+        if (
+          draft.campaign.briefing.length > 0 &&
+          draft.game?.upkeep &&
+          draft.table.briefing.stowing
+        ) {
+          draft.game.upkeep.summary = draft.campaign.briefing;
+          draft.game.upkeep.summaryDone = [];
+        }
         draft.campaign.briefing = [];
         draft.table.briefing = newTableBriefing();
       }),
@@ -865,6 +887,24 @@ export const gameMachine = setup({
           : game.ended.filter((player) => player !== vote.player);
       }),
     ),
+    voteSummary: assign(
+      change((world, event) => {
+        const vote = event as Of<"SUMMARY_READY">;
+        const upkeep = world.game!.upkeep!;
+        upkeep.summaryDone = vote.ready
+          ? [...new Set([...upkeep.summaryDone, vote.player])]
+          : upkeep.summaryDone.filter((player) => player !== vote.player);
+        const players = tablePlayers(world.table);
+        if (
+          players.length === 0
+            ? vote.ready
+            : players.every((player) => upkeep.summaryDone.includes(player))
+        ) {
+          upkeep.summary = [];
+          upkeep.summaryDone = [];
+        }
+      }),
+    ),
     voteUpkeep: assign(
       change((world, event) => {
         const vote = event as Of<"FINISH_UPKEEP">;
@@ -1048,6 +1088,7 @@ export const gameMachine = setup({
           { guard: "leaveAgreesUpkeep", target: "lobby", actions: ["table", "closeGame"] },
           { guard: { type: "legal", params: "upkeep" }, actions: "table" },
         ],
+        SUMMARY_READY: { guard: { type: "legal", params: "upkeep" }, actions: "voteSummary" },
         PURCHASE: { guard: { type: "legal", params: "upkeep" }, actions: "purchase" },
         REFUND: { guard: { type: "legal", params: "upkeep" }, actions: "refund" },
         DRAFT: { guard: { type: "legal", params: "upkeep" }, actions: "table" },
@@ -1111,6 +1152,8 @@ const freshCharacter = createCharacter(newCampaign(0), { name: "", job: null, ho
 const freshUpkeep: NonNullable<Game["upkeep"]> = {
   units: 0,
   populationChanges: [],
+  summary: [],
+  summaryDone: [],
   bought: [],
   done: [],
 };
@@ -1178,5 +1221,6 @@ export function fillSave(raw: unknown): Save {
   fill(save?.world?.table, newTable());
   for (const character of Object.values(save?.world?.campaign?.characters ?? {}))
     fill(character, freshCharacter);
+  if (save?.world?.game?.upkeep) fill(save.world.game.upkeep, freshUpkeep);
   return parseSave(save);
 }

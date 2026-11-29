@@ -6,6 +6,8 @@
   import BriefPiece from "./BriefPiece.svelte";
   import ObjectiveTag from "./ObjectiveTag.svelte";
   import RichText from "./RichText.svelte";
+  import VoteButton from "./VoteButton.svelte";
+  import type { Voter } from "./voters.ts";
 
   // Unlocks that show as a card or cubes get a grid, so the pieces line up.
   const PIECES = new Set([
@@ -28,6 +30,17 @@
     /** Objectives and mandatory count as they stood for this briefing, when looking back at an earlier month. */
     objectives?: ObjectiveId[];
     required?: number;
+    heading?: string;
+    vote?: {
+      label: string;
+      tally: string;
+      voters: Voter[];
+      waiting: string[];
+      on: boolean;
+      disabled: boolean;
+      onclick: () => void;
+      testid?: string;
+    };
     oncontinue?: () => void;
   };
 
@@ -39,6 +52,8 @@
     embedded = false,
     objectives: objectiveIds,
     required,
+    heading = "New this game",
+    vote,
     oncontinue,
   }: Props = $props();
 
@@ -128,12 +143,12 @@
   class="briefing"
   class:passive
   class:embedded
-  {@attach feedback(embedded ? "Month briefing" : "Briefing", () =>
+  {@attach feedback(embedded ? "Month briefing" : vote ? "Game end summary" : "Briefing", () =>
     embedded ? { sections: sections.length } : { briefing },
   )}
 >
   {#if !embedded}
-    <h2>New this game</h2>
+    <h2>{heading}</h2>
   {/if}
   <div class="sections">
     {#each sections as section, index (index)}
@@ -186,7 +201,23 @@
       {/if}
     {/each}
   </div>
-  {#if !embedded && oncontinue}
+  {#if !embedded && vote}
+    <div class="summary-vote">
+      <VoteButton
+        label={vote.label}
+        tally={vote.tally}
+        voters={vote.voters}
+        on={vote.on}
+        surface="outline"
+        disabled={vote.disabled}
+        onclick={vote.onclick}
+        testid={vote.testid}
+      />
+      {#if vote.waiting.length && vote.voters.some((voter) => voter.voted)}
+        <small class="waiting">Waiting for {vote.waiting.join(", ")}</small>
+      {/if}
+    </div>
+  {:else if !embedded && oncontinue}
     <button
       class="primary"
       onclick={oncontinue}
@@ -368,5 +399,22 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+
+  .summary-vote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    align-self: flex-start;
+  }
+
+  .summary-vote :global(.vote) {
+    flex: none;
+  }
+
+  .waiting {
+    color: var(--paper-muted);
+    font-size: 0.85rem;
   }
 </style>
