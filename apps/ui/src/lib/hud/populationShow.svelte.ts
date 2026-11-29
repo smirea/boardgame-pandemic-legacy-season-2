@@ -1,7 +1,7 @@
 import type { CityId, Phase, PopulationReason, Upkeep, World } from "@repo/game";
 import type { BoardMarks, FxKind } from "#lib/board/types.ts";
 
-export const REASON: Record<PopulationReason, string> = {
+const REASON: Record<PopulationReason, string> = {
   plague: "Plague",
   hollow: "Hollow Men",
   center: "Supply center",

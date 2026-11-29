@@ -7,8 +7,7 @@
   import { characterVoice } from "#lib/characters/voice.svelte.ts";
   import { flip } from "svelte/animate";
   import { fly } from "svelte/transition";
-  import { cityName, seatColor } from "./labels.svelte.ts";
-  import { REASON } from "./populationShow.svelte.ts";
+  import { seatColor } from "./labels.svelte.ts";
   import Portrait from "./Portrait.svelte";
   import UpkeepAbilities from "./UpkeepAbilities.svelte";
   import UpkeepCardShop from "./UpkeepCardShop.svelte";
@@ -220,25 +219,6 @@
       {/if}
     </button>
   </header>
-
-  <section
-    class="population"
-    aria-label="Population"
-    {@attach feedback("Population changes", () => upkeep.populationChanges)}
-  >
-    <h2>Population</h2>
-    <ol class="changes">
-      {#each upkeep.populationChanges as change (change.city)}
-        <li class:up={change.delta > 0} data-ping={`upkeep-pop:${change.city}`}>
-          <b>{cityName(change.city)}</b>
-          <span class="delta">{change.delta > 0 ? "+" : "−"}{Math.abs(change.delta)}</span>
-          <small>{REASON[change.reason]}</small>
-        </li>
-      {:else}
-        <li class="none">No city changed</li>
-      {/each}
-    </ol>
-  </section>
 
   {#if !aside && section}
     <div class="shop">
@@ -768,73 +748,6 @@
     font-weight: 400;
   }
 
-  .changes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* Two rows at most on the sheet, so the shop keeps its height on a small laptop. */
-  .upkeep:not(.aside) .changes {
-    max-height: 3.9rem;
-    overflow: auto;
-    scrollbar-width: thin;
-  }
-
-  .aside .population {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    min-height: 4rem;
-  }
-
-  .aside .changes {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    min-height: 0;
-    overflow: auto;
-    scrollbar-width: thin;
-  }
-
-  .changes li {
-    display: flex;
-    align-items: baseline;
-    gap: 0.35rem;
-    padding: 0.15rem 0.5rem;
-    border-left: 3px solid var(--danger);
-    border-radius: 2px;
-    background: var(--wash);
-    font-size: 0.85rem;
-    transition:
-      opacity 300ms ease,
-      background 300ms ease;
-  }
-
-  .changes li.up {
-    border-left-color: var(--good);
-  }
-
-  .changes .delta {
-    color: var(--danger);
-    font-weight: 700;
-  }
-
-  .changes .up .delta {
-    color: var(--good);
-  }
-
-  .changes small {
-    color: var(--muted);
-  }
-
-  .changes li.none {
-    border-left-color: var(--line-strong);
-    color: var(--muted);
-  }
-
   .shop {
     display: grid;
     grid-template-columns: 15rem minmax(0, 1fr);
@@ -922,10 +835,6 @@
 
     .upkeep:not(.aside) h1 {
       font-size: 1.6rem;
-    }
-
-    .upkeep:not(.aside) .changes {
-      max-height: 2.2rem;
     }
 
     .shop,
@@ -1069,15 +978,25 @@
   }
 
   .aside footer {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     flex-direction: column;
     align-items: stretch;
     gap: 0.7rem;
+    min-height: 0;
+    padding-top: 0;
+    border-top: none;
   }
 
   .cart {
     flex: 1;
     min-width: 0;
+  }
+
+  .aside .cart {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
   }
 
   .cart ol {
@@ -1158,6 +1077,7 @@
   }
 
   .aside .vote {
+    flex: none;
     align-items: stretch;
   }
 
