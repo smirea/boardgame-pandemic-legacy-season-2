@@ -271,8 +271,13 @@ export function applyTable(world: World, command: TableCommand) {
       const character = game?.players[command.seat]?.character;
       if (character && campaign.characters[character] && !campaign.characters[character]!.worker)
         campaign.characters[character]!.player = command.player;
-      if (table.undoVote?.by && !tablePlayers(table).includes(table.undoVote.by))
-        table.undoVote.by = null;
+      const players = tablePlayers(table);
+      if (game) {
+        game.supplyDone = game.supplyDone.filter((player) => players.includes(player));
+        if (players.length > 0 && players.every((player) => game.supplyDone.includes(player)))
+          game.supplyDone = [];
+      }
+      if (table.undoVote?.by && !players.includes(table.undoVote.by)) table.undoVote.by = null;
       break;
     }
     case "LEAVE": {
@@ -284,6 +289,7 @@ export function applyTable(world: World, command: TableCommand) {
       const remaining = tablePlayers(table);
       if (!remaining.includes(command.player)) {
         table.briefing.ready = table.briefing.ready.filter((player) => player !== command.player);
+        if (game) game.supplyDone = game.supplyDone.filter((player) => player !== command.player);
       }
       if (
         !table.briefing.stowing &&

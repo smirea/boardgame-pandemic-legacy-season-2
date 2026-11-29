@@ -91,9 +91,6 @@ export function optionsFor(
     add("autosupply", "setup", "spread the remaining stockpile cubes over the grid", {
       type: "AUTO_SUPPLY",
     });
-    add("confirm-supply", "setup", "finish placing supplies and build the Infection deck", {
-      type: "CONFIRM_SUPPLY",
-    });
     if (phase === "setup.infect")
       add("infect", "setup", "flip one of the Infection cards that open the game", {
         type: "INFECT",
@@ -117,6 +114,20 @@ export function optionsFor(
           purchaseCost(purchase),
         );
     }
+  }
+
+  if (phase === "setup.supply") {
+    const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
+      who.id) as PlayerId;
+    const done = game?.supplyDone.includes(player) ?? false;
+    add(
+      "confirm-supply",
+      "setup",
+      done
+        ? "take back your vote to finish supply setup and infect"
+        : "vote to finish placing supplies and build the Infection deck; opening infection begins once everyone at the table has",
+      { type: "CONFIRM_SUPPLY", player, done: !done },
+    );
   }
 
   if (phase === "over") {

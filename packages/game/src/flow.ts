@@ -178,6 +178,7 @@ export function createGame(world: World, seating: { seat: SeatId; character: Cha
     cubesAdded: 0,
     outcome: null,
     ended: [],
+    supplyDone: [],
     log: [],
     nextSeq: 1,
     upkeep: null,

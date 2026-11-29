@@ -52,8 +52,11 @@ export function botCommand(world: World, phase: Phase, rng: RngState, seats = 2)
       }));
       return { type: "START_GAME", seating };
     }
-    case "setup.supply":
-      return game!.stockpile > 0 ? { type: "AUTO_SUPPLY" } : { type: "CONFIRM_SUPPLY" };
+    case "setup.supply": {
+      if (game!.stockpile > 0) return { type: "AUTO_SUPPLY" };
+      const waiting = tablePlayers(world.table).find((player) => !game!.supplyDone.includes(player));
+      return { type: "CONFIRM_SUPPLY", player: waiting ?? ("bot" as PlayerId), done: true };
+    }
     case "setup.infect":
       return { type: "INFECT" };
     case "setup.events":

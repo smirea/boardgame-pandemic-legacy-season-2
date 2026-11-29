@@ -684,7 +684,7 @@ describe("Hollow Men and forsaken cities", () => {
         .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
     });
     send(actor, { type: "AUTO_SUPPLY" });
-    send(actor, { type: "CONFIRM_SUPPLY" });
+    send(actor, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
     const flipped = () =>
       gameOf(actor).log.filter((entry) => entry.t === "infect" && entry.effect !== "skipped")
         .length;
@@ -707,7 +707,7 @@ describe("Hollow Men and forsaken cities", () => {
         .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
     });
     send(actor, { type: "AUTO_SUPPLY" });
-    send(actor, { type: "CONFIRM_SUPPLY" });
+    send(actor, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
     while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
     const game = gameOf(actor);
     const hollow = Object.values(game.locations).reduce(
@@ -2491,7 +2491,8 @@ test("reconning East Asia from the canonical save places Jakarta's Player card i
   const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
   send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
   send(actor, { type: "AUTO_SUPPLY" });
-  send(actor, { type: "CONFIRM_SUPPLY" });
+  for (const player of tablePlayers(worldOf(actor).table))
+    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
   while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
   send(actor, { type: "CONFIRM_EVENTS" });
   expect(phase(actor)).toBe("playing.actions");
@@ -2549,7 +2550,8 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
   const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
   send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
   send(actor, { type: "AUTO_SUPPLY" });
-  send(actor, { type: "CONFIRM_SUPPLY" });
+  for (const player of tablePlayers(worldOf(actor).table))
+    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
   while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
   send(actor, { type: "CONFIRM_EVENTS" });
 
@@ -2628,7 +2630,8 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
   expect(repairedSetup.world.game!.gameEndArea).toEqual([]);
   const resumedSetup = createGameActor({ seed: 7, save: repairedSetup }).start();
   send(resumedSetup, { type: "AUTO_SUPPLY" });
-  send(resumedSetup, { type: "CONFIRM_SUPPLY" });
+  for (const player of tablePlayers(worldOf(resumedSetup).table))
+    send(resumedSetup, { type: "CONFIRM_SUPPLY", player, done: true });
   while (phase(resumedSetup) === "setup.infect") send(resumedSetup, { type: "INFECT" });
   send(resumedSetup, { type: "CONFIRM_EVENTS" });
   expect(violations(worldOf(resumedSetup), new Map())).toEqual([]);
@@ -2740,7 +2743,7 @@ test("free ability units are spent at setup on abilities only, and what is left 
     seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
   });
   send(unspent, { type: "AUTO_SUPPLY" });
-  send(unspent, { type: "CONFIRM_SUPPLY" });
+  send(unspent, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
   expect(worldOf(unspent).campaign.freeAbilityUnits).toBe(0);
 });
 

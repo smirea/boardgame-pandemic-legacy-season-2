@@ -301,7 +301,12 @@ function renderSetup(state: PublicState): string[] {
           ]
         : []),
       `Supply setup: ${game.stockpile} cubes left to place. Cities with no cubes take a Plague cube when infected.`,
-      "Place by hand with `supply <city-id> <count>`: a number adds, a negative number takes back, `=2` sets the city to exactly 2. `do autosupply` spreads the rest. Then `do confirm-supply`, which cannot be undone, and the lead flips the opening Infection cards one at a time.",
+      ...(game.supplyDone.length
+        ? [
+            `Ready to infect: ${game.supplyDone.map((player) => world.table.seats.find((entry) => entry.player === player)?.name ?? player).join(", ")}`,
+          ]
+        : []),
+      "Place by hand with `supply <city-id> <count>`: a number adds, a negative number takes back, `=2` sets the city to exactly 2. `do autosupply` spreads the rest. Everyone then votes `do confirm-supply` (changing cubes or buying a free ability clears the votes); opening infection begins once all have, and the lead flips the opening Infection cards one at a time.",
       `Grid cities (cubes now, population, chance to lose a cube in the opening infection${campaign.rules.includes("hollowSetup") ? ". The last 3 of the 9 flips place a Hollow Man and take no cube" : ""}):`,
     ];
     for (const city of grid(campaign)) {

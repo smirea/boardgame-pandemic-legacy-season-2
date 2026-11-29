@@ -48,6 +48,7 @@ const GONE_MS = 20_000;
 function tableWaits(state: PublicState): boolean {
   const { campaign, game, table } = state.world;
   return (
+    state.phase === "setup.supply" ||
     state.phase === "over" ||
     state.phase === "upkeep" ||
     campaign.briefing.length > 0 ||

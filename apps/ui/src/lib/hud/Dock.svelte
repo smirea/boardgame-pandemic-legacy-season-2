@@ -83,7 +83,7 @@
     opening?: number | null;
     /** Cards drawn into a hand whose flight there has not landed: the hand keeps their place and hides them. */
     arriving?: ReadonlySet<CardId>;
-    /** This browser's player, who votes to go on to game end. */
+    /** This browser's player, who votes to confirm setup supplies and to go on to game end. */
     player: PlayerId;
     spectator?: boolean;
     /** True while a Legacy reading or its recap holds the table, so turn prompts and card choices wait. */
@@ -121,7 +121,11 @@
   }: Props = $props();
 
   const world = $derived(snap.world);
-  // Everyone at the table agrees before the game-end step opens, as for every other step the table takes together.
+  // Everyone at the table agrees before opening infection or the game-end step opens.
+  const supplyDone = $derived(world.game?.supplyDone ?? []);
+  const supplyVoters = $derived(tableVoters(world.table, (who) => supplyDone.includes(who)));
+  const supplyWaiting = $derived(waitingOn(supplyVoters, player));
+  const mySupplyDone = $derived(supplyDone.includes(player));
   const ended = $derived(world.game?.ended ?? []);
   const endVoters = $derived(tableVoters(world.table, (who) => ended.includes(who)));
   const endWaiting = $derived(waitingOn(endVoters, player));
@@ -215,15 +219,23 @@
   $effect(() => {
     void snap.phase;
     void freeAbilities.rows.length;
+    void world.campaign.freeAbilityUnits;
+    void game.stockpile;
     skipFree = false;
   });
   function confirmSupply() {
-    if (suspended) return;
+    if (suspended || spectator || !seatedHere || game.stockpile > 0) return;
+    if (mySupplyDone) {
+      skipFree = false;
+      send({ type: "CONFIRM_SUPPLY", player, done: false });
+      return;
+    }
     if (freeAbilities.rows.length > 0 && !skipFree) {
       skipFree = true;
       return;
     }
-    send({ type: "CONFIRM_SUPPLY" });
+    skipFree = false;
+    send({ type: "CONFIRM_SUPPLY", player, done: true });
   }
   const hollowSetup = $derived(world.campaign.rules.includes("hollowSetup"));
   const fanAngle = (index: number) =>
@@ -509,25 +521,27 @@
           </details>
         {/if}
         <button
-          disabled={suspended}
+          disabled={suspended || game.stockpile === 0}
           onclick={() => send({ type: "AUTO_SUPPLY" })}
           data-testid="auto-supply">Spread the rest evenly</button
         >
-        <button
-          class="primary"
-          class:warn-skip={skipFree}
-          disabled={suspended || game.stockpile > 0}
-          onclick={confirmSupply}
-          data-testid="confirm-supply"
-        >
-          {#if skipFree}
-            Skip {world.campaign.freeAbilityUnits} free unit{world.campaign.freeAbilityUnits === 1
-              ? ""
-              : "s"} &amp; infect
-          {:else}
-            Infect 9 cities
+        <div class="end-vote">
+          <VoteButton
+            label={skipFree && !mySupplyDone
+              ? `Skip ${world.campaign.freeAbilityUnits} free unit${world.campaign.freeAbilityUnits === 1 ? "" : "s"} & infect`
+              : "Infect 9 cities"}
+            tally="ready"
+            voters={supplyVoters}
+            on={mySupplyDone}
+            warn={skipFree && !mySupplyDone}
+            disabled={suspended || game.stockpile > 0 || spectator || !seatedHere}
+            onclick={confirmSupply}
+            testid="confirm-supply"
+          />
+          {#if supplyWaiting.length && supplyVoters.some((voter) => voter.voted)}
+            <small>Waiting for {supplyWaiting.join(", ")}</small>
           {/if}
-        </button>
+        </div>
       </div>
     {:else if opening !== null}
       <div class="setup" data-testid="setup-infect-bar">
@@ -1235,12 +1249,6 @@
 
   .free summary:hover {
     background: rgb(227 178 60 / 0.26);
-  }
-
-  .setup button.warn-skip {
-    border-color: var(--warn);
-    background: var(--warn);
-    color: #1c140a;
   }
 
   .hollow-note {

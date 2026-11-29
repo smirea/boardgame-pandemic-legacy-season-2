@@ -15,6 +15,8 @@
     surface?: "solid" | "outline";
     /** The colour it fills with once pressed: agreeing, or refusing. */
     tone?: "good" | "danger";
+    /** Amber warning state before casting a vote, such as confirming skipped free units. */
+    warn?: boolean;
     testid?: string;
   };
 
@@ -28,6 +30,7 @@
     disabled = false,
     surface = "solid",
     tone = "good",
+    warn = false,
     testid,
   }: Props = $props();
 
@@ -43,6 +46,7 @@
   type="button"
   class="vote {surface} {tone}"
   class:on
+  class:warn
   aria-pressed={on}
   {disabled}
   {onclick}
@@ -126,6 +130,16 @@
 
   .vote.danger.on:hover:not(:disabled) {
     background: #8c281f;
+  }
+
+  .vote.warn:not(.on) {
+    border-color: var(--warn);
+    background: var(--warn);
+    color: #1c140a;
+  }
+
+  .vote.warn:not(.on):hover:not(:disabled) {
+    background: #e0b35e;
   }
 
   .label {

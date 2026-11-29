@@ -1,13 +1,14 @@
 import type { Action } from "./actions";
 import { pack } from "./content/pack";
 import { sealKey } from "./content/types";
-import type { CardId, CityId, SeatId } from "./ids";
+import type { CardId, CityId, PlayerId, SeatId } from "./ids";
 import type { Command, GameActor, Phase, Save } from "./machine";
 import { paddedTrack } from "./legacy";
 import { createGameActor, phaseOf, reject } from "./machine";
 import { legalDecides } from "./options";
 import { campaignAt } from "./scenarios";
 import type { Game, World } from "./state";
+import { tablePlayers } from "./table";
 
 export const A = "seat-1" as SeatId;
 export const B = "seat-2" as SeatId;
@@ -28,7 +29,9 @@ export function send(actor: GameActor, command: Command) {
 export function setUp(actor: GameActor) {
   if (worldOf(actor).campaign.briefing.length) actor.send({ type: "ACK_BRIEFING" });
   send(actor, { type: "AUTO_SUPPLY" });
-  send(actor, { type: "CONFIRM_SUPPLY" });
+  const players = tablePlayers(worldOf(actor).table);
+  for (const player of players.length ? players : ["host" as PlayerId])
+    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
   while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
   send(actor, { type: "CONFIRM_EVENTS" });
 }

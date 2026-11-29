@@ -697,6 +697,7 @@ export function applyPurchase(world: World, purchase: Purchase) {
     campaign.freeAbilityUnits -= free;
     cost -= free;
   }
+  game.supplyDone = [];
   if (game.upkeep) {
     game.upkeep.units -= cost;
     game.upkeep.bought.push({ purchase, units: cost, free: purchaseCost(purchase) - cost });

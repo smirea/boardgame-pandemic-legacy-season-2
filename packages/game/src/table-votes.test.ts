@@ -285,6 +285,151 @@ test("a save of a game dealt before a field was added is refused, not loaded to 
   expect(() => parseSave(save)).toThrow("That is not a campaign save from this build");
 });
 
+test("parseSave loads a mid-game save created before supplyDone was added by normalizing it to empty", () => {
+  const actor = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 0;
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "setup.supply",
+  );
+  const save = JSON.parse(
+    JSON.stringify({ v: 1, phase: "setup.supply", world: worldOf(actor) }),
+  );
+  delete save.world.game.supplyDone;
+  const parsed = parseSave(save);
+  expect(parsed.world.game!.supplyDone).toEqual([]);
+  const resumed = createGameActor({ seed: 3, save: parsed }).start();
+  send(resumed, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(resumed).supplyDone).toEqual([ann]);
+});
+
+test("supply setup begins the opening infection only once every seated player has voted, and a vote can be taken back", () => {
+  const actor = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 1;
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "setup.supply",
+  );
+  expect(
+    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: ann, done: true }),
+  ).toBe("Place every cube first");
+  expect(
+    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: cat, done: true }),
+  ).toBe("Sit down first");
+  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
+  expect(
+    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: cat, done: true }),
+  ).toBe("Sit down first");
+
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(actor)).toBe("setup.supply");
+  expect(gameOf(actor).supplyDone).toEqual([ann]);
+
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: false });
+  expect(gameOf(actor).supplyDone).toEqual([]);
+
+  send(actor, { type: "CONFIRM_SUPPLY", player: ben, done: true });
+  expect(phase(actor)).toBe("setup.supply");
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(actor)).toBe("setup.infect");
+  expect(gameOf(actor).supplyDone).toEqual([]);
+
+  const unseated = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 0;
+      world.table.seats = [];
+    },
+    "setup.supply",
+  );
+  send(unseated, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+  expect(phase(unseated)).toBe("setup.infect");
+});
+
+test("changing placed supplies or buying a free starting ability clears supply confirmation votes", () => {
+  const actor = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 0;
+      world.campaign.freeAbilityUnits = 2;
+      world.campaign.abilitiesForSale = ["scout"];
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "setup.supply",
+  );
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(actor).supplyDone).toEqual([ann]);
+  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: -1 });
+  expect(gameOf(actor).supplyDone).toEqual([]);
+
+  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(actor).supplyDone).toEqual([ann]);
+  send(actor, { type: "AUTO_SUPPLY" });
+  expect(gameOf(actor).supplyDone).toEqual([]);
+
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(actor).supplyDone).toEqual([ann]);
+  const buyer = character(worldOf(actor), A);
+  send(actor, {
+    type: "PURCHASE",
+    purchase: {
+      t: "ability",
+      ability: "scout",
+      character: buyer.id,
+      slot: buyer.slots.indexOf(null),
+    },
+  });
+  expect(gameOf(actor).supplyDone).toEqual([]);
+});
+
+test("supply setup begins the opening infection when the only player who had not voted gets up", () => {
+  const actor = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 0;
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "setup.supply",
+  );
+  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(actor)).toBe("setup.supply");
+  send(actor, { type: "LEAVE", player: ben });
+  expect(phase(actor)).toBe("setup.infect");
+
+  const voterLeaves = edited(
+    late(),
+    (world) => {
+      world.game!.stockpile = 0;
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+      ];
+    },
+    "setup.supply",
+  );
+  send(voterLeaves, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  send(voterLeaves, { type: "LEAVE", player: ann });
+  expect(phase(voterLeaves)).toBe("setup.supply");
+  expect(gameOf(voterLeaves).supplyDone).toEqual([]);
+});
+
 test("what the logbook is written from stays in the log of a game of any length", () => {
   const game = JSON.parse(JSON.stringify(gameOf(late()))) as World["game"] & object;
   game.log = [];

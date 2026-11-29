@@ -84,7 +84,8 @@ export type Command =
   | { type: "ACK_BRIEFING" }
   | { type: "PLACE_SUPPLY"; city: CityId; count: number }
   | { type: "AUTO_SUPPLY" }
-  | { type: "CONFIRM_SUPPLY" }
+  /** A player's vote to finish placing supplies and begin the opening infection. */
+  | { type: "CONFIRM_SUPPLY"; player: PlayerId; done: boolean }
   | { type: "PICK_EVENTS"; cards: CardId[] }
   | { type: "CONFIRM_EVENTS" }
   | { type: "ACTION"; seat: SeatId; action: Action }
@@ -279,7 +280,10 @@ export function reject(world: World, phase: Phase, command: Command): string | n
     case "AUTO_SUPPLY":
       return inPhase("setup.supply");
     case "CONFIRM_SUPPLY":
-      return game?.stockpile === 0 ? inPhase("setup.supply") : "Place every cube first";
+      if (inPhase("setup.supply")) return "Not available right now";
+      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
+        return "Sit down first";
+      return game?.stockpile === 0 ? null : "Place every cube first";
     case "PICK_EVENTS": {
       const available = rationedEvents(world);
       const valid =
@@ -402,6 +406,7 @@ const change =
 /** Cubes go where infection can strike: cities in proportion to how many Infection cards name them. Havens get none. */
 function autoSupply(world: World) {
   const game = world.game!;
+  game.supplyDone = [];
   const onGrid = grid(world.campaign);
   const stored = new Set(world.campaign.stored.infection);
   const weight = new Map<CityId, number>();
@@ -559,6 +564,17 @@ export const gameMachine = setup({
       !isOver(context.world) && context.world.game!.drawsLeft === 0 && !blocked(context.world),
     openingDone: ({ context }: Args) =>
       !isOver(context.world) && context.world.game!.infectionsLeft === 0 && !blocked(context.world),
+    supplyAgreed: ({ context, event }: Args) => {
+      if (reject(context.world, "setup.supply", event) !== null) return false;
+      const vote = event as Of<"CONFIRM_SUPPLY">;
+      const done = context.world.game!.supplyDone;
+      const players = tablePlayers(context.world.table);
+      // With nobody seated (the bot, the tests) a single vote decides.
+      if (players.length === 0) return vote.done;
+      return players.every((player) =>
+        player === vote.player ? vote.done : done.includes(player),
+      );
+    },
     upkeepAgreed: ({ context, event }: Args) => {
       if (reject(context.world, "upkeep", event) !== null) return false;
       const vote = event as Of<"FINISH_UPKEEP">;
@@ -583,6 +599,15 @@ export const gameMachine = setup({
     },
     // Someone getting up can leave only people who have already agreed, and the table then moves on without a
     // second vote from any of them.
+    leaveAgreesSupply: ({ context, event }: Args) => {
+      if (reject(context.world, "setup.supply", event) !== null) return false;
+      if (context.world.game!.stockpile !== 0) return false;
+      const players = playersAfter(context.world, event as TableCommand);
+      return (
+        players.length > 0 &&
+        players.every((player) => context.world.game!.supplyDone.includes(player))
+      );
+    },
     leaveAgreesGameEnd: ({ context, event }: Args) => {
       if (reject(context.world, "over", event) !== null) return false;
       const players = playersAfter(context.world, event as TableCommand);
@@ -732,13 +757,24 @@ export const gameMachine = setup({
         const { city, count } = event as Of<"PLACE_SUPPLY">;
         world.game!.locations[city]!.supplies += count;
         world.game!.stockpile -= count;
+        world.game!.supplyDone = [];
       }),
     ),
     autoSupply: assign(change(autoSupply)),
+    voteSupply: assign(
+      change((world, event) => {
+        const vote = event as Of<"CONFIRM_SUPPLY">;
+        const game = world.game!;
+        game.supplyDone = vote.done
+          ? [...new Set([...game.supplyDone, vote.player])]
+          : game.supplyDone.filter((player) => player !== vote.player);
+      }),
+    ),
     confirmSupply: assign(
       change((world) => {
         // August's free units are spent before the supplies go out, or not at all.
         world.campaign.freeAbilityUnits = 0;
+        world.game!.supplyDone = [];
         setupInfection(world);
         world.game!.pickedEvents = rationedEvents(world).slice(0, eventsToPick(world));
       }),
@@ -968,6 +1004,14 @@ export const gameMachine = setup({
         supply: {
           on: {
             ...seatEvents("setup.supply"),
+            LEAVE: [
+              {
+                guard: "leaveAgreesSupply",
+                target: "infect",
+                actions: ["table", "confirmSupply"],
+              },
+              { guard: { type: "legal", params: "setup.supply" }, actions: "table" },
+            ],
             PLACE_SUPPLY: {
               guard: { type: "legal", params: "setup.supply" },
               actions: "placeSupply",
@@ -977,11 +1021,10 @@ export const gameMachine = setup({
               actions: "autoSupply",
             },
             PURCHASE: { guard: { type: "legal", params: "setup.supply" }, actions: "purchase" },
-            CONFIRM_SUPPLY: {
-              guard: { type: "legal", params: "setup.supply" },
-              target: "infect",
-              actions: "confirmSupply",
-            },
+            CONFIRM_SUPPLY: [
+              { guard: "supplyAgreed", target: "infect", actions: "confirmSupply" },
+              { guard: { type: "legal", params: "setup.supply" }, actions: "voteSupply" },
+            ],
           },
         },
         // The cards that open a game are flipped one command at a time, by anyone at the table.
@@ -1192,17 +1235,23 @@ export function parseSave(raw: unknown): Save {
   if (game) {
     const fresh = freshGame();
     const freshPlayer = Object.values(fresh.players)[0]!;
+    // Keep live campaigns created before supply confirmation became a table vote loadable without reset.
+    const requiredGame = Object.keys(fresh).filter((key) => key !== "supplyDone");
     if (
-      lacks(game, fresh) ||
+      requiredGame.some((key) => !(key in game)) ||
+      (game.supplyDone !== undefined && !Array.isArray(game.supplyDone)) ||
       Object.values(game.players ?? {}).some((player) => lacks(player, freshPlayer)) ||
       (game.upkeep !== null && lacks(game.upkeep, freshUpkeep))
     )
       throw new Error("That is not a campaign save from this build");
   }
   const valid = save as Save;
-  if (missingCardCities(valid.world.campaign).length === 0) return valid;
+  const needsSupplyDone = Boolean(valid.world.game && valid.world.game.supplyDone === undefined);
+  const needsRepair = missingCardCities(valid.world.campaign).length > 0;
+  if (!needsSupplyDone && !needsRepair) return valid;
   return produce(valid, (draft) => {
-    repairMissingCityCards(draft.world, draft.phase);
+    if (needsSupplyDone) draft.world.game!.supplyDone = [];
+    if (needsRepair) repairMissingCityCards(draft.world, draft.phase);
   });
 }
 

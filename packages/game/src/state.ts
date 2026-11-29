@@ -326,6 +326,8 @@ export type Game = {
   outcome: { won: boolean; reason: string } | null;
   /** Who at the table has voted, once the game is over, to go on to game end. */
   ended: PlayerId[];
+  /** Who at the table has voted during setup to finish placing supplies and begin infecting. */
+  supplyDone: PlayerId[];
   log: LogEntry[];
   nextSeq: number;
   /** Game-end bookkeeping the upkeep screen works through. */

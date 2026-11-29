@@ -158,7 +158,10 @@ export function commandLabel(
     case "AUTO_SUPPLY":
       return { who: null, text: "The remaining cubes are spread over the grid" };
     case "CONFIRM_SUPPLY":
-      return { who: null, text: "Supplies placed. Opening infection" };
+      return {
+        who: null,
+        text: command.done === false ? "Not ready to infect" : "Ready to infect",
+      };
     case "PICK_EVENTS":
       return {
         who: null,
