@@ -243,6 +243,13 @@
   // Everyone sits round the table in turn order, clockwise, with this browser's player at the bottom right.
   // A replay seats the first player there.
   const seatAt = $derived(game ? placeSeats(game.seats, me) : null);
+  const goalsAlign = $derived.by((): "center" | "left" | "right" => {
+    const hasTopLeft = seatAt?.has("tl") ?? false;
+    const hasTopRight = seatAt?.has("tr") ?? false;
+    if (hasTopLeft && !hasTopRight) return "right";
+    if (hasTopRight && !hasTopLeft) return "left";
+    return "center";
+  });
   const listed = $derived(actionChoices.length > 0);
   const panels = measurePanels({
     get stage() {
@@ -1102,10 +1109,8 @@
 <div
   class="game"
   class:peeking
-  style:--left={`${panels.sides.low.left}px`}
-  style:--right={`${panels.sides.low.right}px`}
-  style:--high-left={`${panels.sides.high.left}px`}
-  style:--high-right={`${panels.sides.high.right}px`}
+  style:--left={`${panels.sides.left}px`}
+  style:--right={`${panels.sides.right}px`}
   data-card-cities={hoveredTargets.cities.join(" ")}
   data-card-seats={hoveredTargets.seats.join(" ")}
   {@attach feedback("Game", () => ({
@@ -1174,21 +1179,22 @@
     />
 
     {#if game && seatAt && snap.phase !== "upkeep"}
-      <div class="column left" bind:this={leftColumn}>
+      <div class="column left" class:below-goals={goalsAlign === "left"} bind:this={leftColumn}>
         {@render seated("tl")}
         {#if seatAt.has("tr")}{@render turnSlot("left")}{/if}
         {@render seated("bl")}
       </div>
-      <div class="column right" bind:this={rightColumn}>
+      <div class="column right" class:below-goals={goalsAlign === "right"} bind:this={rightColumn}>
         {@render seated("tr")}
         {#if !seatAt.has("tr")}{@render turnSlot("right")}{/if}
         {@render seated("br")}
       </div>
     {/if}
     {#if game && snap.phase !== "upkeep"}
-      <div class="goals" bind:this={goals}>
+      <div class="goals" data-align={goalsAlign} bind:this={goals}>
         <Objectives
           {snap}
+          align={goalsAlign}
           held={briefingOpen &&
             campaign.briefing.some(
               (entry) => entry.t === "unlock" && entry.unlock.t === "objectives",
@@ -1666,6 +1672,11 @@
     align-items: flex-end;
   }
 
+  /* When the objectives sit at an empty top edge, keep that side column's Actions panel and turn desk clear of them. */
+  .column.below-goals {
+    top: 5.2rem;
+  }
+
   .place,
   .seated {
     width: var(--seat-card);
@@ -1726,13 +1737,24 @@
     margin-top: 0;
   }
 
-  /* Centred over the room between the side panels, where the fitted board sits, so a wide panel never reaches it. */
+  /* Centered on the screen when 0 or 2 top corners hold seats; aligned to the empty top edge when only 1 does. */
   .goals {
     position: absolute;
     top: 0.6rem;
-    left: calc((var(--high-left, 0px) + 100% - var(--high-right, 0px)) / 2);
+    left: 50%;
     z-index: var(--z-hud);
     transform: translateX(-50%);
+  }
+
+  .goals[data-align="left"] {
+    left: 0.7rem;
+    transform: none;
+  }
+
+  .goals[data-align="right"] {
+    right: 0.7rem;
+    left: auto;
+    transform: none;
   }
 
   .goals:has(:global([data-hover-menu])) {

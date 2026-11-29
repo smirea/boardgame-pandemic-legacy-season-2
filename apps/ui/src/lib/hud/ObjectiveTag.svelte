@@ -42,6 +42,7 @@
     progress?: number;
     done?: boolean;
     waived?: boolean;
+    align?: "center" | "left" | "right";
     onclick?: () => void;
   };
 
@@ -51,6 +52,7 @@
     progress = 0,
     done = false,
     waived = false,
+    align = "center",
     onclick,
   }: Props = $props();
 
@@ -142,6 +144,7 @@
     {#if showPlan}
       <div
         class="plan-pop"
+        data-align={align}
         role="tooltip"
         data-hover-menu
         data-testid="plan-card-preview"
@@ -170,6 +173,17 @@
     translate: -50% 0;
     white-space: normal;
     pointer-events: none;
+  }
+
+  .plan-pop[data-align="left"] {
+    left: 0;
+    translate: 0 0;
+  }
+
+  .plan-pop[data-align="right"] {
+    right: 0;
+    left: auto;
+    translate: 0 0;
   }
 
   /* Each objective is a paper tag: its symbol, its name, then its track. A finished one turns green and gets a check. */

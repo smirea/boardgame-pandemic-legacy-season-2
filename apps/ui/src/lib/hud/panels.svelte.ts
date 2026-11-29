@@ -1,7 +1,7 @@
 import type { Covered } from "#lib/board/types.ts";
 import { reconciler } from "#lib/reconcile.ts";
 
-type Sides = { low: { left: number; right: number }; high: { left: number; right: number } };
+type Sides = { left: number; right: number };
 
 /** The elements whose panels lie over the board, and `layout`, read so the panels are found again when it changes. */
 export type PanelSource = {
@@ -15,13 +15,12 @@ export type PanelSource = {
 /**
  * Where the panels over the board sit. `covered` is each one's box, in pixels from the stage's corner, so the fitted
  * view keeps cities out from under them. `sides` is how far the side columns' panels reach in beside the floating
- * hand (`low`) and beside the objectives (`high`), so each stays between them however wide they grow. Only the panels
- * at its own height count: the Actions panel stands mid-side, and the hand has the room under it. Call it while a
- * component is being set up: it keeps an effect.
+ * hand, so it stays between them however wide they grow. Only the panels at its own height count: the Actions panel
+ * stands mid-side, and the hand has the room under it. Call it while a component is being set up: it keeps an effect.
  */
 export function measurePanels(source: PanelSource) {
   let covered = $state.raw<Covered[]>([]);
-  let sides = $state.raw<Sides>({ low: { left: 0, right: 0 }, high: { left: 0, right: 0 } });
+  let sides = $state.raw<Sides>({ left: 0, right: 0 });
   const sameCovered = reconciler<Covered[]>();
   const sameSides = reconciler<Sides>();
 
@@ -65,32 +64,21 @@ export function measurePanels(source: PanelSource) {
           firm: panel.classList.contains("actions-slot") || panel.matches('[data-testid="upkeep"]'),
         };
       });
-      const reach = (
-        column: HTMLElement | null | undefined,
-        side: "left" | "right",
-        top: number,
-        bottom: number,
-      ) =>
+      const reach = (column: HTMLElement | null | undefined, side: "left" | "right", top: number) =>
         column instanceof HTMLElement
           ? Math.max(
               0,
               ...[...column.children].map((child) => {
                 const box = child.getBoundingClientRect();
-                if (box.bottom <= top || box.top >= bottom) return 0;
+                if (box.bottom <= top) return 0;
                 return side === "left" ? box.right - origin.left : origin.right - box.left;
               }),
             )
           : 0;
-      const band = (top: number, bottom: number) => ({
-        left: reach(leftColumn, "left", top, bottom),
-        right: reach(rightColumn, "right", top, bottom),
-      });
+      const dockTop = dock instanceof HTMLElement ? extent(dock).top : origin.bottom;
       const reached = {
-        low: band(dock instanceof HTMLElement ? extent(dock).top : origin.bottom, Infinity),
-        high: band(
-          -Infinity,
-          goals instanceof HTMLElement ? extent(goals).top + extent(goals).height : origin.top,
-        ),
+        left: reach(leftColumn, "left", dockTop),
+        right: reach(rightColumn, "right", dockTop),
       };
       // A new array restarts the camera's glide even when nothing moved, and a glide under a click reads as a drag,
       // so each is kept as the object it was while it holds the same numbers.
