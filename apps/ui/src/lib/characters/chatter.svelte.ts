@@ -17,14 +17,11 @@ import { entriesSince } from "#lib/hud/logWatch.ts";
 
 /** More fresh log entries than this at once is a jump (reload, undo, replay seek) and stays silent. */
 const MOST_ENTRIES = 8;
-/** Minimum gap between lone-traveler departure lines so multi-hop drives stay breezy instead of chatty. */
-const SOLO_LEAVE_COOLDOWN_MS = 12_000;
 /** Keeps an exposure scar from repeating immediately when the player confirms ScarChoice seconds later. */
 const SCAR_REPEAT_COOLDOWN_MS = 14_000;
 
 type PlayerSnapshot = {
   character: CharacterId;
-  location: CityId;
   supplies: number;
   hand: Set<CardId>;
 };
@@ -75,7 +72,6 @@ function capture(world: World, phase: Phase): Snapshot {
       if (!entry) continue;
       players.set(seat, {
         character: entry.character,
-        location: entry.location,
         supplies: entry.supplies,
         hand: new Set(entry.hand),
       });
@@ -215,7 +211,7 @@ export class CharacterChatter {
     }
 
     // 8. Movement -> danger if entering Plague/Hollow Men, greet if joining a teammate,
-    //    thanks if moved by a teammate, else leave.
+    //    thanks if moved by a teammate, leave if leaving a teammate.
     const move = fresh.findLast((entry) => entry.t === "move");
     if (move) {
       const mover = game.players[move.seat];
@@ -228,12 +224,15 @@ export class CharacterChatter {
         return;
       }
 
-      const joinedTeammate = game.seats.some((other) => {
-        if (other === move.seat) return false;
-        const otherPlayer = game.players[other];
-        return otherPlayer?.location === move.to;
-      });
-      if (joinedTeammate) {
+      const hasOtherPlayerAt = (city: CityId) =>
+        game.seats.some((other) => {
+          if (other === move.seat) return false;
+          const otherPlayer = game.players[other];
+          if (!otherPlayer || otherPlayer.location !== city) return false;
+          return !world.campaign.characters[otherPlayer.character]?.dead;
+        });
+
+      if (hasOtherPlayerAt(move.to)) {
         characterVoice.playFor(character, "greet", { priority: "game", interrupt: false });
         return;
       }
@@ -243,14 +242,9 @@ export class CharacterChatter {
         return;
       }
 
-      const leftTeammate = [...before.players.entries()].some(
-        ([other, snapshot]) => other !== move.seat && snapshot.location === move.from,
-      );
-      characterVoice.playFor(character, "leave", {
-        priority: "game",
-        interrupt: false,
-        ...(leftTeammate ? {} : { cooldownMs: SOLO_LEAVE_COOLDOWN_MS }),
-      });
+      if (hasOtherPlayerAt(move.from)) {
+        characterVoice.playFor(character, "leave", { priority: "game", interrupt: false });
+      }
     }
   }
 
