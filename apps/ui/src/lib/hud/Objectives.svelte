@@ -10,6 +10,8 @@
   type Props = {
     snap: PublicState;
     onwaive: (objective: ObjectiveId) => void;
+    /** Horizontal alignment against the viewport: centered, or flush with an empty top edge. */
+    align?: "center" | "left" | "right";
     /** The briefing is showing these objectives, so they wait there and fly here once it closes. */
     held?: boolean;
     /** Incidents the state holds that the infection show has not put on the track yet. */
@@ -18,7 +20,14 @@
     surge?: boolean;
   };
 
-  let { snap, onwaive, held = false, heldIncidents = 0, surge = false }: Props = $props();
+  let {
+    snap,
+    onwaive,
+    align = "center",
+    held = false,
+    heldIncidents = 0,
+    surge = false,
+  }: Props = $props();
 
   const campaign = $derived(snap.world.campaign);
   const game = $derived(snap.world.game);
@@ -263,6 +272,7 @@
 
 <section
   class="objectives"
+  data-align={align}
   data-testid="objectives"
   data-dest="objectives"
   {@attach feedback(undefined, () => ({
@@ -272,6 +282,7 @@
     waived: game?.waived,
     needed,
     incidents: game?.incidents,
+    align,
   }))}
 >
   <div class="tags">
@@ -286,6 +297,7 @@
         <ObjectiveTag
           {objective}
           {campaign}
+          {align}
           progress={game?.progress[objective.id] ?? 0}
           done={game?.completed.includes(objective.id) ?? false}
           waived={game?.waived.includes(objective.id) ?? false}
@@ -349,6 +361,14 @@
     gap: 0.3rem;
     font-size: 0.78rem;
     white-space: nowrap;
+  }
+
+  .objectives[data-align="left"] {
+    align-items: flex-start;
+  }
+
+  .objectives[data-align="right"] {
+    align-items: flex-end;
   }
 
   .tags {
@@ -422,6 +442,14 @@
       background 200ms ease,
       box-shadow 200ms ease,
       scale 380ms cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
+  .objectives[data-align="left"] .incidents {
+    transform-origin: 0 0;
+  }
+
+  .objectives[data-align="right"] .incidents {
+    transform-origin: 100% 0;
   }
 
   /* Grown so every eye at the table finds it while a marker goes on, then back to its place. */
@@ -503,6 +531,7 @@
   }
 
   .left {
+    --shift-x: -50%;
     position: absolute;
     top: calc(100% + 0.3rem);
     left: 50%;
@@ -513,7 +542,7 @@
     color: var(--muted);
     font-size: 0.74rem;
     white-space: nowrap;
-    translate: -50% -0.2rem;
+    translate: var(--shift-x) -0.2rem;
     opacity: 0;
     pointer-events: none;
     transition:
@@ -521,9 +550,20 @@
       translate 180ms ease;
   }
 
+  .objectives[data-align="left"] .left {
+    --shift-x: 0px;
+    left: 0;
+  }
+
+  .objectives[data-align="right"] .left {
+    --shift-x: 0px;
+    right: 0;
+    left: auto;
+  }
+
   .incidents:hover .left {
     opacity: 1;
-    translate: -50% 0;
+    translate: var(--shift-x) 0;
   }
 
   .left.hot {
