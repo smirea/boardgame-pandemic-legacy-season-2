@@ -188,6 +188,7 @@
     class="deck"
     data-deck={which}
     data-dest={which === "player" ? "playerDeck" : "infectionDeck"}
+    data-ping={`deck:${which}`}
     role="button"
     tabindex="0"
     aria-label={label}

@@ -100,7 +100,7 @@
               onclick={() => choose(seat)}
               testid={`scar-vote-${seat}`}
             />
-            <div class="card">
+            <div class="card" data-ping={`character:${character.id}`}>
               <CharacterSheet
                 {character}
                 tone={mine === seat ? "mine" : "free"}

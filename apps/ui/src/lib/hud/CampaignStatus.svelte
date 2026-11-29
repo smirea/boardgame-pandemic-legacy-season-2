@@ -81,6 +81,7 @@
     name="campaign-status"
     testid="campaign-status"
     dest="campaignStatus"
+    ping="hud:campaign-status"
     label={`Active campaign effects: ${count}`}
     title="Active campaign effects"
     width="23rem"

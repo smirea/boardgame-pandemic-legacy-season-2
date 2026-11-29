@@ -181,6 +181,7 @@
           aria-selected={other === who}
           class:on={other === who}
           style:--seat={seatColor(other)}
+          data-ping={`scar-seat:${other}`}
           disabled={!canChoose}
           onclick={() => {
             if (other !== who) characterVoice.playFor(them, "punchline", { priority: "ui" });
@@ -197,7 +198,11 @@
   {/if}
 
   <div class="table">
-    <div class="card" aria-label={`${character.name}'s character card`}>
+    <div
+      class="card"
+      aria-label={`${character.name}'s character card`}
+      data-ping-fallback={`scar-seat:${who}`}
+    >
       <Sheet
         figure={figureUrl(figureKey({ ...character, hooded: character.worker }))}
         tone="mine"
@@ -239,6 +244,7 @@
                 ? () => (picked = { ...picked, seat: who, target: row.target })
                 : undefined}
               testid={row.target === null ? undefined : `scar-target-${String(row.target)}`}
+              ping={row.target === null ? undefined : `scar-slot:${who}:${String(row.target)}`}
             />
           {/each}
         {/snippet}
@@ -254,6 +260,7 @@
           disabled={!canChoose || !legal}
           onclick={() => pickScar(def.id)}
           data-scar={def.id}
+          data-ping={`scar:${def.id}`}
         >
           <span class="name"
             ><span class="glyph"><CardIcon path={SCAR_ICON} size="0.9rem" /></span><b>{def.name}</b

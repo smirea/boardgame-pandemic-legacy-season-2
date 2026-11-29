@@ -92,6 +92,7 @@
 <TopTip
   name="at-risk"
   testid="at-risk"
+  ping="hud:at-risk"
   label={`${cities.length} problematic cities: no supply cubes and a chance to be infected`}
   width={wide ? "31rem" : "20rem"}
   bind:open

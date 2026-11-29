@@ -955,6 +955,7 @@
           style={styleOf(item)}
           style:visibility={waiting.has(piece.key) ? "hidden" : null}
           data-piece={piece.key}
+          data-ping={`unbox:${piece.key}`}
           data-testid={item.current && item.main ? "legacy-active-card" : undefined}
           data-stow-class={item.current && item.main && !flipped ? undefined : piece.stow.cls}
           data-put={piece.stow.put}
@@ -989,7 +990,10 @@
     {#if showObjectives && objectives.length}
       <div class="table-objectives" in:fly={{ y: 20, duration: 360 }}>
         {#each objectives as objective (objective.id)}
-          <span class="obj-tag" data-brief-objective={objective.id}
+          <span
+            class="obj-tag"
+            data-brief-objective={objective.id}
+            data-ping={`objective:${objective.id}`}
             ><ObjectiveTag {objective} /></span
           >
         {/each}

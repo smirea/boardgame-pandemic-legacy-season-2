@@ -85,6 +85,8 @@
   import RevealShow from "./RevealShow.svelte";
   import PlayerCard from "./PlayerCard.svelte";
   import type { CityCardCopies } from "./PlayerCard.svelte";
+  import UiPings from "./UiPings.svelte";
+  import { playerColor, playerName } from "./uiPing.ts";
   import { provideViewState } from "./viewState.ts";
   import type { GameUi } from "#lib/studio/scene.ts";
 
@@ -941,7 +943,18 @@
   const tools = new MapTools(
     () => session,
     () => !spectator,
-    () => board?.pointerBoardPoint() ?? null,
+    (client) => board?.pointerBoardPoint(client ?? undefined) ?? null,
+  );
+
+  const uiPings = $derived(
+    session.uiPings.map((ping) => ({
+      id: ping.id,
+      targets: ping.targets,
+      color: playerColor(world, session, ping.player),
+      name: solo ? null : playerName(world, session, ping.player),
+      createdAt: ping.createdAt,
+      duration: ping.duration,
+    })),
   );
 
   const keys = createGameKeys({
@@ -985,7 +998,13 @@
   });
 </script>
 
-<svelte:window onkeydown={keys.onkeydown} onkeyup={keys.onkeyup} onblur={keys.onblur} />
+<svelte:window
+  onkeydown={keys.onkeydown}
+  onkeyup={keys.onkeyup}
+  onblur={keys.onblur}
+  onpointermovecapture={tools.trackPointer}
+  onpointerdowncapture={tools.trackPointer}
+/>
 
 {#snippet turnSlot(side: "left" | "right")}
   {#if game && admin.deck}
@@ -1585,6 +1604,9 @@
       }}
       dest={flightDest}
     />
+  {/if}
+  {#if uiPings.length}
+    <UiPings pings={uiPings} />
   {/if}
 </div>
 

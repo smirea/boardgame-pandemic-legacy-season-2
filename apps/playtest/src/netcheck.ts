@@ -38,7 +38,7 @@ type Traffic = {
   got: Record<string, { n: number; bytes: number }>;
 };
 type Probe = { frames: number[]; last: number; on: boolean };
-type Sketch = { strokes: Record<string, number>; points: number; pings: number };
+type Sketch = { strokes: Record<string, number>; points: number; pings: number; uiPings: number };
 declare const window: Window & {
   DEBUG?: {
     getState(): unknown;
@@ -355,7 +355,7 @@ try {
       await sleep(40)
     ) {
       const seen = (await sketches()).map((text) =>
-        lines ? JSON.stringify({ ...(JSON.parse(text) as Sketch), pings: 0 }) : text,
+        lines ? JSON.stringify({ ...(JSON.parse(text) as Sketch), pings: 0, uiPings: 0 }) : text,
       );
       if (seen.every((text) => text === seen[0]) && what(JSON.parse(seen[0]!) as Sketch))
         return true;
@@ -387,6 +387,34 @@ try {
   await watched.page.mouse.move(700, 300);
   await watched.page.keyboard.press("Tab");
   check(await agree((sketch) => sketch.pings === 1), `a peer's ping shows on every map`);
+  const objectiveBox = await watched.page
+    .locator('[data-testid="objectives"] [data-ping]')
+    .first()
+    .boundingBox();
+  if (objectiveBox) {
+    await watched.page.mouse.move(
+      objectiveBox.x + objectiveBox.width / 2,
+      objectiveBox.y + objectiveBox.height / 2,
+    );
+    await watched.page.keyboard.press("Tab");
+  }
+  check(
+    await agree((sketch) => sketch.uiPings === 1),
+    `a peer's UI ping reaches every browser`,
+  );
+  const uiVisible = await Promise.all(
+    tabs.map((tab) =>
+      tab.page
+        .locator('[data-testid="ui-ping"]')
+        .first()
+        .waitFor({ state: "visible", timeout: 2000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+    ),
+  );
+  check(uiVisible.every(Boolean), `a peer's UI ping renders on every screen`);
   await watched.page.keyboard.press("e");
   await watched.page.mouse.move(560, 250);
   await watched.page.mouse.down();

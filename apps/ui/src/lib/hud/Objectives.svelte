@@ -279,6 +279,7 @@
       <span
         class="slot"
         class:away={held || inAir.includes(objective.id)}
+        data-ping={`objective:${objective.id}`}
         bind:this={slots[objective.id]}
         in:fly={{ y: -40, duration: 520, delay: 250 + index * 120, easing: backOut }}
       >
@@ -304,6 +305,7 @@
       class:surge
       data-testid="incidents"
       data-flash={flash}
+      data-ping="incidents"
       aria-label={left(limit - filled)}
     >
       {#key flash}{#if flash}<span class="flash" aria-hidden="true"></span>{/if}{/key}

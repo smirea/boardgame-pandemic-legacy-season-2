@@ -13,7 +13,9 @@ export type SketchMsg =
   /** All of a player's strokes, in place of what was held: after an erase, and for a browser that just joined. */
   | { t: "strokes"; player: string; strokes: Stroke[] }
   | { t: "draw-clear" }
-  | { t: "ping"; id: string; player: string; x: number; z: number };
+  | { t: "ping"; id: string; player: string; x: number; z: number }
+  /** A ping aimed at a UI element by semantic target IDs, most specific first. */
+  | { t: "ui-ping"; id: string; player: string; targets: string[] };
 
 /** The game state itself is not a message: the session mirrors it from the host to every peer. */
 export type Msg =
@@ -36,6 +38,11 @@ const isPoint = (value: unknown) =>
 const isPoints = (value: unknown) => Array.isArray(value) && value.every(isPoint);
 const isStroke = (value: unknown) =>
   isRecord(value) && typeof value["id"] === "string" && isPoints(value["points"]);
+const isPingTargets = (value: unknown) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.length <= 8 &&
+  value.every((entry) => typeof entry === "string" && entry.length > 0 && entry.length <= 256);
 
 /**
  * Wire boundary. Friends are trusted not to forge states, but a malformed frame must not reach the
@@ -69,6 +76,12 @@ export function parseMsg(raw: unknown): Msg {
         );
       case "ping":
         return typeof raw["id"] === "string" && typeof raw["player"] === "string" && isPoint(raw);
+      case "ui-ping":
+        return (
+          typeof raw["id"] === "string" &&
+          typeof raw["player"] === "string" &&
+          isPingTargets(raw["targets"])
+        );
       default:
         return false;
     }

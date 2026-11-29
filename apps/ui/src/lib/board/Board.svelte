@@ -92,8 +92,8 @@
 
   export const camera = () => scene?.pose() ?? null;
   export const cameraNow = () => scene?.where() ?? null;
-  export const pointerBoardPoint = () =>
-    lastClient ? (scene?.boardPoint(lastClient.x, lastClient.y) ?? null) : null;
+  export const pointerBoardPoint = (client = lastClient) =>
+    client ? (scene?.boardPoint(client.x, client.y) ?? null) : null;
 
   $effect(() => {
     const active = tool;

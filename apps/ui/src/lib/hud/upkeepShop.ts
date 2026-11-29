@@ -35,7 +35,22 @@ export type ShopSection = { id: SectionId; title: string; blurb: string; items: 
 
 const STRUCTURE = { center: "supply center", tower: "tower", shelter: "shelter" } as const;
 
-const byKey = (purchase: Purchase) => JSON.stringify(purchase);
+function byKey(purchase: Purchase): string {
+  switch (purchase.t) {
+    case "ability":
+      return `ability:${purchase.ability}:${purchase.character}:${purchase.slot}`;
+    case "cityImprovement":
+      return `cityImprovement:${purchase.improvement}:${purchase.card}`;
+    case "infectionImprovement":
+      return `infectionImprovement:${purchase.improvement}:${purchase.card}`;
+    case "population":
+      return `population:${purchase.city}:${purchase.steps}`;
+    case "restore":
+      return `restore:${purchase.city}`;
+    case "permanent":
+      return `permanent:${purchase.structure}:${purchase.city}`;
+  }
+}
 
 const count = <T>(list: T[], value: T) => list.filter((entry) => entry === value).length;
 

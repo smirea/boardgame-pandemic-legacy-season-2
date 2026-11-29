@@ -41,6 +41,7 @@ export class ReplaySession implements SessionView {
   readonly cursors = {};
   readonly drawings = {};
   readonly pings = [];
+  readonly uiPings = [];
   readonly notice = null;
   readonly mode = "join" as const;
   readonly player = "" as PlayerId;
@@ -52,6 +53,7 @@ export class ReplaySession implements SessionView {
   redraw() {}
   clearMyDrawings() {}
   ping() {}
+  pingUi() {}
   importSave() {}
   newCampaign() {}
   exportRecord() {

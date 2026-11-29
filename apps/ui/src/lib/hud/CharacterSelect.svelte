@@ -219,6 +219,7 @@
         {@const color = colorFor(character)}
         <div
           class="slot"
+          data-ping={`character:${character.id}`}
           animate:flip={{ duration: 300 }}
           in:fly={{ y: 30, duration: 420, delay: index * 70 }}
         >

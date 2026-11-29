@@ -14,6 +14,27 @@ describe("session wire protocol", () => {
     expect(() => parseMsg({ t: "ping", id: "p1", player: "alice", x: Number.NaN, z: 0 })).toThrow();
   });
 
+  test("accepts ui-ping messages with semantic targets and rejects empty or oversized target lists", () => {
+    expect(
+      parseMsg({ t: "ui-ping", id: "u1", player: "alice", targets: ["card:c1", "hud:scanner"] }),
+    ).toEqual({
+      t: "ui-ping",
+      id: "u1",
+      player: "alice",
+      targets: ["card:c1", "hud:scanner"],
+    });
+    expect(() => parseMsg({ t: "ui-ping", id: "u1", player: "alice", targets: [] })).toThrow();
+    expect(() => parseMsg({ t: "ui-ping", id: "u1", player: "alice", targets: [""] })).toThrow();
+    expect(() =>
+      parseMsg({
+        t: "ui-ping",
+        id: "u1",
+        player: "alice",
+        targets: Array.from({ length: 9 }, (_, i) => `t:${i}`),
+      }),
+    ).toThrow();
+  });
+
   test("accepts presence with optional drawing tool and rejects unknown tools", () => {
     expect(parsePresence(null)).toBeNull();
     expect(parsePresence({ x: 3, z: 4 })).toEqual({ x: 3, z: 4 });

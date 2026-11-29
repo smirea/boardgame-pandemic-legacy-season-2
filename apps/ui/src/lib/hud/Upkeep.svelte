@@ -126,6 +126,7 @@
       class="aside-toggle"
       onclick={() => onaside(!aside)}
       data-testid="upkeep-aside"
+      data-ping={aside ? "upkeep:panel" : undefined}
     >
       {#if aside}
         Back to spending
@@ -149,7 +150,7 @@
     <h2>Population</h2>
     <ol class="changes">
       {#each upkeep.populationChanges as change (change.city)}
-        <li class:up={change.delta > 0}>
+        <li class:up={change.delta > 0} data-ping={`upkeep-pop:${change.city}`}>
           <b>{cityName(change.city)}</b>
           <span class="delta">{change.delta > 0 ? "+" : "−"}{Math.abs(change.delta)}</span>
           <small>{REASON[change.reason]}</small>
@@ -162,7 +163,12 @@
 
   {#if !aside && section}
     <div class="shop">
-      <div class="sections" role="tablist" aria-label="Ways to spend">
+      <div
+        class="sections"
+        role="tablist"
+        aria-label="Ways to spend"
+        data-ping-fallback="upkeep:panel"
+      >
         {#each shop as entry (entry.id)}
           {@const open = buyable(entry.id)}
           <button
@@ -172,6 +178,7 @@
             class:empty={open === 0}
             onclick={() => (picked = entry.id)}
             data-section={entry.id}
+            data-ping={`upkeep-section:${entry.id}`}
           >
             <b>{entry.title}</b>
             <small
@@ -188,12 +195,18 @@
         class="items"
         role="tabpanel"
         aria-label={section.title}
+        data-ping-fallback={`upkeep-section:${section.id} upkeep:panel`}
         {@attach feedback(section.title, () => section)}
       >
         <p class="blurb">{section.blurb}</p>
         <div class="grid">
           {#each section.items as item (item.key)}
-            <article class="item" class:closed={item.targets.length === 0} data-item={item.key}>
+            <article
+              class="item"
+              class:closed={item.targets.length === 0}
+              data-item={item.key}
+              data-ping={`upkeep-item:${section.id}:${item.key}`}
+            >
               <div class="head">
                 <b>{item.name}</b>
                 {#if item.left !== null && item.left > 1}<small class="left">×{item.left}</small
@@ -208,6 +221,7 @@
                       disabled={!canSpend}
                       onclick={() => buy(target)}
                       data-target={target.label}
+                      data-ping={`upkeep-target:${target.key}`}
                     >
                       {#if target.character}
                         {@const character = campaign.characters[target.character]!}
@@ -250,7 +264,11 @@
         <ol>
           {#each upkeep.bought as entry, index (JSON.stringify(entry.purchase) + index)}
             {@const blocked = reject(world, "upkeep", { type: "REFUND", index })}
-            <li animate:flip={{ duration: 200 }} in:fly={{ y: 12, duration: 220 }}>
+            <li
+              data-ping={`upkeep-cart:${index}`}
+              animate:flip={{ duration: 200 }}
+              in:fly={{ y: 12, duration: 220 }}
+            >
               {@render pips(entry.units)}
               {#if entry.free}{@render pips(entry.free, "free")}{/if}
               <span class="what"

@@ -56,7 +56,11 @@
   <div class="row">
     <div class="options" style:--cols={cols} style:--rows={rows}>
       {#each free as character, index (character.id)}
-        <div class="choice" in:fly={{ y: 40, duration: 420, delay: 200 + index * 90 }}>
+        <div
+          class="choice"
+          data-ping={`character:${character.id}`}
+          in:fly={{ y: 40, duration: 420, delay: 200 + index * 90 }}
+        >
           <CharacterSheet
             {character}
             tone="free"
@@ -70,6 +74,7 @@
         <button
           type="button"
           class="choice worker"
+          data-ping="character:worker"
           disabled={!canChoose}
           onclick={() => choose(null)}
           in:fly={{ y: 40, duration: 420, delay: 200 }}

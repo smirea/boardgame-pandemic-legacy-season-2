@@ -344,7 +344,8 @@
 
   .info :global(button),
   .info :global(input),
-  .info :global([role="listbox"]) {
+  .info :global([role="listbox"]),
+  .info :global([data-ping]) {
     pointer-events: auto;
   }
 

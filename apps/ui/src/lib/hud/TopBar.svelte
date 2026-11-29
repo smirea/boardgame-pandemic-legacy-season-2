@@ -120,6 +120,7 @@
             aria-expanded={legacyPeek}
             data-testid="open-legacy-deck"
             data-dest="legacyDeck"
+            data-ping="deck:legacy"
             onpointerenter={() => (legacyPeek = true)}
             onpointerleave={() => (legacyPeek = false)}
             onfocus={() => (legacyPeek = true)}

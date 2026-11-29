@@ -33,7 +33,7 @@ export type DebugApi = {
     fatal: string | null;
   };
   /** What is drawn on the map and pointed at, as this browser holds it: strokes and their points by player, and pings. */
-  sketch: () => { strokes: Record<string, number>; points: number; pings: number };
+  sketch: () => { strokes: Record<string, number>; points: number; pings: number; uiPings: number };
   getRecord: () => GameRecord | null;
   /** The recording as the Menu saves it: the host's own, which a peer asks the host for. */
   fetchRecord: () => Promise<string | null>;
@@ -97,6 +97,7 @@ export function createDebugApi(session: GameSession): DebugApi {
         .flat()
         .reduce((total, stroke) => total + stroke.points.length, 0),
       pings: session.pings.length,
+      uiPings: session.uiPings.length,
     }),
     getRecord: () => session.record,
     fetchRecord: () => session.exportRecord(),

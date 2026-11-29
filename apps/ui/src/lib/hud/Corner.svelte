@@ -115,6 +115,7 @@
   class:dimmed
   data-testid="corner"
   data-player={name}
+  data-ping-fallback={`seat:${seat}`}
   onpointerenter={open}
   onpointerleave={close}
   onfocusin={open}
@@ -149,6 +150,7 @@
       class:highlighted
       class:active
       class:selected
+      data-ping-group={`seat:${seat}`}
       onclick={onselect}
       aria-pressed={selected}
       aria-label={`${name}: ${action}`}
@@ -176,7 +178,7 @@
         onclick={(event) => {
           if (
             !(event.target as Element).closest(
-              "button, input, [data-testid='character-journal']",
+              "button:not([aria-disabled='true']), input, [data-testid='character-journal']",
             )
           )
             onselect();
@@ -184,22 +186,24 @@
         in:scale={{ start: 0.4, duration: 170, easing: cubicOut }}
         out:scale={{ start: 0.4, duration: 110, easing: cubicIn }}
       >
-        <CharacterSheet
-          {character}
-          campaign={world.campaign}
-          tone={character.dead ? "dead" : "mine"}
-          {color}
-          side={right ? "right" : "left"}
-          label="Character sheet"
-        >
-          {#snippet base()}
-            {#if player?.supplies}
-              <span class="carried"
-                >{player.supplies} {player.supplies === 1 ? "cube" : "cubes"} carried</span
-              >
-            {/if}
-          {/snippet}
-        </CharacterSheet>
+        <div class="sheet-wrap" data-ping={`seat:${seat}`}>
+          <CharacterSheet
+            {character}
+            campaign={world.campaign}
+            tone={character.dead ? "dead" : "mine"}
+            {color}
+            side={right ? "right" : "left"}
+            label="Character sheet"
+          >
+            {#snippet base()}
+              {#if player?.supplies}
+                <span class="carried"
+                  >{player.supplies} {player.supplies === 1 ? "cube" : "cubes"} carried</span
+                >
+              {/if}
+            {/snippet}
+          </CharacterSheet>
+        </div>
         {#if showHand}
           <div class="fan">
             <HandFan label="{name}'s hand" cards={hand} size="0.82rem" testid="corner-full-hand" />
@@ -251,6 +255,7 @@
           onclick={onselect}
           data-group={group.key}
           data-count={group.cards.length}
+          data-ping-group={ids.map((id) => `card:${id}`).join(" ")}
           animate:flip={{ duration: 320 }}
           class:arriving={group.cards.every((card) => arriving.has(card.id))}
           in:deal
@@ -377,6 +382,11 @@
     aspect-ratio: 1.2;
     transform-origin: top left;
     pointer-events: auto;
+  }
+
+  .sheet-wrap {
+    width: 100%;
+    height: 100%;
   }
 
   .tr .big,

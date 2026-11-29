@@ -6,7 +6,8 @@ import { reconciler } from "#lib/reconcile.ts";
 import type { SessionView } from "#lib/session/session.svelte.ts";
 import type { Lag } from "./infectionShow.svelte.ts";
 import type { MapLag } from "./legacyShow.svelte.ts";
-import { cityName, SEAT_COLORS, seatColor, seatName } from "./labels.svelte.ts";
+import { cityName, seatColor, seatName } from "./labels.svelte.ts";
+import { playerColor, playerName } from "./uiPing.ts";
 
 const LAB_META: Record<string, { id?: keyof typeof LABS; name: string; effect: string | null }> = {
   [LABS.opal]: {
@@ -76,17 +77,8 @@ export function createBoardView(source: BoardSource): BoardView {
   const game = $derived(source.world.game);
   const campaign = $derived(source.world.campaign);
 
-  const colorOf = (player: string) => {
-    const seat = source.world.table.seats.find((entry) => entry.player === player)?.seat;
-    if (seat && game?.seats.includes(seat)) return seatColor(seat);
-    if (player === source.session.player) return SEAT_COLORS[0]!;
-    const peer = source.session.peers.findIndex((entry) => entry.id === player);
-    return SEAT_COLORS[(Math.max(0, peer) + 1) % SEAT_COLORS.length]!;
-  };
-  const nameOf = (player: string) =>
-    source.world.table.seats.find((entry) => entry.player === player)?.name ??
-    source.session.peers.find((peer) => peer.id === player)?.name ??
-    "Player";
+  const colorOf = (player: string) => playerColor(source.world, source.session, player);
+  const nameOf = (player: string) => playerName(source.world, source.session, player);
 
   const sameCities = reconciler<Record<CityId, CityView>>();
   const cities = $derived.by(() => {

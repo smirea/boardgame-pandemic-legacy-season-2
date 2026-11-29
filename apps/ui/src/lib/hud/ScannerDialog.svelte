@@ -37,6 +37,7 @@
   aria-label="Frequency Scanner"
   data-testid="scanner-dialog"
   data-mode={picking ? "monitor" : "inspect"}
+  data-ping-fallback="hud:scanner"
   {@attach feedback("Frequency Scanner dialog", () => ({
     mode: picking ? "monitor" : "inspect",
     used: campaign.frequenciesUsed,
@@ -84,6 +85,7 @@
                 class:stagger={idx % 2 === 1}
                 class:hinted={isHinted}
                 data-frequency={idx}
+                data-ping={`frequency:${idx}`}
                 data-testid={`scanner-freq-${slot.label}`}
                 aria-label={`Monitor frequency ${slot.label}${isHinted ? " (triangulated signal)" : ""}`}
                 onclick={() => onpick?.(idx)}
@@ -101,6 +103,7 @@
                 class:stagger={idx % 2 === 1}
                 class:hinted={isHinted && !scratched}
                 data-frequency={idx}
+                data-ping={`frequency:${idx}`}
                 data-testid={`scanner-freq-${slot.label}`}
               >
                 <span

@@ -3,12 +3,14 @@ import type { BoardPoint } from "#lib/board/projection.ts";
 import type { CursorTool } from "#lib/board/types.ts";
 import type { SessionView } from "#lib/session/session.svelte.ts";
 import { untrack } from "svelte";
+import { targetsAt } from "./uiPing.ts";
+import type { PingHit } from "./uiPing.ts";
 
 /** A pen point nearer the last one than this adds nothing a stroke would show. */
 const PEN_STEP = 0.35;
 
 /**
- * The pen, the eraser and the ping a player uses on the map. It turns pointer input on the board into strokes on
+ * The pen, the eraser and the ping a player uses on the map and UI. It turns pointer input on the board into strokes on
  * the session, which shares them with the table. Create it while a component is being set up: it keeps effects.
  */
 export class MapTools {
@@ -17,8 +19,9 @@ export class MapTools {
   readonly #sessionNow: () => SessionView;
   readonly #enabled: () => boolean;
   /** Where the pointer is on the board now, when the board can tell. */
-  readonly #pointerNow: () => BoardPoint | null;
+  readonly #pointerNow: (client?: { x: number; y: number } | null) => BoardPoint | null;
   #lastPoint: BoardPoint | null = null;
+  #client: { x: number; y: number } | null = null;
   #stroke: { id: string; last: BoardPoint } | null = null;
   #strokeSeq = 0;
   #erasedAt: BoardPoint | null = null;
@@ -42,7 +45,7 @@ export class MapTools {
   constructor(
     session: () => SessionView,
     enabled: () => boolean,
-    pointerNow: () => BoardPoint | null,
+    pointerNow: (client?: { x: number; y: number } | null) => BoardPoint | null,
   ) {
     this.#sessionNow = session;
     this.#enabled = enabled;
@@ -144,9 +147,25 @@ export class MapTools {
     this.#session.clearMyDrawings();
   };
 
-  ping() {
-    const point = this.where();
-    if (point) this.#session.ping(point);
+  trackPointer = (event: PointerEvent) => {
+    this.#client = { x: event.clientX, y: event.clientY };
+  };
+
+  pingTarget(): PingHit {
+    if (!this.#enabled()) return { kind: "none" };
+    if (this.#client) return targetsAt(this.#client.x, this.#client.y);
+    return this.where() ? { kind: "board" } : { kind: "none" };
+  }
+
+  ping(hit = this.pingTarget()) {
+    if (hit.kind === "ui") {
+      this.#session.pingUi(hit.targets);
+      return;
+    }
+    if (hit.kind === "board") {
+      const point = this.#pointerNow(this.#client) ?? this.#lastPoint;
+      if (point) this.#session.ping(point);
+    }
   }
 
   /** The window lost focus mid-stroke: the keys that were held will not be seen released. */
@@ -154,5 +173,6 @@ export class MapTools {
     this.drawEnd();
     this.eraseEnd();
     this.penHeld = false;
+    this.#client = null;
   }
 }

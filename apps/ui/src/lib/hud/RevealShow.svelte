@@ -403,6 +403,7 @@
           class:dropped={dimmed}
           data-card={id ?? undefined}
           data-picked={kept || undefined}
+          data-ping={id ? `card:${id}` : undefined}
         >
           <span class="flip">
             <span class="back" aria-hidden="true"><span>Player</span></span>
@@ -485,6 +486,7 @@
       <div
         class="spotlight-card"
         class:compact-card={!hasFlavorText}
+        data-ping={`card:${searched.card.id}`}
         bind:this={cardNode}
         {@attach feedback("Searched card", () => ({
           city: searched.city,

@@ -30,6 +30,7 @@
   --z-host: 90; /* a page's own layers beside or over the game it hosts (the replay viewer, a debug page's game) */
   --z-flight: 95; /* what crosses the whole screen: a card to a hand, a piece put away, a cube or marker to its place */
   --z-tooltip: 100; /* a hover menu over everything */
+  --z-ping: 105; /* player UI pings above cards, scrims and hover menus */
 }
 
 * {

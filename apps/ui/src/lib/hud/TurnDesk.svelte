@@ -161,6 +161,7 @@
         disabled={!ready}
         onclick={() => ready && action!.onclick()}
         data-turn-deck
+        data-ping="desk:deck"
         data-testid={deck === "player" ? "player-draw-deck" : "infection-draw-deck"}
         aria-label={deck === "player"
           ? `Draw from the Player deck (${left} left)`
@@ -223,7 +224,9 @@
   <div class="slot" data-turn-slot data-testid="infection-draw">
     {#each stack as entry, index (entry.key)}
       <div class="layer" style:--z={stack.length - index} data-order={index} in:fromDeck out:leave>
-        <div class="whole"><InfectionCard card={entry.card} /></div>
+        <div class="whole" data-ping={`infection:${entry.card.id}`}>
+          <InfectionCard card={entry.card} />
+        </div>
       </div>
     {/each}
   </div>

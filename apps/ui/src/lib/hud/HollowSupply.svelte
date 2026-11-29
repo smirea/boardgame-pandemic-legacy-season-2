@@ -63,6 +63,7 @@
   name="hollow-supply"
   testid="hollow-supply"
   dest="hollow"
+  ping="hud:hollow"
   label={`Hollow Men supply: ${left} of ${total} figures left`}
   title={`Hollow Men, ${left} of ${total} left`}
   bind:open

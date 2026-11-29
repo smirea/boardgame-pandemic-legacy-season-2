@@ -397,7 +397,7 @@
         </div>
         {#if freeAbilities.rows.length}
           <details class="free" data-testid="free-abilities">
-            <summary>
+            <summary data-ping="hud:free-abilities">
               {world.campaign.freeAbilityUnits} free unit{world.campaign.freeAbilityUnits === 1
                 ? ""
                 : "s"} for abilities
@@ -405,6 +405,7 @@
             <div
               class="free-list"
               data-testid="free-ability-list"
+              data-ping-fallback="hud:free-abilities"
               {@attach feedback("Free abilities", () => ({
                 units: world.campaign.freeAbilityUnits,
                 abilities: freeAbilities.rows.map((row) => row.def.id),
@@ -456,7 +457,7 @@
                 </thead>
                 <tbody>
                   {#each freeAbilities.rows as { def, buy } (def.id)}
-                    <tr data-ability={def.id}>
+                    <tr data-ability={def.id} data-ping={`free-ability:${def.id}`}>
                       <th scope="row">
                         <span class="ability-head">
                           <strong>{def.name}</strong>
@@ -543,7 +544,12 @@
           <div class="events" data-testid="rationed-events" in:fly={{ y: 40, duration: 380 }}>
             {#each rationed as card (card.id)}
               {@const chosen = picked.includes(card.id)}
-              <div class="pick" class:picked={chosen} data-picked={chosen}>
+              <div
+                class="pick"
+                class:picked={chosen}
+                data-picked={chosen}
+                data-ping={`card:${card.id}`}
+              >
                 <PlayerCard
                   {card}
                   tone={chosen ? "play" : null}
@@ -596,6 +602,7 @@
             class="hand"
             class:picking={handSelectionMode}
             data-testid="hand"
+            data-ping-fallback={`seat:${seat}`}
             bind:this={hand}
             bind:clientWidth={handWidth}
             style:--card-size={`${HAND_CARD_SIZE}rem`}
@@ -678,6 +685,7 @@
                 {/if}
                 <div
                   class="lift"
+                  data-ping={`card:${card.id}`}
                   style:--angle={`${fanAngle(index)}deg`}
                   style:--drop={`${Math.abs(fanAngle(index)) * 0.06}rem`}
                 >

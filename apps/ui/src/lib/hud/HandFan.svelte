@@ -31,6 +31,7 @@
     {#each cards as card, index (card.id)}
       <div
         class="lift"
+        data-ping={`card:${card.id}`}
         style:--angle={`${angle(index)}deg`}
         style:--drop={`${Math.abs(angle(index)) * 0.06}rem`}
       >
@@ -55,5 +56,6 @@
     filter: drop-shadow(0 0.45rem 0.7rem rgb(0 0 0 / 0.5));
     transform: translateY(var(--drop)) rotate(var(--angle));
     transform-origin: 50% 140%;
+    pointer-events: auto;
   }
 </style>

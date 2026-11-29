@@ -41,6 +41,7 @@
   name="frequency-scanner"
   testid="frequency-scanner"
   dest="scanner"
+  ping="hud:scanner"
   label={`Frequency Scanner: ${remaining} of ${total} frequencies unscratched`}
   frame
   onopen={() => onopen?.()}

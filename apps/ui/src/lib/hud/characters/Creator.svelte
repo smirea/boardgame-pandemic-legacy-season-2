@@ -154,6 +154,7 @@
   class="creator"
   aria-label="New character"
   data-testid="new-character"
+  data-ping="character:new"
   {@attach feedback("New character", () => ({ draft, refusal }))}
 >
   <Sheet
@@ -200,6 +201,7 @@
       {#each shownJobs as option, index (option.id)}
         <div
           class="stone"
+          data-ping={!job ? `job:${option.id}` : undefined}
           animate:flip={{ duration: 360 }}
           in:fly={{ x: 40, duration: 260, delay: index * 30 }}
           out:fly={{ x: 60, duration: 220 }}

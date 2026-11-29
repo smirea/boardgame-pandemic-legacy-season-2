@@ -11,6 +11,14 @@ export type MapPing = {
   duration: number;
 };
 
+export type UiPing = {
+  id: string;
+  player: string;
+  targets: string[];
+  createdAt: number;
+  duration: number;
+};
+
 /** A pen sends its new points this often, and an eraser what it left. Both feel live and neither floods the link. */
 const PEN_INTERVAL_MS = 33;
 const ERASE_INTERVAL_MS = 100;
@@ -23,6 +31,7 @@ const ERASE_INTERVAL_MS = 100;
 export class Sketch {
   drawings = $state.raw<Record<string, Stroke[]>>({});
   pings = $state.raw<MapPing[]>([]);
+  uiPings = $state.raw<UiPing[]>([]);
 
   readonly #self: string;
   readonly #send: (msg: SketchMsg) => void;
@@ -34,7 +43,7 @@ export class Sketch {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #lastSent = -Infinity;
   #pingSeq = 0;
-  readonly #pingTimers = new Set<ReturnType<typeof setTimeout>>();
+  readonly #pingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** `onchange` hears of every change to the strokes on the map, from here or from another browser. */
   constructor(self: string, send: (msg: SketchMsg) => void, onchange: () => void = () => {}) {
@@ -118,6 +127,18 @@ export class Sketch {
     this.#send(msg);
   }
 
+  pingUi(targets: string[]) {
+    if (!targets.length) return;
+    const msg = {
+      t: "ui-ping" as const,
+      id: `${this.#self}-${Date.now()}-${++this.#pingSeq}`,
+      player: this.#self,
+      targets: targets.slice(0, 8),
+    };
+    this.receive(msg);
+    this.#send(msg);
+  }
+
   /** Takes in what another browser drew, erased or pointed at. */
   receive(msg: SketchMsg) {
     if (msg.t === "stroke") this.#extend(msg.player, msg.id, msg.points);
@@ -127,6 +148,31 @@ export class Sketch {
       this.#erased.clear();
       this.drawings = {};
       this.#onchange();
+    } else if (msg.t === "ui-ping") {
+      const primary = msg.targets[0];
+      const kept: UiPing[] = [];
+      for (const entry of this.uiPings) {
+        if (entry.player === msg.player && entry.targets[0] === primary) {
+          const old = this.#pingTimers.get(entry.id);
+          if (old !== undefined) clearTimeout(old);
+          this.#pingTimers.delete(entry.id);
+        } else {
+          kept.push(entry);
+        }
+      }
+      const ping: UiPing = {
+        id: msg.id,
+        player: msg.player,
+        targets: msg.targets,
+        createdAt: performance.now(),
+        duration: PING_DURATION_MS,
+      };
+      this.uiPings = [...kept, ping];
+      const timer = setTimeout(() => {
+        this.#pingTimers.delete(ping.id);
+        this.uiPings = this.uiPings.filter((entry) => entry.id !== ping.id);
+      }, PING_DURATION_MS + 80);
+      this.#pingTimers.set(ping.id, timer);
     } else {
       const ping = {
         id: msg.id,
@@ -137,10 +183,10 @@ export class Sketch {
       };
       this.pings = [...this.pings, { ...ping, duration: PING_DURATION_MS }];
       const timer = setTimeout(() => {
-        this.#pingTimers.delete(timer);
+        this.#pingTimers.delete(ping.id);
         this.pings = this.pings.filter((entry) => entry.id !== ping.id);
       }, PING_DURATION_MS + 80);
-      this.#pingTimers.add(timer);
+      this.#pingTimers.set(ping.id, timer);
     }
   }
 
@@ -156,6 +202,7 @@ export class Sketch {
 
   dispose() {
     if (this.#timer !== null) clearTimeout(this.#timer);
-    for (const timer of this.#pingTimers) clearTimeout(timer);
+    for (const timer of this.#pingTimers.values()) clearTimeout(timer);
+    this.#pingTimers.clear();
   }
 }

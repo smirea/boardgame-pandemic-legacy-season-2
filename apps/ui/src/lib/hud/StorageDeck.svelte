@@ -89,6 +89,7 @@
     }}
     data-testid="storage-deck"
     data-dest="storage"
+    data-ping="hud:storage"
     aria-label={`Package 6 — Inoculation deck: ${total} cards stored`}
     aria-expanded={open}
     onpointerenter={() => tip.show("storage")}

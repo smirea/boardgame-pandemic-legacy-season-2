@@ -21,6 +21,8 @@
     /** Why the choice cannot be made, which crosses it out. */
     refusal?: string | null;
     testid?: string;
+    /** Target ID for Tab pings aimed at this trait slot. */
+    ping?: string;
     /** Picked, such as the place a scar will go. */
     chosen?: boolean;
     /** A line for what is about to happen to it, such as the scar that will cover it. */
@@ -39,6 +41,7 @@
     onclick,
     refusal = null,
     testid,
+    ping,
     chosen = false,
     note = null,
   }: Props = $props();
@@ -56,6 +59,7 @@
   aria-disabled={refusal !== null ? "true" : undefined}
   onclick={refusal === null ? onclick : undefined}
   data-testid={testid}
+  data-ping={ping}
 >
   {#if kind !== "empty" || name}
     <div class="body" data-fit>

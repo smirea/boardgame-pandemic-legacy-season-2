@@ -28,8 +28,9 @@ export type KeySource = {
 
 /**
  * The game's keyboard: Space moves the turn on, Z undoes, F draws, R fits the whole map in view, E toggles the eraser,
- * Tab pings the map, ? opens the shortcuts and Escape closes or cancels. Every key is left alone while it belongs to
- * something else: a field being typed in, the feedback editor, a focused button, a dialog.
+ * Tab pings the map or a pingable UI element under the pointer, ? opens the shortcuts and Escape closes or cancels.
+ * Every key is left alone while it belongs to something else: a field being typed in, the feedback editor, a focused
+ * button, a dialog.
  */
 export function createGameKeys(source: KeySource) {
   function escape(event: KeyboardEvent) {
@@ -61,9 +62,14 @@ export function createGameKeys(source: KeySource) {
       source.toggleHotkeys();
       return;
     }
-    if (event.key === "Tab" && !spectator && !modalOpen()) {
-      event.preventDefault();
-      if (!event.repeat) tools.ping();
+    if (event.key === "Tab" && !spectator) {
+      const hit = tools.pingTarget();
+      if (hit.kind !== "none") {
+        event.preventDefault();
+        if (!event.repeat) tools.ping(hit);
+      } else if (!modalOpen()) {
+        event.preventDefault();
+      }
       return;
     }
     const key = event.key.toLowerCase();

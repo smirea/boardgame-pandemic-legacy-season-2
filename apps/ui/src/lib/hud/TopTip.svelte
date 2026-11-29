@@ -20,6 +20,8 @@
     onopen?: () => void;
     /** Where pieces fly to when they are put away here (`data-dest`). */
     dest?: string;
+    /** Target ID for Tab pings aimed at this counter. */
+    ping?: string;
     title?: string;
     width?: string;
     /** A dark frame round a card, in place of the paper slip. */
@@ -37,6 +39,7 @@
     open = $bindable(false),
     onopen,
     dest,
+    ping,
     title,
     width = "19.5rem",
     frame = false,
@@ -73,6 +76,7 @@
       }}
       data-testid={testid}
       data-dest={dest}
+      data-ping={ping}
       aria-label={label}
       aria-expanded={open}
       {...hover}
@@ -87,6 +91,7 @@
       tabindex="0"
       data-testid={testid}
       data-dest={dest}
+      data-ping={ping}
       aria-label={label}
       aria-expanded={open}
       {...hover}

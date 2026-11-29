@@ -58,7 +58,7 @@ function tableWaits(state: PublicState): boolean {
 const RECORD_ASK_MS = 30_000;
 
 export type Mode = "solo" | "host" | "join";
-export type { MapPing } from "./sketch.svelte";
+export type { MapPing, UiPing } from "./sketch.svelte";
 
 /** What the game screen needs from a session. A replay supplies the same shape with nothing behind it. */
 export type SessionView = Pick<
@@ -71,6 +71,7 @@ export type SessionView = Pick<
   | "cursors"
   | "drawings"
   | "pings"
+  | "uiPings"
   | "notice"
   | "mode"
   | "send"
@@ -79,6 +80,7 @@ export type SessionView = Pick<
   | "redraw"
   | "clearMyDrawings"
   | "ping"
+  | "pingUi"
   | "exportSave"
   | "importSave"
   | "newCampaign"
@@ -248,6 +250,10 @@ export class GameSession {
 
   get pings() {
     return this.#sketch.pings;
+  }
+
+  get uiPings() {
+    return this.#sketch.uiPings;
   }
 
   get record() {
@@ -533,6 +539,10 @@ export class GameSession {
 
   ping(point: Point) {
     this.#sketch.ping(point);
+  }
+
+  pingUi(targets: string[]) {
+    this.#sketch.pingUi(targets);
   }
 
   save(): Save | null {
