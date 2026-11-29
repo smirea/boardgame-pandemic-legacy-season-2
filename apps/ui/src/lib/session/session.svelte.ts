@@ -97,6 +97,8 @@ export class GameSession {
   cursors = $state.raw<Record<string, Point & { tool?: CursorTool }>>({});
   notice = $state<{ text: string; at: number } | null>(null);
   fatal = $state<string | null>(null);
+  /** True once this browser's player joined from a newer tab, which holds the game now. */
+  replaced = false;
 
   readonly mode: Mode;
   readonly selfId;
@@ -175,6 +177,7 @@ export class GameSession {
       this.#showPointers();
     });
     this.#net.on("error", (error) => {
+      if (error.code === "replaced") this.replaced = true;
       if (error.fatal) this.fatal = error.message;
       else console.warn(error.code, error.message);
     });

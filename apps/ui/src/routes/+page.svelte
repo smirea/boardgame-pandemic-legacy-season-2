@@ -34,9 +34,11 @@
   });
 
   function leave() {
+    // Storage is shared by every tab: a tab that a newer one replaced must not make that one forget how it plays.
+    const replaced = session?.replaced;
     session?.close();
     session = null;
-    LS.set({ mode: null });
+    if (!replaced) LS.set({ mode: null });
     delete window.DEBUG;
   }
 </script>

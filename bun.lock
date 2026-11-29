@@ -31,7 +31,7 @@
     "apps/signal": {
       "name": "@repo/signal",
       "dependencies": {
-        "@stefan.inc/game-networking": "^0.2.0",
+        "@stefan.inc/game-networking": "^0.3.1",
       },
       "devDependencies": {
         "wrangler": "4.169.0",
@@ -43,7 +43,7 @@
         "@fontsource/barlow-semi-condensed": "^5.3.0",
         "@fontsource/im-fell-english": "^5.3.0",
         "@repo/game": "workspace:*",
-        "@stefan.inc/game-networking": "^0.2.0",
+        "@stefan.inc/game-networking": "^0.3.1",
         "@sveltejs/adapter-static": "^4.0.0",
         "@sveltejs/kit": "^3.0.1",
         "@sveltejs/vite-plugin-svelte": "^7.3.1",
@@ -396,7 +396,7 @@
 
     "@stefan.inc/feedback-engine": ["@stefan.inc/feedback-engine@1.12.0", "", { "dependencies": { "dom-accessibility-api": "^0.7.1", "modern-screenshot": "^4.7.0", "oxc-parser": "^0.158.0" }, "peerDependencies": { "svelte": "^5.29.0" }, "bin": { "feedback-engine": "src/cli/index.js" } }, "sha512-L5hoJBar+uzEz+CSlpbqNoHpC5jZ4iAHiZdSM0k1JwyNqCdLFb8pZM+jcglJyHq2/5PXYYo5C/Twg4Tx8vh3TA=="],
 
-    "@stefan.inc/game-networking": ["@stefan.inc/game-networking@0.2.0", "", {}, "sha512-6LGn6+J9ahcGVq60jsDTnqwno5sdaP0OBHS34OLlKuRIda86OM5OFByMDDGGkNaCQ+t4U7FKM/gGWLPos8QipA=="],
+    "@stefan.inc/game-networking": ["@stefan.inc/game-networking@0.3.1", "", {}, "sha512-aV/EHd1bDLjTRdu8dl+rDf4lac2uzITyRYIMGnq6Lyxh3VuTEJlH6kD3S1BADkE9dsDQ6N5gLrqsdlgp5+x6+g=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
 
