@@ -1646,6 +1646,128 @@
           "kind": "event",
           "event": "cautiousApproach",
           "mode": "rationed"
+        },
+        "jakarta#177": {
+          "id": "jakarta#177",
+          "kind": "city",
+          "city": "jakarta",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "companion", "companion": "builder" },
+              "scratched": false
+            }
+          ]
+        },
+        "bangkok#179": {
+          "id": "bangkok#179",
+          "kind": "city",
+          "city": "bangkok",
+          "improvement": null,
+          "companion": null,
+          "search": []
+        },
+        "ho-chi-minh-city#181": {
+          "id": "ho-chi-minh-city#181",
+          "kind": "city",
+          "city": "ho-chi-minh-city",
+          "improvement": null,
+          "companion": null,
+          "search": []
+        },
+        "manila#183": {
+          "id": "manila#183",
+          "kind": "city",
+          "city": "manila",
+          "improvement": null,
+          "companion": null,
+          "search": []
+        },
+        "hong-kong#185": {
+          "id": "hong-kong#185",
+          "kind": "city",
+          "city": "hong-kong",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "companion", "companion": "structuralEngineer" },
+              "scratched": false
+            }
+          ]
+        },
+        "shanghai#187": {
+          "id": "shanghai#187",
+          "kind": "city",
+          "city": "shanghai",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "nothing" },
+              "scratched": false
+            }
+          ]
+        },
+        "seoul#189": {
+          "id": "seoul#189",
+          "kind": "city",
+          "city": "seoul",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "freeEdge", "kind": "sea" },
+              "scratched": false
+            }
+          ]
+        },
+        "tokyo#191": {
+          "id": "tokyo#191",
+          "kind": "city",
+          "city": "tokyo",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "companion", "companion": "spies" },
+              "scratched": false
+            }
+          ]
+        },
+        "osaka#193": {
+          "id": "osaka#193",
+          "kind": "city",
+          "city": "osaka",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "companion", "companion": "localResistance" },
+              "scratched": false
+            }
+          ]
+        },
+        "utopia#195": {
+          "id": "utopia#195",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null,
+          "companion": null,
+          "search": [
+            {
+              "scope": "land",
+              "result": { "t": "companion", "companion": "informant" },
+              "scratched": false
+            }
+          ]
         }
       },
       "infectionCards": {
@@ -1947,7 +2069,109 @@
         "gather#172": { "id": "gather#172", "kind": "gather" },
         "gather#173": { "id": "gather#173", "kind": "gather" },
         "gather#174": { "id": "gather#174", "kind": "gather" },
-        "gather#175": { "id": "gather#175", "kind": "gather" }
+        "gather#175": { "id": "gather#175", "kind": "gather" },
+        "inf-jakarta#178": {
+          "id": "inf-jakarta#178",
+          "kind": "city",
+          "city": "jakarta",
+          "improvement": null
+        },
+        "inf-bangkok#180": {
+          "id": "inf-bangkok#180",
+          "kind": "city",
+          "city": "bangkok",
+          "improvement": null
+        },
+        "inf-ho-chi-minh-city#182": {
+          "id": "inf-ho-chi-minh-city#182",
+          "kind": "city",
+          "city": "ho-chi-minh-city",
+          "improvement": null
+        },
+        "inf-manila#184": {
+          "id": "inf-manila#184",
+          "kind": "city",
+          "city": "manila",
+          "improvement": null
+        },
+        "inf-hong-kong#186": {
+          "id": "inf-hong-kong#186",
+          "kind": "city",
+          "city": "hong-kong",
+          "improvement": null
+        },
+        "inf-shanghai#188": {
+          "id": "inf-shanghai#188",
+          "kind": "city",
+          "city": "shanghai",
+          "improvement": null
+        },
+        "inf-seoul#190": {
+          "id": "inf-seoul#190",
+          "kind": "city",
+          "city": "seoul",
+          "improvement": null
+        },
+        "inf-tokyo#192": {
+          "id": "inf-tokyo#192",
+          "kind": "city",
+          "city": "tokyo",
+          "improvement": null
+        },
+        "inf-osaka#194": {
+          "id": "inf-osaka#194",
+          "kind": "city",
+          "city": "osaka",
+          "improvement": null
+        },
+        "inf-utopia#196": {
+          "id": "inf-utopia#196",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#197": {
+          "id": "inf-utopia#197",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#198": {
+          "id": "inf-utopia#198",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#199": {
+          "id": "inf-utopia#199",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#200": {
+          "id": "inf-utopia#200",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#201": {
+          "id": "inf-utopia#201",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#202": {
+          "id": "inf-utopia#202",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        },
+        "inf-utopia#203": {
+          "id": "inf-utopia#203",
+          "kind": "city",
+          "city": "utopia",
+          "improvement": null
+        }
       },
       "stored": {
         "player": [
@@ -2038,7 +2262,7 @@
       "sampleDelivered": false,
       "losingStreakBonusGames": 0,
       "owedScars": 0,
-      "nextCardId": 177
+      "nextCardId": 204
     },
     "game": null,
     "table": {

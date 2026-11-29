@@ -35,7 +35,7 @@ export function setOutcome(world: World, won: boolean, reason: string) {
 
 export const isOver = (world: World) => world.game?.outcome != null;
 
-const UTOPIA_REGION = "utopia" as RegionId;
+export const UTOPIA_REGION = "utopia" as RegionId;
 /**
  * Recon objectives that no recon is left to complete, such as January's replayed after its region
  * was opened in the lost first game. They stop counting, so the remaining objectives decide the win.

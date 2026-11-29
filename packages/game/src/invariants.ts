@@ -1,5 +1,7 @@
 import { pack } from "./content/pack";
 import { grid } from "./helpers";
+import type { CityId } from "./ids";
+import { destroyedCities } from "./legacy";
 import type { World } from "./state";
 
 /**
@@ -12,6 +14,25 @@ export function violations(world: World, cubeTotals: Map<number, number>): strin
   for (const [id, record] of Object.entries(campaign.locations)) {
     if (record.population < 0 || record.population > 8)
       problems.push(`population of ${id} is ${record.population}`);
+  }
+  const destroyed = destroyedCities(campaign);
+  const playerCounts = new Map<CityId, number>();
+  for (const card of Object.values(campaign.playerCards))
+    if (card.kind === "city") playerCounts.set(card.city, (playerCounts.get(card.city) ?? 0) + 1);
+  const infectionCounts = new Map<CityId, number>();
+  for (const card of Object.values(campaign.infectionCards))
+    if (card.kind === "city")
+      infectionCounts.set(card.city, (infectionCounts.get(card.city) ?? 0) + 1);
+  for (const city of pack.cities) {
+    if (city.kind !== "city" || destroyed.has(city.id)) continue;
+    if ((playerCounts.get(city.id) ?? 0) < city.playerCards)
+      problems.push(`missing Player cards for ${city.id}`);
+    if (
+      !campaign.locations[city.id]?.revealed &&
+      !city.noInfectionCards &&
+      (infectionCounts.get(city.id) ?? 0) !== city.population
+    )
+      problems.push(`missing Infection cards for unrevealed ${city.id}`);
   }
   if (!game) return problems;
   const cubes =

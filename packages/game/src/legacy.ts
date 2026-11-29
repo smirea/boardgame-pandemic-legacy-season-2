@@ -3,6 +3,7 @@ import { sealKey } from "./content/types";
 import type {
   LegacyCardDef,
   AbilityId,
+  CityDef,
   CityImprovementId,
   EventId,
   InfectionImprovementId,
@@ -13,7 +14,7 @@ import type {
   Unlock,
 } from "./content/types";
 import { briefUnlock } from "./briefing";
-import { settleGrid } from "./flow";
+import { settleGrid, UTOPIA_REGION } from "./flow";
 export { paddedTrack } from "./helpers";
 import {
   canImproveCityCard,
@@ -37,6 +38,90 @@ const numbers = pack.numbers;
 
 const newCardId = (campaign: Campaign, prefix: string) =>
   `${prefix}#${campaign.nextCardId++}` as CardId;
+
+const DESTROY_SEALS = pack.seals.flatMap((def) => {
+  const cities = def.unlocks.flatMap((unlock) => (unlock.t === "destroy" ? [unlock.city] : []));
+  return cities.length ? [{ key: sealKey(def.seal), cities }] : [];
+});
+
+/** Cities permanently destroyed by an opened seal (Door 21: Frankfurt), whose cards no longer exist. */
+export function destroyedCities(campaign: Campaign): Set<CityId> {
+  const destroyed = new Set<CityId>();
+  for (const entry of DESTROY_SEALS)
+    if (campaign.opened.includes(entry.key)) for (const city of entry.cities) destroyed.add(city);
+  return destroyed;
+}
+
+function mintCityPlayerCards(campaign: Campaign, city: CityDef): CardId[] {
+  const boxes: SearchBoxDef[] = pack.searches[city.id] ?? [];
+  const ids: CardId[] = [];
+  for (let copy = 0; copy < city.playerCards; copy++) {
+    const id = newCardId(campaign, city.id);
+    campaign.playerCards[id] = {
+      id,
+      kind: "city",
+      city: city.id,
+      improvement: null,
+      companion: null,
+      // Only the first copy of a city carries its search boxes, so a result can resolve once.
+      search: copy === 0 ? boxes.map((box) => ({ ...box, scratched: false })) : [],
+    };
+    ids.push(id);
+  }
+  return ids;
+}
+
+function mintCityInfectionCards(campaign: Campaign, city: CityDef): CardId[] {
+  const ids: CardId[] = [];
+  for (let copy = 0; copy < (city.noInfectionCards ? 0 : city.population); copy++) {
+    const id = newCardId(campaign, `inf-${city.id}`);
+    campaign.infectionCards[id] = { id, kind: "city", city: city.id, improvement: null };
+    ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * Non-destroyed cities missing every Player card in the campaign. Only Door 21 ever deletes city
+ * Player cards, so zero Player cards identifies saves derived from the earlier canonical save that
+ * omitted unrevealed regions without touching cities whose Infection cards were destroyed in play.
+ */
+export function missingCardCities(campaign: Campaign): CityDef[] {
+  const destroyed = destroyedCities(campaign);
+  const havePlayer = new Set<CityId>();
+  for (const card of Object.values(campaign.playerCards))
+    if (card.kind === "city") havePlayer.add(card.city);
+  return pack.cities.filter(
+    (city) =>
+      city.kind === "city" &&
+      city.playerCards > 0 &&
+      !destroyed.has(city.id) &&
+      !havePlayer.has(city.id),
+  );
+}
+
+/** Mints omitted city cards and places already-connected cities' cards per L-1.4 when decks are built. */
+export function repairMissingCityCards(world: World, phase: string) {
+  const { campaign, game } = world;
+  const missing = missingCardCities(campaign);
+  if (missing.length === 0) return;
+  const haveInfection = new Set<CityId>();
+  for (const card of Object.values(campaign.infectionCards))
+    if (card.kind === "city") haveInfection.add(card.city);
+  const onGrid = game ? grid(campaign) : null;
+  const playerBuilt = Boolean(game && game.turn > 0);
+  const infectionBuilt = Boolean(game && phase !== "setup.supply");
+  for (const city of missing) {
+    const playerIds = mintCityPlayerCards(campaign, city);
+    const infectionIds = haveInfection.has(city.id) ? [] : mintCityInfectionCards(campaign, city);
+    if (!game || !onGrid?.has(city.id)) continue;
+    if (playerBuilt) game.playerDiscard.push(...playerIds);
+    if (infectionBuilt) {
+      const pile = city.region === UTOPIA_REGION ? game.infectionDiscard : game.gameEndArea;
+      pile.push(...infectionIds);
+    }
+  }
+}
 
 function addEvent(
   campaign: Campaign,
@@ -123,23 +208,8 @@ export function newCampaign(seed: number): Campaign {
       lab: false,
     };
     if (city.kind !== "city") continue;
-    const boxes: SearchBoxDef[] = pack.searches[city.id] ?? [];
-    for (let copy = 0; copy < city.playerCards; copy++) {
-      const id = newCardId(campaign, city.id);
-      campaign.playerCards[id] = {
-        id,
-        kind: "city",
-        city: city.id,
-        improvement: null,
-        companion: null,
-        // Only the first copy of a city carries its search boxes, so a result can resolve once.
-        search: copy === 0 ? boxes.map((box) => ({ ...box, scratched: false })) : [],
-      };
-    }
-    for (let copy = 0; copy < (city.noInfectionCards ? 0 : city.population); copy++) {
-      const id = newCardId(campaign, `inf-${city.id}`);
-      campaign.infectionCards[id] = { id, kind: "city", city: city.id, improvement: null };
-    }
+    mintCityPlayerCards(campaign, city);
+    mintCityInfectionCards(campaign, city);
   }
   for (const boxesLeft of numbers.produceBoxes) {
     const id = newCardId(campaign, "produce");

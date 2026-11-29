@@ -194,16 +194,16 @@ export class GameSession {
             Boolean(entry && typeof entry === "object" && "world" in entry && "subject" in entry),
           )
         : [];
-      // A move can be taken back to a world as well as loaded into one, so each is checked as the save was.
-      const sound = (entry: UndoEntry) => {
-        try {
-          parseSave({ v: 1, phase: save!.phase, world: entry.world });
-          return true;
-        } catch {
-          return false;
-        }
-      };
-      const savedUndo = kept.every(sound) ? kept : [];
+      // A move can be taken back to a world as well as loaded into one, so each is checked and repaired as the save was.
+      let savedUndo: UndoEntry[] = [];
+      try {
+        savedUndo = kept.map((entry) => ({
+          ...entry,
+          world: parseSave({ v: 1, phase: save!.phase, world: entry.world }).world,
+        }));
+      } catch {
+        savedUndo = [];
+      }
       // Read before the first change can put a new game's recording in its place.
       if (this.#persist)
         void keepStoredGame().catch((error) =>
