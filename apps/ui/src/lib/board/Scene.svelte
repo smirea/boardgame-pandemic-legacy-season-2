@@ -614,9 +614,13 @@
   });
   // A box stays mounted after its route is taken, so it can fade out with the fog it pointed into.
   let printedBoxes = $state.raw<ReconBoxView[]>([]);
+  let hoveredRecon = $state.raw<{ route: string; city: CityId } | null>(null);
   const aimingCities = $derived(
     Object.values(view.cities).some((city) => city.highlight === "target"),
   );
+  $effect(() => {
+    if (tool !== null || aimingCities) hoveredRecon = null;
+  });
   $effect(() => {
     const known = new Map(untrack(() => printedBoxes).map((box) => [box.route, box]));
     for (const box of view.recon) known.set(box.route, box);
@@ -997,7 +1001,8 @@
     at={layout[city.id]!}
     state={cityState}
     {placement}
-    lit={hoverCity === city.id}
+    lit={hoverCity === city.id || hoveredRecon?.city === city.id}
+    hinted={hoveredRecon?.city === city.id}
     landing={landing.get(city.id) ?? 0}
     onselect={() => oncity?.(city.id)}
     onhint={(part, event) => onhint?.(city.id, part, event, anchors.get(city.id))}
@@ -1018,6 +1023,10 @@
     scale={boxScale}
     passive={aimingCities || tool !== null}
     onrecon={() => onrecon?.(box.route)}
+    onhover={(active) => {
+      if (active) hoveredRecon = { route: box.route, city: box.city };
+      else if (hoveredRecon?.route === box.route) hoveredRecon = null;
+    }}
   />
 {/each}
 

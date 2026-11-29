@@ -19,19 +19,19 @@ export type ReconBoxInput = {
 };
 
 /** Rendered CSS width of `ReconBox.svelte` in rem. */
-export const RECON_BOX_WIDTH_REM = 12.5;
+export const RECON_BOX_WIDTH_REM = 11;
 /** Maximum board-unit width of a recon box at the fitted view so boxes stay proportional and fit fog pockets on laptops. */
-export const MAX_RECON_BOARD_WIDTH = 22.5;
+export const MAX_RECON_BOARD_WIDTH = 21;
 const MIN_RECON_SCALE = 0.6;
 
-/** Estimated on-screen footprint of a recon box in rem, matching `ReconBox.svelte` (12.5rem wide, taller when cost or title wraps). */
-export function reconBoxRem(box: { unique: boolean; name: string }): {
+/** Estimated resting footprint of a recon box in rem, matching `ReconBox.svelte` (11rem wide, taller when its title wraps). */
+export function reconBoxRem(box: { unique?: boolean; name: string }): {
   width: number;
   height: number;
 } {
   return {
     width: RECON_BOX_WIDTH_REM,
-    height: box.unique ? (box.name.length > 18 ? 7.6 : 7.0) : 6.2,
+    height: box.name.length > 18 ? 4.6 : 3.5,
   };
 }
 

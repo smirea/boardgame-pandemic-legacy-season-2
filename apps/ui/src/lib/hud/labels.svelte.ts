@@ -27,7 +27,7 @@ import type {
   SeatId,
   World,
 } from "@repo/game";
-import { cityColor } from "#lib/board/CityMarker.svelte";
+import { cityColor, cityGlyph } from "#lib/board/CityMarker.svelte";
 import { cardColor } from "./PlayerCard.svelte";
 import { HOLLOW_COLOR } from "./rich.ts";
 import type { GlyphPart, Rich } from "./rich.ts";
@@ -391,9 +391,9 @@ export function cardRef(world: World, id: CardId): GlyphPart {
   const color = infection?.kind === "city" ? cityColor(infection.city) : HOLLOW_COLOR;
   return { glyph: "infection", color, text: cardName(world, id) };
 }
-/** A location named in a line of text: a disc in its colour, then its name. */
+/** A location named in a line of text: its board disc (circle for a city, hex for a haven) in its colour, then its name. */
 export const cityRef = (city: CityId): GlyphPart => ({
-  glyph: "city",
+  glyph: cityGlyph(city),
   color: cityColor(city),
   text: cityName(city),
 });
@@ -654,7 +654,7 @@ export function offerDetail(world: World, offered: Action[]): Rich | null {
       ...(plain && laborer ? [" or "] : []),
       ...(laborer ? [...cardsOf(world, laborer.cards), " and ", ...cubeCount(2)] : []),
       ...(moved.size === 1
-        ? [`, moved from ${cityName([...moved][0]!)}`]
+        ? [", moved from ", cityRef([...moved][0]!)]
         : moved.size
           ? [", moving a center"]
           : []),

@@ -1,4 +1,6 @@
 import type { StructureKind } from "@repo/game";
+import type { Rich } from "#lib/hud/rich.ts";
+import { CITY_COLOR, cityColor, cityGlyph } from "./CityMarker.svelte";
 import type { CityView, ReconBoxView } from "./types";
 
 export type HintTone = "bad" | "good" | null;
@@ -276,18 +278,30 @@ export function stockpileHint(count: number, reserve?: number | null): HintText 
   };
 }
 
-/** What a recon box prints: the region it reveals, what it costs, where it is taken, and why it cannot be now. */
+const SUPPRESSED_RECON_REASONS = new Set(["Not your turn", "Not available right now"]);
+
+/** What a recon box prints: its title, the rich description revealed on hover, and any actionable status. */
 export function reconHint(box: ReconBoxView): {
   title: string;
-  cost: string;
-  where: string;
+  description: Rich;
   status: string | null;
 } {
-  const cards = `${box.count} ${box.color} card${box.count === 1 ? "" : "s"}`;
-  return {
-    title: box.name,
-    cost: box.unique ? `${cards}, each a different city` : `Any ${cards}`,
-    where: box.needsCenter ? `At ${box.cityName}, with a supply center` : `At ${box.cityName}`,
-    status: box.state === "ready" ? "Click to recon" : box.reason,
-  };
+  const color = CITY_COLOR[box.color];
+  const cards = `${box.color} card${box.count === 1 ? "" : "s"}`;
+  const description: Rich = [
+    `${box.count}${box.unique ? " different" : ""} `,
+    { glyph: "card", color, text: cards },
+    " at ",
+    { glyph: cityGlyph(box.city), color: cityColor(box.city), text: box.cityName },
+    ...(box.needsCenter
+      ? [", with a ", { glyph: "center" as const, text: "supply center" }]
+      : []),
+  ];
+  const status =
+    box.state === "ready"
+      ? "Click to recon"
+      : box.state === "blocked" && box.reason && !SUPPRESSED_RECON_REASONS.has(box.reason)
+        ? box.reason
+        : null;
+  return { title: box.name, description, status };
 }

@@ -36,13 +36,13 @@
     white-space: nowrap;
   }
 
+  /*
+   * `vertical-align: middle` centres every glyph box on baseline + 0.5ex regardless of height;
+   * shifting up 0.06em lands on the optical centre between lowercase x-height and uppercase cap-height.
+   */
   .glyphed :global(.glyph) {
-    vertical-align: -0.08em;
-  }
-
-  .glyphed :global(.glyph.haven),
-  .glyphed :global(.glyph.lab),
-  .glyphed :global(.glyph.package) {
-    vertical-align: -0.1em;
+    position: relative;
+    top: -0.06em;
+    vertical-align: middle;
   }
 </style>

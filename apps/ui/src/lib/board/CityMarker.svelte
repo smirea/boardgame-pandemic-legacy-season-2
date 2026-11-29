@@ -12,6 +12,10 @@
 
   /** The colour a location is known by wherever it shows: its region's, or the havens' green. */
   export const cityColor = (city: CityId): string => CITY_COLOR[cityDef(city).color ?? "haven"];
+
+  /** The board disc glyph for a location: a hexagon for havens, a circle for cities. */
+  export const cityGlyph = (city: CityId): "city" | "haven" =>
+    cityDef(city).kind === "haven" ? "haven" : "city";
 </script>
 
 <script lang="ts">
@@ -42,7 +46,7 @@
   import type { BoardPoint } from "./projection";
   import { LAND_HEIGHT } from "./projection";
   import { CITY_RADIUS, CITY_TOP } from "./routes";
-  import type { CityView } from "./types";
+  import type { CityHighlight, CityView } from "./types";
 
   type Props = {
     city: CityDef;
@@ -51,6 +55,8 @@
     placement: Placement;
     /** Under the pointer, so its printed name lights up. */
     lit: boolean;
+    /** Pointed at indirectly (such as hovering its recon box), showing the standard `hint` ring when no stronger highlight is active. */
+    hinted?: boolean;
     /** Supply cubes still flying here, which stand in the block only once they land. */
     landing?: number;
     onselect: () => void;
@@ -58,7 +64,17 @@
     onhint: (part: Part, event: PointerEvent | null) => void;
   };
 
-  let { city, at, state, placement, lit, landing = 0, onselect, onhint }: Props = $props();
+  let {
+    city,
+    at,
+    state,
+    placement,
+    lit,
+    hinted = false,
+    landing = 0,
+    onselect,
+    onhint,
+  }: Props = $props();
 
   // Every piece has its own place around the disc, so a glance tells what stands where.
   const SPOT = {
@@ -81,11 +97,12 @@
   const AIM_RADIUS = CITY_RADIUS * 1.6;
 
   const color = $derived(state.forsaken ? "#8d8476" : CITY_COLOR[city.color ?? "haven"]);
+  const highlight = $derived<CityHighlight>(state.highlight ?? (hinted ? "hint" : null));
   const { hovering, onPointerEnter, onPointerLeave } = useCursor();
   // Starting small makes a city rise out of the board when its region is revealed.
   const scale = new Spring(0.05, { stiffness: 0.12, damping: 0.42 });
   $effect(() => {
-    scale.target = $hovering ? 1.12 : state.highlight === "target" ? 1.08 : 1;
+    scale.target = $hovering ? 1.12 : highlight === "target" ? 1.08 : 1;
   });
   // A name is inked in after its city appears.
   const ink = new Tween(0, { duration: 700 });
@@ -325,7 +342,7 @@
         order={6}
       />
     {/if}
-    {#if state.highlight === "selected"}
+    {#if highlight === "selected"}
       <T.Mesh position.y={0.06} rotation.x={-Math.PI / 2}>
         <T.RingGeometry args={[CITY_RADIUS * 1.25, CITY_RADIUS * 1.55, 48]} />
         <T.MeshBasicMaterial color="#2a2017" transparent opacity={0.85} />
@@ -349,10 +366,10 @@
       style:--size="{FOOTPRINT * 2 * HTML_PX}px"
       data-city={city.id}
       data-name={state.name}
-      data-highlight={state.highlight}
+      data-highlight={highlight}
       data-picks={state.picks || undefined}
       aria-hidden="true"
-      {@attach feedback(state.name, () => ({ id: city.id, ...state }))}
+      {@attach feedback(state.name, () => ({ id: city.id, ...state, highlight }))}
     >
       <!-- Drawn on the page, not the board, so it runs round without the board drawing a frame. -->
       {#if state.picks}
@@ -360,9 +377,9 @@
           <b>{state.picks > 1 ? `×${state.picks}` : "✓"}</b>
         </span>
       {/if}
-      {#if state.highlight === "hint"}
+      {#if highlight === "hint"}
         <span class="aim hint" style:--ring="{AIM_RADIUS * 2 * HTML_PX}px"></span>
-      {:else if state.highlight === "target"}
+      {:else if highlight === "target"}
         <span class="aim lit" style:--ring="{AIM_RADIUS * 2 * HTML_PX}px">
           <Beacon round gap="0px" width="{0.8 * HTML_PX}px" glow="{1.6 * HTML_PX}px" />
         </span>

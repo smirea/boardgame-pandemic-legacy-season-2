@@ -194,7 +194,7 @@ export function createBoardView(source: BoardSource): BoardView {
           ...(source.spectator
             ? { state: "idle" as const, reason: null }
             : !source.canAct
-              ? { state: "blocked" as const, reason: "Not your turn" }
+              ? { state: "blocked" as const, reason: null }
               : box.actions.length
                 ? { state: "ready" as const, reason: null }
                 : { state: "blocked" as const, reason: box.reason }),

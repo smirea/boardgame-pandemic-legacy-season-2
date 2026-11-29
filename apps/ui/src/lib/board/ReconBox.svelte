@@ -13,10 +13,15 @@
   import { HTML } from "@threlte/extras";
   import { Tween } from "svelte/motion";
   import Beacon from "#lib/Beacon.svelte";
+  import { inkOn } from "#lib/color.ts";
+  import { plain } from "#lib/hud/rich.ts";
+  import RichText from "#lib/hud/RichText.svelte";
   import { CITY_COLOR } from "./CityMarker.svelte";
+  import Glyph from "./Glyph.svelte";
   import { reconHint } from "./hints";
   import type { BoardPoint } from "./projection";
   import { LAND_HEIGHT } from "./projection";
+  import { reconBoxRem } from "./reconLayout";
   import type { ReconBoxView } from "./types";
 
   type Props = {
@@ -32,17 +37,37 @@
     /** While the players aim at cities, the box lets a click through to a city it overlaps. */
     passive?: boolean;
     onrecon: () => void;
+    /** Fires when the pointer or keyboard focus enters or leaves the box. */
+    onhover?: (active: boolean) => void;
   };
 
-  let { box, from, at, shown, scale, passive = false, onrecon }: Props = $props();
+  let { box, from, at, shown, scale, passive = false, onrecon, onhover }: Props = $props();
 
   /** The leader starts at the rim of the city's pieces. */
   const CLEAR_OF_CITY = 3.4;
   /** Just above the fog's lowest sheet, where the city names are printed. */
   const INK = LAND_HEIGHT + 0.2;
 
+  let hovered = $state(false);
+  let focused = $state(false);
+  const expanded = $derived(shown && !passive && (hovered || focused));
+  const canRecon = $derived(box.state === "ready" && shown);
+
+  $effect(() => {
+    if (!shown || passive) {
+      hovered = false;
+      focused = false;
+    }
+  });
+  $effect(() => {
+    if (!expanded) return;
+    onhover?.(true);
+    return () => onhover?.(false);
+  });
+
   const text = $derived(reconHint(box));
   const tint = $derived(CITY_COLOR[box.color]);
+  const anchorY = $derived(-(reconBoxRem(box).height / 2));
   const ink = new Tween(0, { duration: 1400 });
   $effect(() => {
     ink.target = shown ? 1 : 0;
@@ -64,42 +89,67 @@
   <T.Mesh
     position={[leader.x, INK, leader.z]}
     rotation={[-Math.PI / 2, 0, leader.angle]}
+    scale.y={expanded ? 1.3 : 1}
     renderOrder={4}
   >
     <T.PlaneGeometry args={[leader.length, 0.22]} />
-    <T.MeshBasicMaterial color={tint} transparent opacity={0.8 * ink.current} depthWrite={false} />
+    <T.MeshBasicMaterial
+      color={tint}
+      transparent
+      opacity={(expanded ? 0.98 : 0.8) * ink.current}
+      depthWrite={false}
+    />
   </T.Mesh>
 {/if}
 
 <!--
-	The board prints each recon route beside its city as a box reaching into the unexplored region it opens. The box
-	keeps one size on screen down to the fitted view's zoom and shrinks with the map past it, while its leader is
-	inked on the chart. The camera controls
-	listen on the element the box is drawn into and capture the pointer, which would turn a click into a drag.
+	The board prints each recon route beside its city as a compact box reaching into the unexplored region it opens,
+	expanding downward on hover or focus to show the full cost and target city while highlighting that city on the
+	board. The box keeps one size on screen down to the fitted view's zoom and shrinks with the map past it, while its
+	leader is inked on the chart. The camera controls listen on the element the box is drawn into and capture the
+	pointer, which would turn a click into a drag.
 -->
 <HTML
   position={[at.x, INK, at.z]}
-  center
   pointerEvents={shown ? "auto" : "none"}
   zIndexRange={[10, 5]}
+  wrapperClass={expanded ? "recon-portal-open" : undefined}
 >
   <!-- Threlte reads `pointerEvents` once, so passing clicks through while aiming is set here. -->
   <div class="zoom" style:scale style:pointer-events={passive ? "none" : null}>
     <div
       class="recon {box.state}"
       class:gone={!shown}
+      class:expanded
       style:--tint={tint}
+      style:--tint-ink={inkOn(tint)}
+      style:--anchor-y="{anchorY}rem"
+      role="presentation"
+      onpointerenter={() => {
+        if (shown && !passive) hovered = true;
+      }}
+      onpointerleave={() => {
+        hovered = false;
+      }}
       {@attach feedback(`Recon box: ${box.name}`, () => ({ ...box }))}
     >
+      <!-- Never HTML `disabled` so hovering and keyboard focus always expand the box and highlight its city. -->
       <button
         type="button"
         data-recon={box.route}
         data-state={box.state}
-        disabled={box.state !== "ready" || !shown}
-        aria-label="Recon {text.title}. {text.cost}. {text.where}.{text.status
+        aria-disabled={!canRecon || undefined}
+        tabindex={shown ? 0 : -1}
+        aria-label="Recon {text.title}. {plain(text.description)}.{text.status
           ? ` ${text.status}.`
           : ''}"
-        onclick={onrecon}
+        onclick={() => canRecon && onrecon()}
+        onfocusin={() => {
+          if (shown && !passive) focused = true;
+        }}
+        onfocusout={() => {
+          focused = false;
+        }}
         {@attach keepFromCamera}
       >
         <span class="head">
@@ -109,17 +159,23 @@
           </svg>
           <strong>{text.title}</strong>
         </span>
-        <span class="cost">
-          <span class="cards" aria-hidden="true">
+        <span class="cost" aria-hidden="true">
+          <span class="cards">
             {#each { length: box.count } as _, index (index)}
               <i>{box.unique ? String.fromCharCode(65 + index) : "★"}</i>
             {/each}
           </span>
-          <span>{text.cost}</span>
+          {#if box.needsCenter}
+            <span class="center-req"><Glyph glyph="center" /></span>
+          {/if}
         </span>
-        <span class="where">{text.where}</span>
-        {#if box.state !== "idle" && text.status}
-          <span class="status">{text.status}</span>
+        {#if expanded}
+          <span class="details" aria-hidden="true">
+            <span class="desc"><RichText text={text.description} /></span>
+            {#if text.status}
+              <span class="status"><RichText text={text.status} /></span>
+            {/if}
+          </span>
         {/if}
         {#if box.aimed && box.state === "ready" && shown}<Beacon />{/if}
       </button>
@@ -128,11 +184,24 @@
 </HTML>
 
 <style>
+  /* Threlte sets inline z-index on its <HTML> portal root only on camera moves, so lift the hovered box above sibling boxes here. */
+  :global(.recon-portal-open) {
+    z-index: calc(var(--z-hud) - 1) !important;
+  }
+
   .zoom {
-    transform-origin: center;
+    position: relative;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
   }
 
   .recon {
+    position: absolute;
+    left: 0;
+    top: 0;
+    translate: -50% var(--anchor-y);
+    transform-origin: 50% calc(-1 * var(--anchor-y));
     transition:
       opacity 1.4s ease,
       scale 1.4s ease,
@@ -149,24 +218,23 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    width: 12.5rem;
-    padding: 0 0.55rem 0.45rem;
+    width: 11rem;
+    padding: 0;
     border: 2px solid color-mix(in srgb, var(--tint) 80%, #2a2017);
     border-radius: 3px;
     background: color-mix(in srgb, var(--tint) 10%, #f1e8d3);
     box-shadow: var(--slip-shadow);
     color: var(--slip-ink);
     font-family: var(--font-ui);
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     line-height: 1.25;
     text-align: left;
     cursor: pointer;
     transition:
       translate 160ms ease,
       box-shadow 160ms ease,
-      filter 300ms ease,
-      opacity 300ms ease;
+      filter 220ms ease,
+      opacity 220ms ease;
   }
 
   /* Takeable now: a halo in the route's colour, and it lifts under the pointer. */
@@ -176,7 +244,7 @@
       var(--slip-shadow);
   }
 
-  .ready button:hover,
+  .ready.expanded button,
   .ready button:focus-visible {
     translate: 0 -2px;
     outline: none;
@@ -195,12 +263,28 @@
     opacity: 0.8;
   }
 
+  /* Restore colour on hover/focus so the expanded card and city/haven glyphs read clearly. */
+  .blocked.expanded button,
+  .idle.expanded button {
+    filter: none;
+    opacity: 1;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--tint) 35%, transparent),
+      var(--slip-shadow);
+  }
+
+  .blocked button:focus-visible,
+  .idle button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--tint) 75%, #2a2017);
+    outline-offset: 2px;
+  }
+
   .head {
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    margin: 0 -0.55rem 0.1rem;
-    padding: 0.15rem 0.55rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 1px 1px 0 0;
     background: color-mix(in srgb, var(--tint) 80%, #2a2017);
     color: #f6efdf;
   }
@@ -224,35 +308,63 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    font-weight: 600;
+    padding: 0.36rem 0.55rem 0.4rem;
   }
 
   /* One small card per card the route asks for: a star for any city of the colour, a letter for a different city each. */
   .cards {
     display: flex;
     flex: none;
-    gap: 2px;
+    gap: 3px;
   }
 
   .cards i {
     display: grid;
     place-items: center;
-    width: 0.7rem;
-    height: 0.95rem;
+    width: 0.82rem;
+    height: 1.08rem;
+    border: 1px solid color-mix(in srgb, var(--tint) 55%, #140c06);
     border-radius: 2px;
     background: var(--tint);
-    color: #f6efdf;
-    font-size: 0.55rem;
+    color: var(--tint-ink);
+    font-size: 0.62rem;
     font-style: normal;
     font-weight: 700;
+    line-height: 1;
   }
 
-  .where {
+  .center-req {
+    display: inline-flex;
+    align-items: center;
+    margin-left: auto;
     color: var(--slip-muted);
+    font-size: 0.88rem;
+  }
+
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    padding: 0.35rem 0.55rem 0.42rem;
+    border-top: 1px solid var(--slip-line);
+    animation: unfold 140ms ease-out both;
+  }
+
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+
+  .desc {
+    color: var(--slip-ink);
+    font-weight: 500;
+    line-height: 1.4;
   }
 
   .status {
-    padding-top: 0.2rem;
+    padding-top: 0.22rem;
     border-top: 1px solid var(--slip-line);
     font-weight: 600;
   }
