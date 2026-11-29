@@ -1,9 +1,11 @@
 import type { CubeEnd, Handover, ScreenSpot } from "#lib/board/types.ts";
 
 const cubeOf = (seat: string, which: "solid" | "coming") => {
-  const cubes = document.querySelectorAll<HTMLElement>(
-    `.place[data-seat="${seat}"] [data-cube="${which}"]`,
-  );
+  const scope =
+    document.querySelector<HTMLElement>(`.place[data-seat="${seat}"] .big`) ??
+    document.querySelector<HTMLElement>(`.place[data-seat="${seat}"]`);
+  const cubes = scope?.querySelectorAll<HTMLElement>(`[data-cube="${which}"]`);
+  if (!cubes?.length) return null;
   return (which === "solid" ? cubes[cubes.length - 1] : cubes[0]) ?? null;
 };
 

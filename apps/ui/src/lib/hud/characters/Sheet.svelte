@@ -2,6 +2,7 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Snippet } from "svelte";
   import { fitGroup, fitText } from "#lib/cards/fit.ts";
+  import SupplyCubes from "./SupplyCubes.svelte";
 
   type Props = {
     figure: string;
@@ -32,6 +33,10 @@
     journal?: Snippet;
     journalOpen?: boolean;
     onToggleJournal?: () => void;
+    /** Supply cubes standing on the cut under the figure. */
+    supplies?: number;
+    /** Cubes flying in, whose places stand empty until they land. */
+    coming?: number;
     /** The text the name is fitted to. */
     fitted: string;
   };
@@ -51,6 +56,8 @@
     journal,
     journalOpen = false,
     onToggleJournal,
+    supplies = 0,
+    coming = 0,
     fitted,
   }: Props = $props();
 </script>
@@ -68,6 +75,11 @@
     <path class="rule" d="M-2 95.4 L44 90.4" />
     <path class="notch" d="M62 85.6 l2.4 -2.4 l2.4 2.4 l-2.4 2.4z" />
   </svg>
+  {#if supplies + coming > 0}
+    <div class="cubes-cut">
+      <SupplyCubes {supplies} {coming} {side} />
+    </div>
+  {/if}
   {#if over}<div class="over">{@render over()}</div>{/if}
   {#if journal && onToggleJournal}
     <button
@@ -234,6 +246,31 @@
     opacity: 0.7;
   }
 
+  /* Carried cubes stand on the cut line at its angle, matching MiniSheet at full scale. */
+  .cubes-cut {
+    --cube-size: 5.8cqh;
+    --cube-gap: 0.7cqh;
+    --cube-shadow: 0 0.4cqh 0.7cqh rgb(0 0 0 / 0.75);
+    position: absolute;
+    bottom: 8.8cqh;
+    left: 3cqw;
+    z-index: 3;
+    display: flex;
+    justify-content: flex-start;
+    width: 38cqw;
+    transform-origin: 0 100%;
+    rotate: atan2(-7cqh, 53.3333cqw);
+    pointer-events: none;
+  }
+
+  .right .cubes-cut {
+    right: 3cqw;
+    left: auto;
+    justify-content: flex-end;
+    transform-origin: 100% 100%;
+    rotate: atan2(7cqh, 53.3333cqw);
+  }
+
   .over {
     position: absolute;
     left: 0;
@@ -259,6 +296,11 @@
 
   .has-journal:not(.right) .base {
     left: 8.6cqw;
+    max-width: 38cqw;
+  }
+
+  .has-journal.right .base {
+    right: 8.6cqw;
     max-width: 38cqw;
   }
 
@@ -308,6 +350,11 @@
     border-color: var(--seat);
     background: color-mix(in srgb, var(--seat) 28%, rgb(20 15 10 / 0.96));
     color: #fff6df;
+  }
+
+  .right .journal-toggle {
+    right: 1.2cqw;
+    left: auto;
   }
 
   .right .over {
@@ -427,7 +474,12 @@
       opacity 200ms ease;
   }
 
-  .journal-drawer.open {
+  .right .journal-drawer {
+    transform: translateX(104%);
+  }
+
+  .journal-drawer.open,
+  .right .journal-drawer.open {
     opacity: 1;
     transform: translateX(0);
     pointer-events: auto;
