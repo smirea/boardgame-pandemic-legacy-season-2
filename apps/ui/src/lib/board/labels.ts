@@ -44,7 +44,8 @@ function overlap(a: Rect, b: Rect): number {
 function abreast(a: Rect, b: Rect) {
   const apart = Math.abs(a.x - b.x) - a.halfWidth - b.halfWidth;
   const shared = a.halfHeight + b.halfHeight - Math.abs(a.z - b.z);
-  return apart >= 0 && shared > 0 ? Math.max(0, NAME_SIZE - apart) * shared : 0;
+  // Names that already overlap still count as crowded, so a small overlap never scores better than a narrow gap.
+  return shared > 0 ? Math.max(0, NAME_SIZE - Math.max(0, apart)) * shared : 0;
 }
 
 /** How far a point lies from a rectangle's nearest edge. */
