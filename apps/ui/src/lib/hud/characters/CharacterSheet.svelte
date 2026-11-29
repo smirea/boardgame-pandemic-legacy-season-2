@@ -30,8 +30,12 @@
     rename?: (city: CityId, name: string) => void;
     /** When provided, lets the player rename this character inline on the card. */
     onrenameCharacter?: (name: string) => void;
-    /** Whether the bottom-left journal toggle is shown (full card only; off for haven workers). */
+    /** Whether the corner journal toggle is shown (full card only; off for haven workers). */
     showJournal?: boolean;
+    /** Supply cubes standing on the cut under the figure. */
+    supplies?: number;
+    /** Cubes flying in, whose places stand empty until they land. */
+    coming?: number;
     /** The track shown, when the table is watching a box scratched open. */
     exposure?: { boxes: ShownBox[]; now: number; stage: "covered" | "scratching" | "open" };
     /** Drawn above the card, for the feedback tag. */
@@ -51,6 +55,8 @@
     rename = () => {},
     onrenameCharacter,
     showJournal = true,
+    supplies = 0,
+    coming = 0,
     exposure,
     label = "Character",
   }: Props = $props();
@@ -193,6 +199,8 @@
     journal={hasJournal ? journalContent : undefined}
     {journalOpen}
     onToggleJournal={hasJournal ? () => (journalOpen = !journalOpen) : undefined}
+    {supplies}
+    {coming}
   >
     {#snippet name()}
       {#if onrenameCharacter}

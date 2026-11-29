@@ -82,6 +82,9 @@
   const cubesFlying = $derived(cubeFlights?.of(seat) ?? { leaving: 0, arriving: 0 });
   const game = $derived(world.game);
   const player = $derived(game?.players[seat]);
+  const shownSupplies = $derived(
+    Math.max(0, (player?.supplies ?? 0) + cubesFlying.leaving - cubesFlying.arriving),
+  );
   const character = $derived(player ? world.campaign.characters[player.character] : undefined);
   const active = $derived(game !== null && game.active === seat && !game.outcome);
   const top = $derived(place === "tl" || place === "tr");
@@ -161,7 +164,7 @@
         {name}
         {color}
         side={right ? "right" : "left"}
-        supplies={(player?.supplies ?? 0) + cubesFlying.leaving - cubesFlying.arriving}
+        supplies={shownSupplies}
         coming={cubesFlying.arriving}
         {active}
       />
@@ -193,16 +196,10 @@
             tone={character.dead ? "dead" : "mine"}
             {color}
             side={right ? "right" : "left"}
+            supplies={shownSupplies}
+            coming={cubesFlying.arriving}
             label="Character sheet"
-          >
-            {#snippet base()}
-              {#if player?.supplies}
-                <span class="carried"
-                  >{player.supplies} {player.supplies === 1 ? "cube" : "cubes"} carried</span
-                >
-              {/if}
-            {/snippet}
-          </CharacterSheet>
+          />
         </div>
         {#if showHand}
           <div class="fan">
@@ -427,11 +424,6 @@
   .br .fan {
     right: 1.4rem;
     left: auto;
-  }
-
-  .carried {
-    color: #e7dcc6;
-    font-weight: 700;
   }
 
   /* The active player's turn so far, floating beside the card toward the board. */

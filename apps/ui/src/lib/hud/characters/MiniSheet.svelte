@@ -5,6 +5,7 @@
   import { SCAR_ICON } from "#lib/cards/icons.ts";
   import { figureKey, figureUrl, headOf } from "#lib/characters/figures.ts";
   import { characterTraits, TRAIT_KIND } from "../traits.ts";
+  import SupplyCubes from "./SupplyCubes.svelte";
 
   type Props = {
     character: Character | undefined;
@@ -58,11 +59,9 @@
     <path d="M-2 98 L50 88" vector-effect="non-scaling-stroke" />
   </svg>
   {#if active}<span class="turn" data-testid="current-turn">Current turn</span>{/if}
-  {#if supplies + coming}
-    <span class="cubes" role="img" aria-label={`${supplies} supply cubes carried`}>
-      {#each { length: supplies + coming } as _, index (index)}
-        <i class:coming={index >= supplies} data-cube={index >= supplies ? "coming" : "solid"}></i>
-      {/each}
+  {#if supplies + coming > 0}
+    <span class="cubes-cut">
+      <SupplyCubes {supplies} {coming} {side} />
     </span>
   {/if}
   <span class="info">
@@ -211,44 +210,26 @@
     }
   }
 
-  /* Carried cubes ride the cut under the figure. */
   /* Carried cubes stand on the cut line at its angle, from the screen's edge in. */
-  .cubes {
+  .cubes-cut {
+    --cube-size: 0.95rem;
+    --cube-gap: 2px;
     position: absolute;
     bottom: calc(2.96cqh + 3px);
     left: 3cqw;
     display: flex;
-    flex-wrap: wrap-reverse;
-    gap: 2px;
+    justify-content: flex-start;
     width: 40cqw;
     transform-origin: 0 100%;
     rotate: atan2(-10cqh, 52cqw);
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7));
   }
 
-  .right .cubes {
+  .right .cubes-cut {
     right: 3cqw;
     left: auto;
-    flex-direction: row-reverse;
+    justify-content: flex-end;
     transform-origin: 100% 100%;
     rotate: atan2(10cqh, 52cqw);
-  }
-
-  .cubes i.coming {
-    visibility: hidden;
-  }
-
-  .cubes i {
-    width: 0.95rem;
-    height: 0.95rem;
-    border: 1px solid rgb(20 12 4 / 0.55);
-    background: conic-gradient(
-      from 30deg at 50% 35%,
-      #b1a38a 0deg 120deg,
-      #e0d5bb 120deg 240deg,
-      #fff5dc 240deg
-    );
-    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   }
 
   .info {
