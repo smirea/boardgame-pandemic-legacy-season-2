@@ -3,7 +3,6 @@
   import {
     actionMenu,
     cardTargets,
-    cityDef,
     insights,
     legalDecides,
     legalPlays,
@@ -795,7 +794,7 @@
     hoveredCards = cards === null ? [] : [cards].flat();
   });
 
-  // City cards read live copy state (in hand/deck, discarded, or out of play) without prop drilling.
+  // City cards read live copy state (in hand/deck or discarded) without prop drilling.
   const campaignCityCopies = $derived.by(() => {
     const stored = new Set(campaign.stored.player);
     const counts: Partial<Record<CityId, number>> = {};
@@ -813,17 +812,16 @@
         game.seats.some((seat) => game.players[seat]!.hand.length > 0)),
   );
   setContext("card-copies", (city: CityId): CityCardCopies => {
-    const total = cityDef(city).playerCards;
     if (deckBuilt && info) {
       const at = info.playerDeck.cities[city];
       if (at || gridSet.has(city)) {
-        const inPlay = (at?.inDeck ?? 0) + (at?.inHands ?? 0);
-        const discarded = at?.discarded ?? 0;
-        return { live: inPlay, discarded, trashed: Math.max(0, total - inPlay - discarded) };
+        return {
+          live: (at?.inDeck ?? 0) + (at?.inHands ?? 0),
+          discarded: at?.discarded ?? 0,
+        };
       }
     }
-    const inPlay = campaignCityCopies[city] ?? 0;
-    return { live: inPlay, discarded: 0, trashed: Math.max(0, total - inPlay) };
+    return { live: campaignCityCopies[city] ?? 0, discarded: 0 };
   });
   setContext("epidemic-wearing-off", () => campaign.rules.includes("epidemicFromStorage"));
   setContext("campaign", () => campaign);
