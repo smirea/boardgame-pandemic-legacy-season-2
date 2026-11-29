@@ -41,6 +41,8 @@
     cubeAction?: CubeControl | null;
     /** The text the name is fitted to. */
     fitted: string;
+    /** Lets the arch scroll vertically instead of squeezing every panel to fit. */
+    archScroll?: boolean;
   };
 
   let {
@@ -62,6 +64,7 @@
     coming = 0,
     cubeAction = null,
     fitted,
+    archScroll = false,
   }: Props = $props();
 </script>
 
@@ -110,7 +113,9 @@
     <div class="name" {@attach fitText(fitted, { across: true, min: 0.45 })}>{@render name()}</div>
     <div class="meta">{@render meta()}</div>
     <div class="arch-stage">
-      <div class="arch" {@attach fitGroup({ max: 0.56, min: 0.26 })}>{@render arch()}</div>
+      <div class="arch" class:scroll={archScroll} {@attach fitGroup({ max: 0.56, min: 0.26 })}>
+        {@render arch()}
+      </div>
       {#if journal}
         <aside
           class="journal-drawer"
@@ -288,6 +293,11 @@
     justify-content: center;
   }
 
+  .new .over {
+    bottom: 13.5cqh;
+    width: 38cqw;
+  }
+
   .base {
     position: absolute;
     left: 2.5cqw;
@@ -299,6 +309,17 @@
     max-width: 44cqw;
     height: 7.4cqh;
     font-size: 4.2cqh;
+  }
+
+  .new .base {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 0.5cqh;
+    width: 35.5cqw;
+    max-width: 35.5cqw;
+    height: auto;
+    font-size: 3.7cqh;
   }
 
   .has-journal:not(.right) .base {
@@ -441,6 +462,33 @@
     align-self: stretch;
     min-height: 0;
     text-align: left;
+  }
+
+  .arch.scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    padding: 0.6cqh 1.8cqw 2.4cqh 0.8cqw;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(226 195 106 / 0.38) transparent;
+  }
+
+  .arch.scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .arch.scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .arch.scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgb(226 195 106 / 0.35);
+  }
+
+  .arch.scroll::-webkit-scrollbar-thumb:hover {
+    background: rgb(226 195 106 / 0.6);
   }
 
   /* Mirrored, the arch bows the other way. */

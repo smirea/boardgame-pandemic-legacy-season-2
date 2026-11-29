@@ -29,6 +29,8 @@
     accent?: "scar" | "upgrade";
     /** A line for what is about to happen to it, such as the scar that will cover it. */
     note?: string | null;
+    /** Flat vertical card without arch bow or tilt, for scrollable lists. */
+    flat?: boolean;
   };
 
   let {
@@ -47,6 +49,7 @@
     chosen = false,
     accent = "scar",
     note = null,
+    flat = false,
   }: Props = $props();
 </script>
 
@@ -54,6 +57,7 @@
   this={onclick ? "button" : "div"}
   type={onclick ? "button" : undefined}
   class="panel {kind}"
+  class:flat
   class:struck={struck || refusal !== null}
   class:choice={Boolean(onclick)}
   class:chosen
@@ -111,6 +115,16 @@
       opacity 200ms ease,
       border-color 200ms ease,
       background 200ms ease;
+  }
+
+  .panel.flat {
+    flex: 1 1 0;
+    width: 100%;
+    margin-inline: 0;
+    rotate: none;
+    box-shadow:
+      0 0.35em 0.9em rgb(0 0 0 / 0.35),
+      inset 0 1px 0 rgb(255 248 232 / 0.06);
   }
 
   .choice {

@@ -74,22 +74,19 @@
     pack.jobs.find((option) => option.id === id)?.starting
       ? null
       : (campaign.jobsFound.find((entry) => entry.job === id)?.home ?? null);
-  // Each occupation is asked of the engine with a stand-in name and home, so a blank field crosses out nothing.
+  // Each occupation is asked of the engine with a stand-in name and home, so only occupations the engine allows appear.
   const jobs = $derived(
-    pack.jobs
-      .filter(
-        (option) => option.starting || campaign.jobsFound.some((entry) => entry.job === option.id),
-      )
-      .map((option) => ({
-        ...option,
-        refusal: reject(world, snap.phase, {
+    pack.jobs.filter(
+      (option) =>
+        (option.starting || campaign.jobsFound.some((entry) => entry.job === option.id)) &&
+        reject(world, snap.phase, {
           type: "CREATE_CHARACTER",
           name: option.name,
           job: option.id,
-          home: homeOf(option.id) ?? draft.home ?? havens[0]!,
+          home: homeOf(option.id) ?? havens[0]!,
           ...(claim ? { player } : {}),
-        }),
-      })),
+        }) === null,
+    ),
   );
   const job = $derived(jobs.find((option) => option.id === draft.job) ?? null);
   const jobProfile = $derived(job ? (jobProfiles[job.id] ?? null) : null);
@@ -139,7 +136,11 @@
   );
   const refusal = $derived(
     !job
-      ? "Choose an occupation"
+      ? jobs.length === 0
+        ? campaign.characterCards.length === 0
+          ? "Every Character card is in use"
+          : "No occupations available"
+        : "Choose an occupation"
       : !own && face === null
         ? "Pick a face"
         : !home
@@ -156,7 +157,7 @@
     typing = null;
   }
 
-  const stones = $derived(job ? 1 + pack.numbers.characterSlots : jobs.length);
+  const stones = $derived(job ? 1 + pack.numbers.characterSlots : Math.max(1, jobs.length));
   const shownJobs = $derived(job ? [job] : jobs);
 </script>
 
@@ -173,6 +174,7 @@
     tone="new"
     {color}
     fitted={named || "New character"}
+    archScroll={!job}
   >
     {#snippet name()}
       <input
@@ -209,9 +211,17 @@
       {#if jobProfile?.text}
         <p class="bio">{jobProfile.text}</p>
       {/if}
+      {#if !job && jobs.length === 0}
+        <p class="none">
+          {campaign.characterCards.length === 0
+            ? "Every Character card is in use."
+            : "No occupations available."}
+        </p>
+      {/if}
       {#each shownJobs as option, index (option.id)}
         <div
           class="stone"
+          class:pick={!job}
           data-ping={!job ? `job:${option.id}` : undefined}
           animate:flip={{ duration: 360 }}
           in:fly={{ x: 40, duration: 260, delay: index * 30 }}
@@ -220,10 +230,10 @@
           <TraitPanel
             at={(index + 0.5) / stones}
             kind="job"
+            flat={!job}
             label={job ? "Occupation" : "Choose an occupation"}
             name={option.name}
             text={option.text}
-            refusal={job ? null : option.refusal}
             onclick={job || disabled
               ? undefined
               : () => {
@@ -336,11 +346,30 @@
     text-shadow: none;
   }
 
+  .none {
+    margin: 0.6cqh 0 0;
+    padding: 1.4cqh 1.8cqw;
+    border: 1px dashed rgb(240 230 206 / 0.2);
+    border-radius: 0.9cqh;
+    background: rgb(14 11 9 / 0.35);
+    color: #b7a98e;
+    font-size: 3.4cqh;
+    font-style: italic;
+    line-height: 1.3;
+    text-shadow: none;
+  }
+
   .stone {
     display: flex;
     flex: 1.5 1 0;
     flex-direction: column;
+    width: 100%;
     min-height: 0;
+  }
+
+  .stone.pick {
+    flex: none;
+    height: 22.5cqh;
   }
 
   .stone:has(:global(.empty)) {
@@ -369,13 +398,15 @@
 
   .mint {
     flex: none;
-    padding: 0.3em 1em;
+    max-width: 100%;
+    padding: 0.24em 0.8em;
     border: 1px solid #e2c36a;
     border-radius: 0.3em;
     background: #e2c36a;
     color: #16110a;
     font: inherit;
     font-weight: 800;
+    line-height: 1.15;
     text-shadow: none;
     cursor: pointer;
     transition: opacity 200ms ease;
@@ -389,8 +420,13 @@
   }
 
   .why {
+    max-width: 100%;
     color: #b7a98e;
-    font-size: 0.8em;
-    white-space: nowrap;
+    font-size: 0.82em;
+    line-height: 1.15;
+  }
+
+  .why:empty {
+    display: none;
   }
 </style>

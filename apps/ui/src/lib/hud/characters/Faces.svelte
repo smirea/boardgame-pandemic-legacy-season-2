@@ -33,7 +33,7 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 0.9cqh;
-    max-width: 46cqw;
+    max-width: 100%;
   }
 
   .face {
