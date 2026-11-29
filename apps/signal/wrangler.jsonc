@@ -5,9 +5,13 @@
   "compatibility_date": "2026-11-15",
   "secrets": { "required": ["SIGNAL_SECRET"] },
   "durable_objects": {
-    "bindings": [{ "name": "SIGNAL_ROOM", "class_name": "SignalRoom" }],
+    "bindings": [{ "name": "SIGNAL_HUB", "class_name": "SignalHub" }],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignalRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SignalRoom"] },
+    // `SignalRoom` was this repo's own signaling. `SignalHub` is the one `@stefan.inc/game-networking` brings.
+    { "tag": "v2", "new_sqlite_classes": ["SignalHub"], "deleted_classes": ["SignalRoom"] },
+  ],
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "env": {
     // The public site: the built UI and the scans as static assets (`scripts/site.ts`), and signaling on `/signal`.
@@ -24,7 +28,7 @@
         "run_worker_first": ["/signal"],
       },
       "durable_objects": {
-        "bindings": [{ "name": "SIGNAL_ROOM", "class_name": "SignalRoom" }],
+        "bindings": [{ "name": "SIGNAL_HUB", "class_name": "SignalHub" }],
       },
     },
   },

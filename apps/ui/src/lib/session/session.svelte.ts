@@ -22,18 +22,22 @@ import {
   createWebRtcTransport,
   joinHost,
   peerId,
-} from "@repo/net";
-import type { ConnectionStatus, PeerId, PeerInfo, Session } from "@repo/net";
+} from "@stefan.inc/game-networking";
+import type {
+  ConnectionStatus,
+  HostSession,
+  PeerId,
+  PeerInfo,
+  Session,
+} from "@stefan.inc/game-networking";
 import { LS } from "../storage";
 import { createDebugApi } from "./debug";
 import type { DebugApi } from "./debug";
-import { parseMsg, parsePresence } from "./protocol";
+import { parseMsg, parsePresence, parseState } from "./protocol";
 import type { CursorTool, Msg, Point, Presence, Stroke } from "./protocol";
 import { Sketch } from "./sketch.svelte";
 import { flushGames, keepSoon, keepStoredGame } from "../replay/library.ts";
 import { storedDrawings, storedId, storedName, storedRecord, storedSave } from "./stored";
-
-import { StateFeed, StateMirror } from "./sync";
 
 const DRAWINGS_SAVE_MS = 1000;
 /** How long a seated player may be gone before the host gets up for them while the table waits on a vote. */
@@ -82,8 +86,9 @@ export type SessionView = Pick<
 >;
 
 /**
- * One player's connection to the game. The host owns the XState actor and sends every peer what each transition
- * changed. Peers hold the state that adds up to and forward commands.
+ * One player's connection to the game. The host owns the XState actor and gives the session every state it reaches,
+ * which sends each peer the whole of it once and then what each transition changed. Peers hold that and forward
+ * commands.
  */
 export class GameSession {
   state = $state.raw<PublicState | null>(null);
@@ -97,14 +102,11 @@ export class GameSession {
   readonly selfId;
   /** This browser's person at the table: the same id the connection introduces it by. */
   readonly player: PlayerId;
-  readonly #net: Session<Msg, Presence>;
+  readonly #net: Session<Msg, Presence, PublicState>;
+  /** The same session, on the browser that hosts. */
+  readonly #host: HostSession<Msg, Presence, PublicState> | null = null;
   readonly #actor: GameActor | null = null;
   readonly #sketch: Sketch;
-  /** The host's side of keeping peers on its state, and a peer's. */
-  readonly #feed = new StateFeed();
-  readonly #mirror = new StateMirror();
-  /** True from asking the host for the whole state until it arrives, so it is asked for once. */
-  #asked = false;
   /** The game in progress, recorded step by step. Only the host keeps one. */
   #record: GameRecord | null = null;
   #sender: { command: Command; by: string | null } | null = null;
@@ -141,8 +143,9 @@ export class GameSession {
             secret: options.secret,
           });
     const config = { selfId: this.selfId, name: storedName(), transport, parseMsg, parsePresence };
-    this.#net =
-      options.mode === "join" ? joinHost<Msg, Presence>(config) : createHost<Msg, Presence>(config);
+    if (options.mode === "join")
+      this.#net = joinHost<Msg, Presence, PublicState>({ ...config, parseState });
+    else this.#net = this.#host = createHost<Msg, Presence, PublicState>(config);
     const keepsDrawings = options.mode !== "join" && this.#persist;
     this.#sketch = new Sketch(
       this.selfId,
@@ -158,12 +161,12 @@ export class GameSession {
 
     this.#net.on("status", (status) => {
       this.status = status;
-      if (this.#actor) return;
-      // A peer whose link just came up has nothing it can trust: what it holds may be from before the host
-      // restarted. It asks for the game whole, and until that arrives no change is applied to what it has.
-      this.#mirror.reset();
-      this.#asked = false;
-      if (status === "connected") this.#resync();
+      // The game arrives whole with the link. What is drawn on the map is not game state, so a peer asks for it.
+      if (!this.#actor && status === "connected") this.#net.send({ t: "draw-ask" });
+    });
+    this.#net.on("state", (state) => {
+      this.state = state;
+      this.#sitDown();
     });
     this.#net.on("peers", (peers) => this.#onPeers(peers));
     this.#net.on("presence", (presence, from) => {
@@ -227,8 +230,7 @@ export class GameSession {
             this.#sitDown();
           });
         this.#store({ save: this.save(), undo: snapshot.context.undo });
-        const change = this.#feed.next(after);
-        if (change && this.#net.status !== "closed") this.#net.send(change);
+        if (this.#net.status !== "closed") this.#host!.setState(after);
         queueMicrotask(() => this.#tidyVotes());
       });
       this.#actor.start();
@@ -262,20 +264,8 @@ export class GameSession {
 
   #onMessage(msg: Msg, from: PeerId) {
     switch (msg.t) {
-      case "state":
-      case "patch": {
-        if (this.#actor) return;
-        const state = this.#mirror.apply(msg);
-        if (state === "lost") return this.#resync();
-        if (msg.t === "state") this.#asked = false;
-        this.state = state;
-        return this.#sitDown();
-      }
-      case "resync": {
-        // The game and what is drawn on the map, whole, for a peer that just connected or lost its place.
-        const whole = this.#actor && this.#feed.whole();
-        if (!whole) return;
-        this.#net.send(whole, from);
+      case "draw-ask": {
+        if (!this.#actor) return;
         // What the peer holds of the map's drawings may be from before this host restarted, so it starts clean.
         this.#net.send({ t: "draw-clear" }, from);
         for (const drawn of this.#sketch.whole()) this.#net.send(drawn, from);
@@ -302,12 +292,6 @@ export class GameSession {
         this.#sketch.receive(msg);
         if (this.#actor) this.#net.send(msg, { except: from });
     }
-  }
-
-  #resync() {
-    if (this.#asked || this.status !== "connected") return;
-    this.#asked = true;
-    this.#net.send({ t: "resync" });
   }
 
   /** Pointers arrive many times a frame with a full table, so the screen takes them once a frame. */

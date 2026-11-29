@@ -1,6 +1,6 @@
 import { fillSave } from "@repo/game";
 import type { Command, GameRecord, PublicState, Save } from "@repo/game";
-import type { ConnectionStatus } from "@repo/net";
+import type { ConnectionStatus } from "@stefan.inc/game-networking";
 import { LS } from "../storage";
 import type { GameSession, Mode } from "./session.svelte.ts";
 

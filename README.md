@@ -20,8 +20,7 @@ To try several players in one browser, give each tab its own identity with `?DEB
 ## Layout
 
 - `packages/game`: the rules. An XState machine owns the phases, pure functions own the rules, and `content/` holds the map, cards and the Legacy deck. No browser APIs.
-- `packages/net`: the P2P library. A host, peers, a reliable lane for game messages and a lossy lane for cursors.
-- `apps/signal`: the Cloudflare Worker used only to connect players.
+- `apps/signal`: the Cloudflare Worker used only to connect players. The networking itself is [`@stefan.inc/game-networking`](https://github.com/smirea/game-networking): a host, peers, a reliable lane for the game and a lossy lane for cursors.
 - `apps/playtest`: the playtest lab, where AI players run the campaign in real browser tabs.
 - `apps/ui`: the SvelteKit SPA. `lib/board` is the 3D board, `lib/hud` the screen around it, `lib/session` the bridge between the actor and the network.
 - `docs/mechanics`: the rules catalogue the engine was built from, and `coverage.md`, which lists what is built, partly built, or missing.

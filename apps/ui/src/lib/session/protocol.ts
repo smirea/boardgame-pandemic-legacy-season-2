@@ -1,5 +1,4 @@
-import type { Command, GameRecord } from "@repo/game";
-import type { StateMsg } from "./sync";
+import type { Command, GameRecord, PublicState } from "@repo/game";
 
 export type Point = { x: number; z: number };
 
@@ -16,10 +15,10 @@ export type SketchMsg =
   | { t: "draw-clear" }
   | { t: "ping"; id: string; player: string; x: number; z: number };
 
+/** The game state itself is not a message: the session mirrors it from the host to every peer. */
 export type Msg =
-  | StateMsg
-  /** A peer that missed a change asks for the whole state. */
-  | { t: "resync" }
+  /** A peer whose link just came up asks for what is drawn on the map. */
+  | { t: "draw-ask" }
   | { t: "command"; command: Command }
   | { t: "rejected"; reason: string }
   /** A peer asks for the host's recording of the game, which only the host keeps. */
@@ -46,20 +45,7 @@ export function parseMsg(raw: unknown): Msg {
   if (!isRecord(raw)) throw new TypeError("message is not an object");
   const ok = (() => {
     switch (raw["t"]) {
-      case "state":
-        return (
-          Number.isInteger(raw["seq"]) &&
-          isRecord(raw["state"]) &&
-          typeof raw["state"]["phase"] === "string" &&
-          isRecord(raw["state"]["world"])
-        );
-      case "patch":
-        return (
-          Number.isInteger(raw["seq"]) &&
-          Array.isArray(raw["patch"]) &&
-          raw["patch"].every((entry) => isRecord(entry) && Array.isArray(entry["p"]))
-        );
-      case "resync":
+      case "draw-ask":
       case "record-ask":
       case "draw-clear":
         return true;
@@ -89,6 +75,13 @@ export function parseMsg(raw: unknown): Msg {
   })();
   if (!ok) throw new TypeError(`malformed ${String(raw["t"])} message`);
   return raw as Msg;
+}
+
+/** A whole state from the host, checked for the parts every screen reads first. */
+export function parseState(raw: unknown): PublicState {
+  if (!isRecord(raw) || typeof raw["phase"] !== "string" || !isRecord(raw["world"]))
+    throw new TypeError("malformed state");
+  return raw as PublicState;
 }
 
 export function parsePresence(raw: unknown): Presence {

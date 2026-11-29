@@ -1,6 +1,6 @@
 import { gameIndexOf, parseRecord, parseSave } from "@repo/game";
 import type { GameRecord, Save } from "@repo/game";
-import { createPeerId, peerId } from "@repo/net";
+import { createPeerId, peerId } from "@stefan.inc/game-networking";
 import { LS } from "../storage";
 import { parseMsg } from "./protocol";
 import type { Stroke } from "./protocol";
