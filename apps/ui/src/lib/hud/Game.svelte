@@ -193,10 +193,25 @@
     gameAudio.stop();
     chatter.stop();
   });
+  // A spectator cannot acknowledge a briefing for the table, so closing it is theirs alone.
+  let briefingRead = $state("");
+  const briefingKey = $derived(JSON.stringify(campaign.briefing));
+  const briefingOpen = $derived(campaign.briefing.length > 0 && briefingRead !== briefingKey);
+  // Once the whole table is done with a reading, each player keeps what it said until they close it themselves. It
+  // is this browser's alone and the game goes on under it.
+  let recap = $state.raw<BriefingEntry[] | null>(null);
+  /** A Legacy reading or its recap holds the table, so turn targeting and pending choices wait until it closes. */
+  const briefingUp = $derived(briefingOpen || recap !== null);
   const monitorChoice = $derived(actionChoices.find((choice) => choice.a === "monitor") ?? null);
-  const canMonitor = $derived(live && Boolean(monitorChoice?.actions.length));
+  const canMonitor = $derived(live && !briefingUp && Boolean(monitorChoice?.actions.length));
   const monitorReason = $derived(
-    live ? (monitorChoice?.reason ?? null) : game ? "Available on your turn during actions" : null,
+    briefingUp
+      ? "Finish the briefing first"
+      : live
+        ? (monitorChoice?.reason ?? null)
+        : game
+          ? "Available on your turn during actions"
+          : null,
   );
   function openScanner() {
     if (canMonitor) {
@@ -212,6 +227,7 @@
   );
   /** A scar being chosen fills every screen, so the whole table sees the card it lands on. */
   const scarOwed = $derived.by(() => {
+    if (briefingUp) return null;
     const pending = playing ? game?.pending[0] : undefined;
     return pending?.t === "scar"
       ? { seat: pending.seat, chooser: pending.seat ?? game!.active }
@@ -219,18 +235,21 @@
   });
   /** A character who died is replaced on a screen of its own, once the table has seen the death. */
   const replacing = $derived.by(() => {
+    if (briefingUp) return null;
     const pending = playing ? game?.pending[0] : undefined;
     return pending?.t === "replace" ? pending.seat : null;
   });
   /** A scar the Legacy deck owes is put to the table first: everyone votes for the character who takes it. */
   const scarVoting = $derived.by(() => {
+    if (briefingUp) return null;
     const pending = playing ? game?.pending[0] : undefined;
     return pending?.t === "scarVote" ? pending : null;
   });
   /** A newly unlocked card waiting to be given to any player's hand, shown over the board once the briefing closes. */
   const awardingCard = $derived.by(() => {
+    if (briefingUp) return null;
     const pending = playing ? game?.pending[0] : undefined;
-    if (pending?.t !== "awardCard" || briefingOpen || recap) return null;
+    if (pending?.t !== "awardCard") return null;
     const card = campaign.playerCards[pending.card];
     return card ? { pending, card } : null;
   });
@@ -316,12 +335,16 @@
     get decides() {
       return decides;
     },
+    get suspended() {
+      return briefingUp;
+    },
     owns,
     send,
     toast,
   });
 
   $effect(() => {
+    if (briefingUp) return;
     // When an action, Lockdown, or pending choice needs cards from a hand, turn the dock to a seat that can answer.
     const pick = choosing.handPick;
     if (pick) {
@@ -423,14 +446,11 @@
   }
 
   function takeBack(city: CityId) {
+    if (briefingUp) return;
     const command = { type: "PLACE_SUPPLY", city, count: -1 } as const;
     if (reject(world, snap.phase, command) === null) send(command);
   }
 
-  // A spectator cannot acknowledge a briefing for the table, so closing it is theirs alone.
-  let briefingRead = $state("");
-  const briefingKey = $derived(JSON.stringify(campaign.briefing));
-  const briefingOpen = $derived(campaign.briefing.length > 0 && briefingRead !== briefingKey);
   const population = new PopulationShow(said.pulse);
   // The spending sheet waits until the population show has played out on the board, then steps aside to a side
   // column only while a player looks at the board.
@@ -441,9 +461,6 @@
   $effect(() => {
     if (snap.phase !== "upkeep") upkeepAsideChosen = false;
   });
-  // Once the whole table is done with a reading, each player keeps what it said until they close it themselves. It
-  // is this browser's alone and the game goes on under it.
-  let recap = $state.raw<BriefingEntry[] | null>(null);
   // A studio scene keeps the recap, since the save it holds has already put the reading away.
   $effect(() =>
     view.register("recap", {
@@ -466,15 +483,15 @@
       lastBriefing = now;
     });
   });
-  /** Anything that covers the board. While one does, Show board lifts it off the table and puts it back. */
   /** Cards a Monitor, a Cautious Approach or a search turned over, in front of the whole table until put away. */
   const revealing = $derived.by(() => {
+    if (briefingUp) return null;
     const pending = playing ? game?.pending[0] : undefined;
     return pending?.t === "reveal" || pending?.t === "search" ? pending : null;
   });
-  const covered = $derived(
-    briefingOpen ||
-      recap !== null ||
+  /** Covers that block the board until closed or stepped aside with Show board (excluding a spectator's beside briefing). */
+  const modalCovered = $derived(
+    (briefingUp && !spectator) ||
       choosingCharacters ||
       snap.phase === "lobby" ||
       snap.phase === "finished" ||
@@ -489,6 +506,8 @@
       revealing !== null ||
       choosing.chooser?.action === "monitor",
   );
+  /** Anything that covers the board. While one does, Show board lifts it off the table and puts it back. */
+  const covered = $derived(briefingOpen || modalCovered);
   $effect(() => {
     const lived = !spectator || announce;
     const quiet = briefingOpen || storyOpen || revealing !== null || recap !== null;
@@ -498,6 +517,12 @@
   let peeking = $state(false);
   $effect(() => {
     if (!covered) peeking = false;
+  });
+  $effect(() => {
+    if (modalCovered && !peeking) {
+      hoveredCards = [];
+      pointedSeat = null;
+    }
   });
   // The closing dialog keeps what it said while it fades, so its objectives are still there to fly to the board.
   let shownBriefing = $state.raw(untrack(() => campaign.briefing));
@@ -717,6 +742,7 @@
       !up ||
       !game ||
       game.outcome ||
+      briefingUp ||
       admin.deck !== null ||
       show.playing ||
       fate.playing ||
@@ -834,7 +860,9 @@
   });
   setContext("epidemic-wearing-off", () => campaign.rules.includes("epidemicFromStorage"));
   setContext("campaign", () => campaign);
+  const NO_HOVERED: { cities: CityId[]; seats: SeatId[] } = { cities: [], seats: [] };
   const hoveredTargets = $derived.by(() => {
+    if ((modalCovered && !peeking) || !hoveredCards.length) return NO_HOVERED;
     const targets = hoveredCards.map((card) => cardTargets(world, snap.phase, card));
     return {
       cities: [...new Set(targets.flatMap((target) => target.cities))],
@@ -932,7 +960,7 @@
       return solo;
     },
     litPawn: (seat) =>
-      pointedSeat === seat ||
+      ((!modalCovered || peeking) && pointedSeat === seat) ||
       choosing.targeting?.pawn === seat ||
       (choosing.targeting?.pawns?.has(seat) ?? false),
     pickablePawn: (seat) => choosing.targeting?.pawns?.has(seat) ?? false,
@@ -1028,7 +1056,7 @@
         count={admin.count}
         left={admin.left}
         task={admin.task}
-        action={admin.action}
+        action={briefingUp ? null : admin.action}
         name={admin.seat ? seatName(world, admin.seat) : null}
         color={admin.seat ? seatColor(admin.seat) : "#f4e8cd"}
         epidemic={admin.epidemic !== null}
@@ -1053,6 +1081,7 @@
         {live}
         {canAct}
         {owns}
+        suspended={briefingUp}
         aiming={choosing.targeting?.a ??
           choosing.handPick?.a ??
           choosing.dockChoice?.a ??
@@ -1096,7 +1125,7 @@
               {world}
               name={seatName(world, seat)}
               color={seatColor(seat)}
-              selected={viewing === seat}
+              selected={(!briefingUp || peeking) && viewing === seat}
               showHand={seat !== dockSeat}
               arriving={hiddenCards}
               acting={snap.phase === "playing.actions"}
@@ -1544,6 +1573,7 @@
         {canAct}
         player={session.player}
         {spectator}
+        suspended={briefingUp}
         {owns}
         seat={dockSeat!}
         home={home!}
@@ -1601,7 +1631,7 @@
   {#if game}
     <CardFlights
       reveals={admin.turn.reveals}
-      epidemic={admin.epidemic}
+      epidemic={briefingUp ? null : admin.epidemic}
       canStart={canAct && !spectator}
       onstart={admin.start}
       onlanded={(key) => {

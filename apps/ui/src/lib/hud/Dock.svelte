@@ -86,6 +86,8 @@
     /** This browser's player, who votes to go on to game end. */
     player: PlayerId;
     spectator?: boolean;
+    /** True while a Legacy reading or its recap holds the table, so turn prompts and card choices wait. */
+    suspended?: boolean;
   };
 
   let {
@@ -115,6 +117,7 @@
     arriving = new Set(),
     player,
     spectator = false,
+    suspended = false,
   }: Props = $props();
 
   const world = $derived(snap.world);
@@ -174,7 +177,7 @@
 
   const benched = $derived(freeAbilities.characters.filter((entry) => !entry.seated).length);
 
-  const pending = $derived(game.pending[0]);
+  const pending = $derived(suspended ? undefined : game.pending[0]);
   // An Epidemic is started from its card beside the deck and its steps follow on the Epidemic's own panel, so the
   // slip beside the hand only speaks up for what can be played into it.
   const epidemicStep = $derived(
@@ -182,7 +185,10 @@
   );
   // In the action step of this browser's own turn, the Actions panel offers Lockdown.
   const lockableHere = $derived(
-    onlockdown && snap.phase.startsWith("playing") && !(canAct && snap.phase === "playing.actions")
+    !suspended &&
+      onlockdown &&
+      snap.phase.startsWith("playing") &&
+      !(canAct && snap.phase === "playing.actions")
       ? lockdownOffers(world, snap.phase, owns).filter((card) => card.ready)
       : [],
   );
@@ -212,6 +218,7 @@
     skipFree = false;
   });
   function confirmSupply() {
+    if (suspended) return;
     if (freeAbilities.rows.length > 0 && !skipFree) {
       skipFree = true;
       return;
@@ -222,10 +229,12 @@
   const fanAngle = (index: number) =>
     (index - (handCards.length - 1) / 2) * Math.min(4.5, 22 / handCards.length);
   const mustDiscard = $derived(
-    owns(seat) && decides.some((decide) => decide.d === "discard" && decide.seat === seat),
+    !suspended && owns(seat) && decides.some((decide) => decide.d === "discard" && decide.seat === seat),
   );
   const playable = $derived(
-    new Set(plays.filter((option) => option.seat === seat).map((option) => option.card)),
+    suspended
+      ? new Set<CardId>()
+      : new Set(plays.filter((option) => option.seat === seat).map((option) => option.card)),
   );
   // Pending decisions where the player picks a card directly from hand (cordon, shield, guard, giveCard).
   const pendingHandKind = $derived(
@@ -299,18 +308,20 @@
   // Card-discard / card-give decisions are answered by clicking a card in hand; the slip keeps only non-card choices (such as Skip).
   const answeredOnTable = $derived(Boolean(pending && ANSWERED_ON_TABLE.has(pending.t) && owns(decider)));
   const choices = $derived(
-    decides.filter((decide) => {
-      if (decide.d === "discard" || answeredOnTable) return false;
-      if (
-        decide.d === "shield" ||
-        decide.d === "brokenLink" ||
-        decide.d === "guard" ||
-        decide.d === "giveCard"
-      )
-        return false;
-      if (epidemicStep && decide.d === "skip") return false;
-      return owns(decider);
-    }),
+    suspended
+      ? []
+      : decides.filter((decide) => {
+          if (decide.d === "discard" || answeredOnTable) return false;
+          if (
+            decide.d === "shield" ||
+            decide.d === "brokenLink" ||
+            decide.d === "guard" ||
+            decide.d === "giveCard"
+          )
+            return false;
+          if (epidemicStep && decide.d === "skip") return false;
+          return owns(decider);
+        }),
   );
   const giveRecipients = $derived(
     pickedGiveCard
@@ -333,7 +344,9 @@
     }
   }
   const overLimit = $derived(
-    game.seats.filter((other) => game.players[other]!.hand.length > handLimit(world, other)),
+    suspended
+      ? []
+      : game.seats.filter((other) => game.players[other]!.hand.length > handLimit(world, other)),
   );
   // The hand limit waits until both cards of a draw are in hand, so being over it does not always mean discarding now.
   const discarding = $derived(
@@ -361,6 +374,7 @@
   const picked = $derived(draft ?? game.pickedEvents);
 
   function toggleEvent(card: CardId) {
+    if (suspended) return;
     const next = picked.includes(card) ? picked.filter((id) => id !== card) : [...picked, card];
     if (next.length > eventsNeeded) return;
     draft = next.length === eventsNeeded ? null : next;
@@ -477,6 +491,7 @@
                           {#if purchase}
                             <button
                               class="give"
+                              disabled={suspended}
                               onclick={() => {
                                 characterVoice.playFor(character, "upgrade", { priority: "ui" });
                                 send({ type: "PURCHASE", purchase });
@@ -493,13 +508,15 @@
             </div>
           </details>
         {/if}
-        <button onclick={() => send({ type: "AUTO_SUPPLY" })} data-testid="auto-supply"
-          >Spread the rest evenly</button
+        <button
+          disabled={suspended}
+          onclick={() => send({ type: "AUTO_SUPPLY" })}
+          data-testid="auto-supply">Spread the rest evenly</button
         >
         <button
           class="primary"
           class:warn-skip={skipFree}
-          disabled={game.stockpile > 0}
+          disabled={suspended || game.stockpile > 0}
           onclick={confirmSupply}
           data-testid="confirm-supply"
         >
@@ -566,7 +583,7 @@
         {/if}
         <button
           class="primary"
-          disabled={picked.length !== eventsNeeded}
+          disabled={suspended || picked.length !== eventsNeeded}
           onclick={() => send({ type: "CONFIRM_EVENTS" })}
           data-testid="confirm-events">Deal and begin</button
         >
@@ -582,7 +599,7 @@
             tally="ready"
             voters={endVoters}
             on={ended.includes(player)}
-            disabled={spectator || !seatedHere}
+            disabled={suspended || spectator || !seatedHere}
             onclick={() => send({ type: "CONTINUE", player, done: !ended.includes(player) })}
             testid="continue"
           />
@@ -652,7 +669,7 @@
                     ? () => clickPendingHandCard(card.id)
                     : playable.has(card.id)
                       ? () => onplaycard(seat, card.id)
-                      : card.kind === "produce" && onproducecard
+                      : !suspended && card.kind === "produce" && onproducecard
                         ? () => onproducecard(seat, card.id)
                         : undefined}
               <div
