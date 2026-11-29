@@ -53,7 +53,13 @@ export type CityView = {
   /** How many times a card that takes several places has picked this one so far. */
   picks: number;
   /** The city's Infection cards and its chance of being hit in the next Infect step, while a game is played. */
-  infection: { odds: number; hollow: number | null; inDeck: number; discarded: number } | null;
+  infection: {
+    odds: number;
+    hollow: number | null;
+    inDeck: number;
+    discarded: number;
+    gameEnd: number;
+  } | null;
   /** Where the city's player cards are, while a game is played. */
   cards: PlayerCardsAt | null;
   /** The city's Infection cards across the campaign: still in the deck or its discard pile, and inoculated. */

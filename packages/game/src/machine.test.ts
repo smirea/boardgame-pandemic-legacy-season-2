@@ -25,6 +25,7 @@ import { applyUnlock, closeGame, newCampaign, openSeal, readLegacy, score } from
 import type { Purchase } from "./legacy";
 import { newTable, tablePlayers } from "./table";
 import { campaignAt, canonicalSave } from "./scenarios";
+import canonicalRaw from "./canonical-save.json";
 import { violations } from "./invariants";
 import type { Character, Game, World } from "./state";
 import {
@@ -2416,10 +2417,166 @@ test("the Pearl lab (door 22) opens on the first arrival at Lake Baikal only onc
 });
 
 test("the canonical save loads in this build, at the September lobby with no invariant broken", () => {
+  expect(violations(canonicalRaw.world as unknown as World, new Map())).toEqual([]);
   const save = canonicalSave();
   expect(save.phase).toBe("lobby");
   expect(save.world.campaign.month).toBe(9);
   expect(violations(save.world, new Map())).toEqual([]);
+});
+
+test("reconning East Asia from the canonical save places Jakarta's Player card in discard and Infection card at Game End", () => {
+  const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
+  send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
+  send(actor, { type: "AUTO_SUPPLY" });
+  send(actor, { type: "CONFIRM_SUPPLY" });
+  while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
+  send(actor, { type: "CONFIRM_EVENTS" });
+  expect(phase(actor)).toBe("playing.actions");
+
+  const save = structuredClone({ v: 1 as const, phase: phase(actor), world: worldOf(actor) });
+  const game = save.world.game!;
+  // Seat 3 (Anki) has neither Outrider nor Xenophobia, so East Asia's Recon costs the printed 5 unique black cards.
+  const seat = C;
+  game.active = seat;
+  game.actionsLeft = 4;
+  game.pending = [];
+  const active = game.players[seat]!;
+  active.location = city("kolkata");
+  game.playerDiscard.push(...active.hand.splice(0));
+  const fiveBlack = ["istanbul", "tripoli", "cairo", "baghdad", "riyadh"].map((id) => {
+    const card = cityCards(save.world, id)[0]!;
+    for (const other of game.seats)
+      game.players[other]!.hand = game.players[other]!.hand.filter((entry) => entry !== card);
+    game.playerDeck.order = game.playerDeck.order.filter((entry) => entry !== card);
+    game.playerDiscard = game.playerDiscard.filter((entry) => entry !== card);
+    save.world.campaign.stored.player = save.world.campaign.stored.player.filter(
+      (entry) => entry !== card,
+    );
+    active.hand.push(card);
+    return card;
+  });
+  // Keep playerDeck piles consistent with order after moving five cards to hand.
+  game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 0 }];
+
+  const live = createGameActor({ seed: 7, save }).start();
+  send(live, {
+    type: "ACTION",
+    seat,
+    action: { a: "recon", route: "hidden:east-asia", cards: fiveBlack },
+  });
+
+  const world = worldOf(live);
+  const jakartaPlayer = cityCards(world, "jakarta");
+  const jakartaInfection = infectionCards(world, "jakarta");
+  expect(jakartaPlayer).toHaveLength(1);
+  expect(jakartaInfection).toHaveLength(1);
+  expect(world.game!.playerDiscard).toContain(jakartaPlayer[0]!);
+  expect(world.game!.gameEndArea).toContain(jakartaInfection[0]!);
+  const card = world.campaign.playerCards[jakartaPlayer[0]!]!;
+  expect(card.kind === "city" && card.search[0]?.result).toEqual({
+    t: "companion",
+    companion: "builder",
+  });
+  expect(cityCards(world, "utopia")).toHaveLength(1);
+  expect(infectionCards(world, "utopia", 8)).toHaveLength(8);
+  expect(violations(world, new Map())).toEqual([]);
+});
+
+test("parseSave repairs cities whose printed cards were omitted without resurrecting destroyed Infection cards or Door 21's Frankfurt", () => {
+  const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
+  send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
+  send(actor, { type: "AUTO_SUPPLY" });
+  send(actor, { type: "CONFIRM_SUPPLY" });
+  while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
+  send(actor, { type: "CONFIRM_EVENTS" });
+
+  // Simulate a live campaign branched from the broken canonical save after reconning East Asia.
+  const broken = structuredClone({ v: 1 as const, phase: phase(actor), world: worldOf(actor) });
+  const omitted = new Set(
+    pack.cities
+      .filter((entry) => entry.region === "east-asia" || entry.id === city("utopia"))
+      .map((entry) => entry.id),
+  );
+  for (const [id, card] of Object.entries(broken.world.campaign.playerCards))
+    if (card.kind === "city" && omitted.has(card.city))
+      delete broken.world.campaign.playerCards[id as CardId];
+  for (const [id, card] of Object.entries(broken.world.campaign.infectionCards))
+    if (card.kind === "city" && omitted.has(card.city))
+      delete broken.world.campaign.infectionCards[id as CardId];
+  openSeal(broken.world, { t: "package", id: 3 }, false, broken.world.game!.active);
+  expect(broken.world.game!.connectedThisGame).toContain(city("jakarta"));
+
+  const repaired = parseSave(broken);
+  const jakartaPlayer = cityCards(repaired.world, "jakarta");
+  const jakartaInfection = infectionCards(repaired.world, "jakarta");
+  expect(jakartaPlayer).toHaveLength(1);
+  expect(jakartaInfection).toHaveLength(1);
+  expect(repaired.world.game!.playerDiscard).toContain(jakartaPlayer[0]!);
+  expect(repaired.world.game!.gameEndArea).toContain(jakartaInfection[0]!);
+  const jCard = repaired.world.campaign.playerCards[jakartaPlayer[0]!]!;
+  expect(jCard.kind === "city" && jCard.search[0]?.result).toEqual({
+    t: "companion",
+    companion: "builder",
+  });
+
+  for (const entry of pack.cities.filter((c) => c.region === "east-asia" && c.id !== city("jakarta"))) {
+    const p = cityCards(repaired.world, entry.id);
+    const i = infectionCards(repaired.world, entry.id);
+    expect(p).toHaveLength(1);
+    expect(i).toHaveLength(1);
+    expect(repaired.world.game!.playerDiscard).not.toContain(p[0]!);
+    expect(repaired.world.game!.gameEndArea).not.toContain(i[0]!);
+  }
+  expect(cityCards(repaired.world, "utopia")).toHaveLength(1);
+  expect(infectionCards(repaired.world, "utopia", 8)).toHaveLength(8);
+  for (const purged of ["cairo", "santiago", "tehran"])
+    expect(infectionCards(repaired.world, purged)).toHaveLength(0);
+  expect(violations(repaired.world, new Map())).toEqual([]);
+
+  // Connecting another East Asia city after repair puts its Player card in discard and Infection card at Game End.
+  const next = structuredClone(repaired);
+  const seat = next.world.game!.active;
+  next.world.game!.pending = [];
+  next.world.game!.players[seat]!.location = city("jakarta");
+  next.world.game!.players[seat]!.supplies = 4;
+  const connected = createGameActor({ seed: 7, save: next }).start();
+  send(connected, { type: "ACTION", seat, action: { a: "chartLane", to: city("bangkok") } });
+  const bangkokPlayer = cityCards(worldOf(connected), "bangkok")[0]!;
+  const bangkokInfection = infectionCards(worldOf(connected), "bangkok")[0]!;
+  expect(worldOf(connected).game!.playerDiscard).toContain(bangkokPlayer);
+  expect(worldOf(connected).game!.gameEndArea).toContain(bangkokInfection);
+  expect(violations(worldOf(connected), new Map())).toEqual([]);
+
+  // A city already on the grid in setup.supply waits for setup to deal its cards instead of duplicating them.
+  const setupBroken = structuredClone(canonicalSave());
+  openSeal(setupBroken.world, { t: "package", id: 3 }, true);
+  for (const [id, card] of Object.entries(setupBroken.world.campaign.playerCards))
+    if (card.kind === "city" && omitted.has(card.city))
+      delete setupBroken.world.campaign.playerCards[id as CardId];
+  for (const [id, card] of Object.entries(setupBroken.world.campaign.infectionCards))
+    if (card.kind === "city" && omitted.has(card.city))
+      delete setupBroken.world.campaign.infectionCards[id as CardId];
+  const setupActor = createGameActor({ seed: 7, save: setupBroken }).start();
+  send(setupActor, { type: "START_GAME", seating: worldOf(setupActor).campaign.seating });
+  const repairedSetup = parseSave(
+    structuredClone({ v: 1 as const, phase: phase(setupActor), world: worldOf(setupActor) }),
+  );
+  expect(repairedSetup.world.game!.playerDiscard).toEqual([]);
+  expect(repairedSetup.world.game!.gameEndArea).toEqual([]);
+  const resumedSetup = createGameActor({ seed: 7, save: repairedSetup }).start();
+  send(resumedSetup, { type: "AUTO_SUPPLY" });
+  send(resumedSetup, { type: "CONFIRM_SUPPLY" });
+  while (phase(resumedSetup) === "setup.infect") send(resumedSetup, { type: "INFECT" });
+  send(resumedSetup, { type: "CONFIRM_EVENTS" });
+  expect(violations(worldOf(resumedSetup), new Map())).toEqual([]);
+
+  // Door 21's destroyed Frankfurt keeps zero Player and Infection cards across parseSave.
+  const destroyedSave = campaignAt(6);
+  openSeal(destroyedSave.world, { t: "door", id: "21" }, true);
+  const afterDestroy = parseSave(structuredClone(destroyedSave));
+  expect(cityCards(afterDestroy.world, "frankfurt")).toHaveLength(0);
+  expect(infectionCards(afterDestroy.world, "frankfurt")).toHaveLength(0);
+  expect(violations(afterDestroy.world, new Map())).toEqual([]);
 });
 
 test("only the North America recon completes the January objective", () => {

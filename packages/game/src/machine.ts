@@ -37,9 +37,11 @@ import {
   checkRefund,
   closeGame,
   createCharacter,
+  missingCardCities,
   newCampaign,
   readLegacy,
   refundPurchase,
+  repairMissingCityCards,
   resolveGameEnd,
 } from "./legacy";
 import type { Decide, Play } from "./plays";
@@ -1133,7 +1135,11 @@ export function parseSave(raw: unknown): Save {
     )
       throw new Error("That is not a campaign save from this build");
   }
-  return save as Save;
+  const valid = save as Save;
+  if (missingCardCities(valid.world.campaign).length === 0) return valid;
+  return produce(valid, (draft) => {
+    repairMissingCityCards(draft.world, draft.phase);
+  });
 }
 
 /**

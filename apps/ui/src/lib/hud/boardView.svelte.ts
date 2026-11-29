@@ -158,6 +158,7 @@ export function createBoardView(source: BoardSource): BoardView {
                         0,
                       ),
                       discarded: info.infection.discard[city.id] ?? 0,
+                      gameEnd: info.infection.gameEnd[city.id] ?? 0,
                     }
                   : null,
               cards:
