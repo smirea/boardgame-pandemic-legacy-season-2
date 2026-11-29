@@ -70,6 +70,8 @@
     dimmed?: boolean;
     focusable?: boolean;
     small?: boolean;
+    label?: string;
+    pressed?: boolean;
     /** Overrides live deck copy counts for a city card (used by debug showcases). */
     copies?: CityCardCopies;
     /** Overrides Door R / 55 "2-It's wearing off" sticker on Epidemic cards. */
@@ -86,6 +88,8 @@
     dimmed = false,
     focusable = false,
     small = false,
+    label,
+    pressed,
     copies,
     wearingOff,
     scratch,
@@ -556,8 +560,9 @@
   class:selected
   class:dimmed
   class:focus-only={!onclick && focusable}
+  aria-label={label}
   aria-disabled={!onclick && !focusable ? "true" : undefined}
-  aria-pressed={selected ? "true" : undefined}
+  aria-pressed={pressed !== undefined ? (pressed ? "true" : "false") : selected ? "true" : undefined}
   tabindex={onclick || focusable ? 0 : -1}
   data-card={card.id}
   data-original-active={showingOriginal}

@@ -12,9 +12,14 @@
 
   const hoverCard = getContext<((card: CardId | null) => void) | undefined>("card-hover");
 
-  type Props = { card: InfectionCard; onclick?: () => void };
+  type Props = {
+    card: InfectionCard;
+    onclick?: () => void;
+    label?: string;
+    pressed?: boolean;
+  };
 
-  let { card, onclick }: Props = $props();
+  let { card, onclick, label, pressed }: Props = $props();
 
   const city = $derived(card.kind === "city" ? cityDef(card.city) : null);
   const accent = $derived(city ? CITY_COLOR[city.color ?? "haven"] : "#8f74ad");
@@ -45,10 +50,13 @@
   }))}
 >
   <button
+    type="button"
     class="card"
     data-card={card.id}
     data-original-active={originals.held && Boolean(originalScan)}
     style:--accent={accent}
+    aria-label={label}
+    aria-pressed={pressed}
     disabled={!onclick}
     {onclick}
     onfocus={() => hoverCard?.(card.id)}

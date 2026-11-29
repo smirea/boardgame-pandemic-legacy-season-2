@@ -3,6 +3,7 @@
   import { reject, tablePlayers } from "@repo/game";
   import type { CharacterId, Command, PlayerId, PublicState } from "@repo/game";
   import { cityColor } from "#lib/board/CityMarker.svelte";
+  import Glyph from "#lib/board/Glyph.svelte";
   import { characterVoice } from "#lib/characters/voice.svelte.ts";
   import { flip } from "svelte/animate";
   import { fly } from "svelte/transition";
@@ -10,8 +11,9 @@
   import { REASON } from "./populationShow.svelte.ts";
   import Portrait from "./Portrait.svelte";
   import UpkeepAbilities from "./UpkeepAbilities.svelte";
-  import { purchaseName, purchaseTarget, shopOf } from "./upkeepShop.ts";
-  import type { SectionId, ShopTarget } from "./upkeepShop.ts";
+  import UpkeepCardShop from "./UpkeepCardShop.svelte";
+  import { purchaseName, purchaseTarget, shopOf, upkeepResources } from "./upkeepShop.ts";
+  import type { SectionId, ShopTarget, UpkeepResource } from "./upkeepShop.ts";
   import { keep } from "./viewState.ts";
   import VoteButton from "./VoteButton.svelte";
   import { tableVoters, waitingOn } from "./voters.ts";
@@ -35,6 +37,9 @@
   const outcome = $derived(game.outcome);
 
   const shop = $derived(shopOf(world));
+  const resources = $derived(upkeepResources(world));
+  const hasResources = $derived(resources.permanent.length > 0 || resources.upgrades.length > 0);
+  let hoveredResource = $state<string | null>(null);
   let picked = $state<SectionId | null>(null);
   keep(
     "upkeep",
@@ -49,6 +54,9 @@
       shop.find((entry) => buyable(entry.id) > 0) ??
       shop[0] ??
       null,
+  );
+  const isCardShop = $derived(
+    section?.id === "cityCards" || section?.id === "infectionCards",
   );
 
   const spent = $derived(upkeep.bought.reduce((sum, entry) => sum + entry.units, 0));
@@ -89,6 +97,42 @@
   </span>
 {/snippet}
 
+{#snippet resourceChip(item: UpkeepResource)}
+  <span class="resource-wrap">
+    <button
+      type="button"
+      class="resource"
+      class:on={section?.id === item.section}
+      class:empty={item.left === 0}
+      aria-label={item.ariaLabel}
+      data-resource={item.key}
+      data-ping={`upkeep-resource:${item.key}`}
+      onclick={() => (picked = item.section)}
+      onpointerenter={() => (hoveredResource = item.key)}
+      onpointerleave={() => {
+        if (hoveredResource === item.key) hoveredResource = null;
+      }}
+      onfocus={() => (hoveredResource = item.key)}
+      onblur={() => {
+        if (hoveredResource === item.key) hoveredResource = null;
+      }}
+    >
+      {#if item.glyph === "ability"}
+        <svg class="ability-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 1.5 9.9 5.6 14.5 6.2 11.1 9.3 12 13.8 8 11.6 4 13.8 4.9 9.3 1.5 6.2 6.1 5.6Z" />
+        </svg>
+      {:else}
+        <Glyph glyph={item.glyph} color={item.color} />
+      {/if}
+      <strong class="resource-count">{item.left}</strong>
+      <span>{item.label}</span>
+    </button>
+    {#if hoveredResource === item.key}
+      <span class="resource-tip" role="tooltip">{item.detail}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <div
   class="upkeep"
   class:aside
@@ -106,6 +150,39 @@
       <h1 class:won={outcome?.won}>{outcome?.won ? "Victory" : "Defeat"}</h1>
       <p>{outcome?.reason}</p>
     </div>
+    {#if !aside && hasResources}
+      <div
+        class="resources"
+        role="group"
+        aria-label="Available campaign resources"
+        data-testid="upkeep-resources"
+        {@attach feedback("Available resources", () => ({
+          permanent: resources.permanent.map((item) => ({ key: item.key, left: item.left })),
+          upgrades: resources.upgrades.map((item) => ({ key: item.key, left: item.left })),
+        }))}
+      >
+        {#if resources.permanent.length}
+          <div class="resource-group">
+            <small class="resource-kicker">Permanent</small>
+            <div class="resource-row">
+              {#each resources.permanent as item (item.key)}
+                {@render resourceChip(item)}
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if resources.upgrades.length}
+          <div class="resource-group">
+            <small class="resource-kicker">Upgrades</small>
+            <div class="resource-row">
+              {#each resources.upgrades as item (item.key)}
+                {@render resourceChip(item)}
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
     <div
       class="budget"
       {@attach feedback("Production units", () => ({ left: upkeep.units, spent }))}
@@ -177,7 +254,7 @@
             role="tab"
             aria-selected={entry.id === section.id}
             class:on={entry.id === section.id}
-            class:empty={open === 0}
+            class:empty={open === 0 && entry.placed === 0}
             onclick={() => (picked = entry.id)}
             data-section={entry.id}
             data-ping={`upkeep-section:${entry.id}`}
@@ -185,7 +262,9 @@
             <b>{entry.title}</b>
             <small
               >{open === 0
-                ? "Nothing now"
+                ? entry.placed > 0
+                  ? `${entry.placed} placed`
+                  : "Nothing now"
                 : entry.items.length > 1
                   ? `${open} on offer`
                   : "Open"}</small
@@ -196,10 +275,20 @@
       <div
         class="items"
         class:abilities={section.id === "abilities"}
+        class:card-shop={isCardShop}
         role="tabpanel"
         aria-label={section.title}
         data-ping-fallback={`upkeep-section:${section.id} upkeep:panel`}
-        {@attach feedback(section.title, () => section)}
+        {@attach feedback(section.title, () =>
+          isCardShop
+            ? {
+                id: section.id,
+                title: section.title,
+                offers: section.items.map((item) => ({ key: item.key, left: item.left })),
+                placed: section.placed,
+              }
+            : section,
+        )}
       >
         {#if section.id === "abilities"}
           <UpkeepAbilities
@@ -210,6 +299,15 @@
             {send}
             onbuy={buy}
           />
+        {:else if section.id === "cityCards" || section.id === "infectionCards"}
+          {#key section.id}
+            <UpkeepCardShop
+              {world}
+              kind={section.id === "cityCards" ? "cityImprovement" : "infectionImprovement"}
+              {canSpend}
+              {send}
+            />
+          {/key}
         {:else}
           <p class="blurb">{section.blurb}</p>
           <div class="grid">
@@ -222,8 +320,7 @@
               >
                 <div class="head">
                   <b>{item.name}</b>
-                  {#if item.left !== null && item.left > 1}<small class="left">×{item.left}</small
-                    >{/if}
+                  {#if item.left !== null}<small class="left">×{item.left}</small>{/if}
                   {@render pips(item.cost)}
                 </div>
                 <p class="text">{item.text}</p>
@@ -374,10 +471,12 @@
   }
 
   header {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex: none;
     align-items: center;
-    gap: 1.4rem;
+    gap: 1.2rem;
     padding-bottom: 0.8rem;
     border-bottom: 1px solid var(--line);
   }
@@ -385,6 +484,158 @@
   .aside header {
     flex-wrap: wrap;
     gap: 0.6rem;
+  }
+
+  .title {
+    flex: none;
+  }
+
+  .resources {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 0.9rem;
+    min-width: 0;
+  }
+
+  .resource-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+  }
+
+  .resource-group + .resource-group {
+    padding-left: 0.85rem;
+    border-left: 1px solid var(--line);
+  }
+
+  .resource-kicker {
+    color: var(--muted);
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  .resource-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .resource-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .resource {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.48rem;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--wash);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.78rem;
+    line-height: 1.15;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      background 140ms ease,
+      opacity 140ms ease;
+  }
+
+  .resource:hover {
+    border-color: var(--line-strong);
+    background: rgb(231 220 198 / 0.1);
+  }
+
+  .resource.on {
+    border-color: rgb(232 137 43 / 0.65);
+    background: rgb(232 137 43 / 0.12);
+  }
+
+  .resource.empty {
+    color: var(--muted);
+    opacity: 0.6;
+  }
+
+  .resource-count {
+    color: var(--unit);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .resource.empty .resource-count {
+    color: var(--muted);
+  }
+
+  .resource span {
+    color: var(--muted);
+  }
+
+  .resource.on span {
+    color: var(--ink);
+  }
+
+  .resource :global(.glyph) {
+    color: var(--ink);
+  }
+
+  .resource :global(.glyph.center) {
+    width: 0.72rem;
+    height: 0.72rem;
+  }
+
+  .resource :global(.glyph.tower) {
+    width: 0.6rem;
+    height: 0.8rem;
+  }
+
+  .resource :global(.glyph.shelter) {
+    width: 0.78rem;
+    height: 0.42rem;
+  }
+
+  .resource :global(.glyph.card) {
+    width: 0.52rem;
+    height: 0.74rem;
+  }
+
+  .resource :global(.glyph.infection) {
+    width: 0.74rem;
+    height: 0.52rem;
+  }
+
+  .ability-icon {
+    flex: none;
+    width: 0.76rem;
+    height: 0.76rem;
+    fill: currentColor;
+  }
+
+  .resource-tip {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    z-index: 5;
+    width: max-content;
+    max-width: 22rem;
+    padding: 0.35rem 0.58rem;
+    border-radius: 2px;
+    background: var(--slip);
+    box-shadow: var(--slip-shadow);
+    color: var(--slip-ink);
+    font-size: 0.75rem;
+    line-height: 1.3;
+    white-space: normal;
+    pointer-events: none;
   }
 
   h1 {
@@ -649,7 +900,8 @@
     scrollbar-width: thin;
   }
 
-  .items.abilities {
+  .items.abilities,
+  .items.card-shop {
     padding: 0;
     overflow: hidden;
   }
@@ -694,7 +946,6 @@
       white-space: nowrap;
     }
   }
-
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
