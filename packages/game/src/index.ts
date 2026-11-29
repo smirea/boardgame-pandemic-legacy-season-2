@@ -19,7 +19,7 @@ export {
 export type { Decide, Play } from "./plays";
 export { playDetail } from "./plays";
 export { REVEAL_COUNT, revealDone, revealOutcome, revealPick } from "./reveal";
-export type { Purchase } from "./legacy";
+export type { Purchase, ScoreBreakdown, ScoreTier } from "./legacy";
 export type {
   DossierSlot,
   DossierView,
@@ -51,7 +51,9 @@ export {
   productionUnits,
   purchaseCost,
   readLegacy,
+  SCORE_TIERS,
   score,
+  scoreBreakdown,
   ending,
 } from "./legacy";
 export { createGame } from "./flow";
@@ -134,8 +136,14 @@ export {
 } from "./helpers";
 export { freeCharacters, scarCandidates, scarTargets } from "./flow";
 export { botCommand } from "./bot";
-export { campaignAt, legacyQuestions, readingFrom, scenarios } from "./scenarios";
-export type { LegacyQuestion, ReadingChoices } from "./scenarios";
+export {
+  campaignAt,
+  finishedCampaign,
+  legacyQuestions,
+  readingFrom,
+  scenarios,
+} from "./scenarios";
+export type { FinaleOptions, LegacyQuestion, ReadingChoices } from "./scenarios";
 export { give, searchAt, showReveals, stackInfection } from "./testkit";
 export type {
   GameNotes,

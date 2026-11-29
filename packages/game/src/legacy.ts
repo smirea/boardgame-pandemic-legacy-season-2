@@ -476,19 +476,20 @@ export function readCard(world: World, card: LegacyCardDef) {
   }
 }
 
-/** Reads Legacy cards in order until one halts. `won` is only known for cards read at game end. */
-export function readLegacy(world: World, phase: "setup" | "gameEnd", won?: boolean) {
+/** Reads Legacy cards in order until one halts. `won` is only known for cards read at game end or campaign finale. */
+export function readLegacy(world: World, phase: "setup" | "gameEnd" | "finale", won?: boolean) {
   const campaign = world.campaign;
   if (campaign.month === 0) return;
   const halt = campaign.legacyHalt;
   if (phase === "setup" && halt && (halt.kind !== "stop" || halt.month >= campaign.month)) return;
-  if (phase === "gameEnd") {
-    if (halt?.kind === "finale" && !(won || campaign.attempt === 2)) return;
-    if (halt?.kind !== "pause" && halt?.kind !== "finale") return;
-  }
+  if (phase === "gameEnd" && halt?.kind !== "pause") return;
+  if (phase === "finale" && (halt?.kind !== "finale" || !(won || campaign.attempt === 2))) return;
   for (;;) {
     const card = pack.legacyDeck[campaign.legacyIndex];
-    if (!card || card.month > campaign.month) return;
+    if (!card || card.month > campaign.month) {
+      if (campaign.legacyIndex >= pack.legacyDeck.length) campaign.legacyHalt = null;
+      return;
+    }
     readCard(world, card);
     if (card.halt) {
       campaign.legacyHalt = { kind: card.halt, month: campaign.month };
@@ -869,6 +870,12 @@ export function closeGame(world: World) {
   if (campaign.month === 0) {
     // The prologue repeats until the players choose to begin.
   } else if (won || campaign.attempt === 2) {
+    if (campaign.month === 12) {
+      // 12-05 is drawn after Step 4 of Game End once December's result and final spending are locked in.
+      readLegacy(world, "finale", won);
+      // The Campaign End ceremony presents 12-05..12-13 directly rather than Unboxing stowing them into trash.
+      campaign.briefing = [];
+    }
     campaign.month += 1;
     campaign.attempt = 1;
   } else {
@@ -885,52 +892,172 @@ export function closeGame(world: World) {
 
 export const campaignOver = (campaign: Campaign) => campaign.month > 12;
 
-const BRACKETS = [
-  { min: 851, label: "851 and above", delivered: "12-11", notDelivered: "12-09" },
-  { min: 701, label: "701 to 850", delivered: "12-11", notDelivered: "12-09" },
-  { min: 551, label: "551 to 700", delivered: "12-12", notDelivered: "12-10" },
-  { min: 401, label: "401 to 550", delivered: "12-12", notDelivered: "12-10" },
+export type ScoreTier = {
+  /** 0 = highest (851+), 4 = lowest (400 and below). */
+  readonly index: number;
+  readonly min: number;
+  readonly max: number;
+  readonly label: string;
+  readonly short: string;
+  readonly delivered: "12-11" | "12-12";
+  readonly notDelivered: "12-09" | "12-10";
+  readonly side: "a" | "b";
+};
+
+export const SCORE_TIERS: readonly ScoreTier[] = [
   {
-    min: Number.NEGATIVE_INFINITY,
-    label: "400 and below",
+    index: 0,
+    min: 851,
+    max: Number.POSITIVE_INFINITY,
+    label: "851 and above",
+    short: "851+",
+    delivered: "12-11",
+    notDelivered: "12-09",
+    side: "b",
+  },
+  {
+    index: 1,
+    min: 701,
+    max: 850,
+    label: "701 to 850",
+    short: "701–850",
+    delivered: "12-11",
+    notDelivered: "12-09",
+    side: "b",
+  },
+  {
+    index: 2,
+    min: 551,
+    max: 700,
+    label: "551 to 700",
+    short: "551–700",
     delivered: "12-12",
     notDelivered: "12-10",
+    side: "a",
+  },
+  {
+    index: 3,
+    min: 401,
+    max: 550,
+    label: "401 to 550",
+    short: "401–550",
+    delivered: "12-12",
+    notDelivered: "12-10",
+    side: "a",
+  },
+  {
+    index: 4,
+    min: Number.NEGATIVE_INFINITY,
+    max: 400,
+    label: "400 and below",
+    short: "≤ 400",
+    delivered: "12-12",
+    notDelivered: "12-10",
+    side: "b",
   },
 ];
+
+export type ScoreBreakdown = {
+  months: {
+    month: number;
+    outcome: "early" | "late" | "lost" | "unplayed";
+    points: number;
+  }[];
+  earlyWins: { count: number; points: number };
+  lateWins: { count: number; points: number };
+  gamesWon: number;
+  population: {
+    total: number;
+    locations: { city: CityId; population: number }[];
+  };
+  sample: { delivered: boolean; points: number };
+  labs: { cities: CityId[]; points: number };
+  subtotal: number;
+  forsaken: { cities: CityId[]; points: number };
+  total: number;
+};
+
+export function scoreBreakdown(campaign: Campaign): ScoreBreakdown {
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const month = index + 1;
+    const played = campaign.results.filter((entry) => entry.month === month);
+    const won = played.find((entry) => entry.won);
+    if (won?.attempt === 1) return { month, outcome: "early" as const, points: 50 };
+    if (won?.attempt === 2) return { month, outcome: "late" as const, points: 30 };
+    if (played.length > 0) return { month, outcome: "lost" as const, points: 0 };
+    return { month, outcome: "unplayed" as const, points: 0 };
+  });
+  const wonResults = campaign.results.filter((result) => result.month >= 1 && result.won);
+  const earlyCount = wonResults.filter((result) => result.attempt === 1).length;
+  const lateCount = wonResults.filter((result) => result.attempt === 2).length;
+  const earlyPoints = earlyCount * 50;
+  const latePoints = lateCount * 30;
+  const gamesWon = earlyPoints + latePoints;
+
+  const onGrid = grid(campaign);
+  const revealed = pack.cities.filter((city) => onGrid.has(city.id));
+  const locations = revealed.map((city) => ({
+    city: city.id,
+    population: campaign.locations[city.id]!.population,
+  }));
+  const populationTotal = locations.reduce((sum, entry) => sum + entry.population, 0);
+
+  const samplePoints = campaign.sampleDelivered ? 100 : 0;
+
+  const labCities = pack.cities
+    .filter((city) => campaign.locations[city.id]?.lab)
+    .map((city) => city.id);
+  const labPoints = labCities.length * 25;
+
+  const forsakenCities = revealed
+    .filter((city) => city.kind === "city" && campaign.locations[city.id]!.population === 0)
+    .map((city) => city.id);
+  const forsakenPoints = forsakenCities.length ? forsakenCities.length * -5 : 0;
+
+  const subtotal = gamesWon + populationTotal + samplePoints + labPoints;
+  return {
+    months,
+    earlyWins: { count: earlyCount, points: earlyPoints },
+    lateWins: { count: lateCount, points: latePoints },
+    gamesWon,
+    population: { total: populationTotal, locations },
+    sample: { delivered: campaign.sampleDelivered, points: samplePoints },
+    labs: { cities: labCities, points: labPoints },
+    subtotal,
+    forsaken: { cities: forsakenCities, points: forsakenPoints },
+    total: subtotal + forsakenPoints,
+  };
+}
 
 /** The ending the campaign reads: the outcome card for the sample, and the tier its score lands in, by printed code. */
 export function ending(campaign: Campaign) {
   const total = score(campaign).total;
-  const bracket = BRACKETS.find((entry) => total >= entry.min)!;
+  const bracket = SCORE_TIERS.find((entry) => total >= entry.min)!;
   const delivered = campaign.sampleDelivered;
   return {
-    outcome: delivered ? "12-07" : "12-06",
-    tier: delivered ? bracket.delivered : bracket.notDelivered,
+    outcome: (delivered ? "12-07" : "12-06") as "12-06" | "12-07",
+    tier: (delivered ? bracket.delivered : bracket.notDelivered) as
+      | "12-09"
+      | "12-10"
+      | "12-11"
+      | "12-12",
+    side: bracket.side,
+    tierIndex: bracket.index,
+    range: bracket.label,
+    short: bracket.short,
     bracket: `${delivered ? "Delivered" : "Did not deliver"}: ${bracket.label}`,
   };
 }
 
 export function score(campaign: Campaign) {
-  const months = campaign.results.filter((result) => result.month >= 1 && result.won);
-  const early = months.filter((result) => result.attempt === 1).length;
-  const late = months.filter((result) => result.attempt === 2).length;
-  const onGrid = grid(campaign);
-  const revealed = pack.cities.filter((city) => onGrid.has(city.id));
-  const population = revealed.reduce(
-    (sum, city) => sum + campaign.locations[city.id]!.population,
-    0,
-  );
-  const labs = Object.values(campaign.locations).filter((record) => record.lab).length;
-  const forsaken = revealed.filter(
-    (city) => city.kind === "city" && campaign.locations[city.id]!.population === 0,
-  ).length;
-  const parts = {
-    earlyWins: early * 50,
-    lateWins: late * 30,
-    population,
-    sample: campaign.sampleDelivered ? 100 : 0,
-    labs: labs * 25,
-    forsaken: forsaken * -5,
+  const detail = scoreBreakdown(campaign);
+  return {
+    earlyWins: detail.earlyWins.points,
+    lateWins: detail.lateWins.points,
+    population: detail.population.total,
+    sample: detail.sample.points,
+    labs: detail.labs.points,
+    forsaken: detail.forsaken.points,
+    total: detail.total,
   };
-  return { ...parts, total: Object.values(parts).reduce((sum, value) => sum + value, 0) };
 }

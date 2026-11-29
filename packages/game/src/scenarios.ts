@@ -2,9 +2,18 @@ import { pack } from "./content/pack";
 import type { JobId, Seal, SealKey } from "./content/types";
 import { sealKey } from "./content/types";
 import { documentedEdges } from "./content/world";
-import { gridCityCount, hasEdge } from "./helpers";
-import type { CityId } from "./ids";
-import { applyUnlock, createCharacter, newCampaign, openSeal, readCard, readLegacy } from "./legacy";
+import { grid, gridCityCount, hasEdge } from "./helpers";
+import type { CityId, SeatId } from "./ids";
+import {
+  applyUnlock,
+  createCharacter,
+  newCampaign,
+  openSeal,
+  readCard,
+  readLegacy,
+  resolveGameEnd,
+} from "./legacy";
+import { createGame } from "./flow";
 import type { Save } from "./machine";
 import type { World } from "./state";
 import { newTable } from "./table";
@@ -94,6 +103,7 @@ export function campaignAt(
       characters: [],
       chronicle: null,
     });
+    if (played === 12) readLegacy(world, "finale", true);
   }
   campaign.month = month;
   campaign.attempt = 1;
@@ -223,6 +233,250 @@ export function readingFrom(index: number, choices: ReadingChoices = {}): Save {
   campaign.legacyHalt = null;
   readLegacy(world, "setup");
   return save;
+}
+
+export type FinaleOptions = {
+  delivered?: boolean;
+  /** Number of months (1..12) won on the first attempt (+50 pts each). */
+  earlyWins?: number;
+  /** Number of months (1..12) won on the second attempt (+30 pts each). */
+  lateWins?: number;
+  /** How many laboratories are on the board (0..4, +25 pts each). */
+  labs?: number;
+  /** How many grid cities are forsaken (-5 pts each). */
+  forsaken?: number;
+  /** Population cap/delta applied to non-forsaken grid cities to dial in exact score brackets. */
+  cityPopulation?: number;
+  /** When true, stops at December Step 4 Upkeep right before finishing the campaign. */
+  atUpkeep?: boolean;
+};
+
+const LAB_ORDER = ["buenos-aires", "johannesburg", "wellington", "lake-baikal"] as CityId[];
+
+/**
+ * A realistic completed 12-month campaign (or December Step 4 Upkeep right before finishing),
+ * parameterized so debug tools and Studio can preview every score bracket and sample outcome.
+ */
+export function finishedCampaign(options: FinaleOptions = {}): Save {
+  const {
+    delivered = true,
+    earlyWins = 9,
+    lateWins = 2,
+    labs = 3,
+    forsaken = 3,
+    cityPopulation,
+    atUpkeep = false,
+  } = options;
+  const save = campaignAt(12, 42);
+  const { world } = save;
+  const { campaign } = world;
+  campaign.month = 12;
+  campaign.attempt = 1;
+  readLegacy(world, "setup");
+  campaign.briefing = [];
+  campaign.sampleDelivered = delivered;
+
+  // Connect Lake Baikal when Pearl Lab is counted or the sample was delivered.
+  if (labs >= 4 || delivered) {
+    campaign.locations["lake-baikal" as CityId]!.revealed = true;
+    for (const edge of documentedEdges) {
+      if (
+        (edge.a === pack.sampleFrom || edge.b === pack.sampleFrom) &&
+        campaign.locations[edge.a]!.revealed &&
+        campaign.locations[edge.b]!.revealed &&
+        !hasEdge(campaign, edge.a, edge.b)
+      ) {
+        campaign.edges.push({ ...edge });
+      }
+    }
+  }
+
+  for (const city of pack.cities) campaign.locations[city.id]!.lab = false;
+  for (const id of LAB_ORDER.slice(0, Math.max(0, Math.min(4, labs)))) {
+    campaign.locations[id]!.revealed = true;
+    campaign.locations[id]!.lab = true;
+  }
+
+  const onGrid = grid(campaign);
+  const gridCities = pack.cities.filter((city) => city.kind === "city" && onGrid.has(city.id));
+  if (cityPopulation !== undefined) {
+    for (const city of gridCities) {
+      campaign.locations[city.id]!.population = Math.max(1, Math.min(8, cityPopulation));
+    }
+  }
+  const forsakable = [
+    ...gridCities.filter((city) => !campaign.locations[city.id]!.permanent.includes("center")),
+    ...gridCities.filter((city) => campaign.locations[city.id]!.permanent.includes("center")),
+  ];
+  const toForsake = forsakable.slice(0, Math.max(0, Math.min(forsakable.length, forsaken)));
+  for (const city of toForsake) {
+    campaign.locations[city.id]!.population = 0;
+    campaign.locations[city.id]!.infested = true;
+  }
+
+  // Enrich the roster with realistic scars and one honored fallen character.
+  const roster = Object.values(campaign.characters);
+  if (roster[1]) {
+    roster[1].slots[1] = { kind: "scar", id: "exhausted" };
+    roster[1].scarred.exhausted = { at: "cairo" as CityId, month: 6 };
+  }
+  if (roster[4]) {
+    roster[4].dead = true;
+    roster[4].diedAt = "shanghai" as CityId;
+    roster[4].exposure = roster[4].exposureTrack.length;
+  }
+  const activeCrew = roster.filter((entry) => !entry.dead).slice(0, 4);
+  const playerNames = ["Stefan", "Alex", "Jordan", "Sam"];
+
+  // Build realistic month-by-month results for months 1..11 (or 1..12 when already finished).
+  const clampedEarly = Math.max(0, Math.min(12, earlyWins));
+  const clampedLate = Math.max(0, Math.min(12 - clampedEarly, lateWins));
+  const outcomes: ("early" | "late" | "lost")[] = Array.from({ length: 12 }, (_, index) => {
+    if (index < clampedEarly) return "early";
+    if (index < clampedEarly + clampedLate) return "late";
+    return "lost";
+  });
+  // If delivered, ensure December itself was a win (swapping a win into month 12 if available).
+  if (delivered && outcomes[11] === "lost") {
+    const swap = outcomes.findIndex((entry) => entry !== "lost");
+    if (swap >= 0) [outcomes[swap], outcomes[11]] = ["lost", outcomes[swap]!];
+    else outcomes[11] = "early";
+  }
+
+  campaign.results = [];
+  const lastRecordedMonth = atUpkeep ? 11 : 12;
+  for (let m = 1; m <= lastRecordedMonth; m++) {
+    const kind = outcomes[m - 1]!;
+    const crew = (m <= 9 && roster[4] ? [roster[0]!, roster[1]!, roster[2]!, roster[4]!] : activeCrew).map(
+      (member, idx) => ({
+        character: member.name,
+        job: member.job,
+        player: playerNames[idx] ?? null,
+      }),
+    );
+    const charIds = (
+      m <= 9 && roster[4] ? [roster[0]!, roster[1]!, roster[2]!, roster[4]!] : activeCrew
+    ).map((member) => member.id);
+    const makeChronicle = (won: boolean, attempt: 1 | 2) => ({
+      reason: won
+        ? m === 12 && delivered
+          ? "Sample delivered to Johannesburg"
+          : "Objectives completed"
+        : "Too many incidents",
+      turns: 11 + ((m * 3 + attempt) % 7),
+      incidents: won ? 2 + (m % 4) : 8,
+      epidemics: 3 + (m % 3),
+      crew,
+      deaths: m === 9 && attempt === 1 && roster[4] ? [{ character: roster[4].name, at: "shanghai" as CityId }] : [],
+      scars:
+        m === 6 && attempt === 1 && roster[1]
+          ? [{ character: roster[1].name, scar: "exhausted" as const, at: "cairo" as CityId }]
+          : [],
+      objectives: [],
+      opened: [],
+      built: [],
+      connected: [],
+      revealed: [],
+      population: [],
+    });
+    if (kind === "early") {
+      campaign.results.push({
+        month: m,
+        attempt: 1,
+        won: true,
+        gridCities: gridCityCount(campaign),
+        rationing: campaign.rationing,
+        characters: charIds,
+        chronicle: makeChronicle(true, 1),
+      });
+    } else if (kind === "late") {
+      campaign.results.push(
+        {
+          month: m,
+          attempt: 1,
+          won: false,
+          gridCities: gridCityCount(campaign),
+          rationing: campaign.rationing,
+          characters: charIds,
+          chronicle: makeChronicle(false, 1),
+        },
+        {
+          month: m,
+          attempt: 2,
+          won: true,
+          gridCities: gridCityCount(campaign),
+          rationing: campaign.rationing,
+          characters: charIds,
+          chronicle: makeChronicle(true, 2),
+        },
+      );
+    } else {
+      campaign.results.push(
+        {
+          month: m,
+          attempt: 1,
+          won: false,
+          gridCities: gridCityCount(campaign),
+          rationing: campaign.rationing,
+          characters: charIds,
+          chronicle: makeChronicle(false, 1),
+        },
+        {
+          month: m,
+          attempt: 2,
+          won: false,
+          gridCities: gridCityCount(campaign),
+          rationing: campaign.rationing,
+          characters: charIds,
+          chronicle: makeChronicle(false, 2),
+        },
+      );
+    }
+  }
+
+  if (atUpkeep) {
+    const decKind = outcomes[11]!;
+    campaign.month = 12;
+    campaign.attempt = decKind === "early" ? 1 : 2;
+    if (decKind !== "early") {
+      campaign.results.push({
+        month: 12,
+        attempt: 1,
+        won: false,
+        gridCities: gridCityCount(campaign),
+        rationing: campaign.rationing,
+        characters: activeCrew.map((member) => member.id),
+        chronicle: null,
+      });
+    }
+    const seating = activeCrew.slice(0, 2).map((member, index) => ({
+      seat: `seat-${index + 1}` as SeatId,
+      character: member.id,
+    }));
+    createGame(world, seating);
+    world.game!.outcome = {
+      won: decKind !== "lost",
+      reason:
+        decKind !== "lost"
+          ? delivered
+            ? "Sample delivered to Johannesburg"
+            : "Objectives completed"
+          : "Too many incidents",
+    };
+    resolveGameEnd(world);
+    campaign.briefing = [];
+    world.game!.upkeep!.populationChanges = [];
+    return { v: 1, phase: "upkeep", world };
+  }
+
+  readLegacy(world, "finale", outcomes[11] !== "lost");
+  campaign.briefing = [];
+  campaign.legacyIndex = pack.legacyDeck.length;
+  campaign.legacyHalt = null;
+  campaign.month = 13;
+  campaign.attempt = 1;
+  world.game = null;
+  return { v: 1, phase: "finished", world };
 }
 
 /** Our own group's campaign at the September lobby, as the deployed game exported it. */

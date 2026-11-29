@@ -24,7 +24,7 @@ import { legalActions, legalDecides, legalPlays } from "./options";
 import { applyUnlock, closeGame, newCampaign, openSeal, readLegacy, score } from "./legacy";
 import type { Purchase } from "./legacy";
 import { newTable, tablePlayers } from "./table";
-import { campaignAt, canonicalSave } from "./scenarios";
+import { campaignAt, canonicalSave, finishedCampaign } from "./scenarios";
 import canonicalRaw from "./canonical-save.json";
 import { violations } from "./invariants";
 import type { Character, Game, World } from "./state";
@@ -2690,13 +2690,50 @@ test("running out of Hollow Men figures loses the game only once the September r
   }
 });
 
-test("the second December game lost reads the Legacy deck down to its last card", () => {
+test("the December finale cards wait until after Step 4 spending and the second December loss reads the deck to the end", () => {
   const world = campaignAt(12).world;
-  world.campaign.legacyIndex = pack.legacyDeck.findIndex((card) => card.id === "12-05");
+  const finaleStart = pack.legacyDeck.findIndex((card) => card.id === "12-05");
+  world.campaign.legacyIndex = finaleStart;
   world.campaign.legacyHalt = { kind: "finale", month: 12 };
   world.campaign.attempt = 2;
+  // Step 2 (gameEnd) must not read 12-05..12-13 before Step 4 spending finishes.
   readLegacy(world, "gameEnd", false);
+  expect(world.campaign.legacyIndex).toBe(finaleStart);
+  // First attempt loss in December does not read the finale either.
+  world.campaign.attempt = 1;
+  readLegacy(world, "finale", false);
+  expect(world.campaign.legacyIndex).toBe(finaleStart);
+  // Second December loss (after Step 4) reads down to the last card.
+  world.campaign.attempt = 2;
+  readLegacy(world, "finale", false);
   expect(world.campaign.legacyIndex).toBe(pack.legacyDeck.length);
+  expect(world.campaign.legacyHalt).toBeNull();
+});
+
+test("finishing December Step 4 spending includes December's result and final population purchases in the score", () => {
+  const actor = createGameActor({
+    seed: 1,
+    save: finishedCampaign({ delivered: true, earlyWins: 8, lateWins: 2, forsaken: 2, atUpkeep: true }),
+  }).start();
+  expect(phase(actor)).toBe("upkeep");
+  const before = score(worldOf(actor).campaign);
+  const forsakenCity = pack.cities.find(
+    (entry) =>
+      entry.kind === "city" &&
+      grid(worldOf(actor).campaign).has(entry.id) &&
+      worldOf(actor).campaign.locations[entry.id]!.population === 0,
+  )!;
+  send(actor, { type: "PURCHASE", purchase: { t: "restore", city: forsakenCity.id } });
+  send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+  expect(phase(actor)).toBe("finished");
+  const after = worldOf(actor).campaign;
+  expect(after.legacyIndex).toBe(pack.legacyDeck.length);
+  expect(after.briefing).toEqual([]);
+  // Restoring a forsaken city (+1 pop, +5 penalty removed = +6) plus December's result.
+  const finalScore = score(after);
+  expect(finalScore.population).toBe(before.population + 1);
+  expect(finalScore.forsaken).toBe(before.forsaken + 5);
+  expect(after.results.some((entry) => entry.month === 12)).toBe(true);
 });
 
 test("the final score counts population on the grid only", () => {
