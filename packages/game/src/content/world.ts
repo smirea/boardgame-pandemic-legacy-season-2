@@ -279,12 +279,13 @@ export const redLines: { printed: string; corners: [lat: number, lon: number][] 
       [-16, 128.5],
     ],
   },
-  // From the southern tip of Taiwan east across the Pacific, south of Shanghai and Japan, north of Manila.
+  // From the Chinese coast across the Taiwan Strait and southern Taiwan, east across the Pacific,
+  // south of Shanghai and Japan, north of Hong Kong and Manila.
   {
     printed: "door 56",
     corners: [
-      [21.95, 120.8],
-      [21.95, 190.9],
+      [23, 116.2],
+      [23, 190.9],
     ],
   },
   // From Queensland east, north of the Coral Sea haven.
@@ -309,6 +310,7 @@ export const redLines: { printed: string; corners: [lat: number, lon: number][] 
 export const uncharted: { id: string; lat: number; lon: number; revealedWith: string | null }[] = [
   { id: "bay-of-bengal", lat: 12, lon: 88, revealedWith: "jakarta" },
   { id: "indian-ocean", lat: -15, lon: 80, revealedWith: null },
+  { id: "west-australia", lat: -30, lon: 112, revealedWith: null },
   { id: "central-asia", lat: 47, lon: 64, revealedWith: null },
   { id: "tibet", lat: 34, lon: 88, revealedWith: null },
   { id: "myanmar", lat: 24, lon: 93, revealedWith: null },
@@ -317,4 +319,6 @@ export const uncharted: { id: string; lat: number; lon: number; revealedWith: st
   { id: "east-pacific", lat: 5, lon: -135, revealedWith: null },
   { id: "northeast-pacific", lat: 35, lon: -160, revealedWith: null },
   { id: "southeast-pacific", lat: -35, lon: -125, revealedWith: null },
+  { id: "northern-canada", lat: 64, lon: -105, revealedWith: null },
+  { id: "arctic-russia", lat: 68, lon: 150, revealedWith: null },
 ];

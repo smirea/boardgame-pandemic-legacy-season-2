@@ -1,5 +1,33 @@
-import { segmentsCross } from "./helpers";
-import type { Point } from "./helpers";
+export type Point = { x: number; z: number };
+
+const cross = (o: Point, a: Point, b: Point) =>
+  (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+
+/** Proper intersection only: segments that merely share an endpoint do not cross. */
+export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+function perturbedSide(a: Point, b: Point, p: Point, shift: 1 | -1): number {
+  const area = cross(a, b, p);
+  if (area !== 0) return area > 0 ? 1 : -1;
+  if (a.z !== b.z) return (a.z - b.z) * shift > 0 ? 1 : -1;
+  return (b.x - a.x) * shift > 0 ? 1 : -1;
+}
+
+/**
+ * Whether segment `a->b` crosses polyline leg `c->d` under an infinitesimal shift `+(ε, ε²)` of `c->d`
+ * (Simulation of Simplicity), so a path passing directly through an interior polyline vertex still
+ * counts as one crossing instead of slipping between the two legs.
+ */
+export function crossesLineSegment(a: Point, b: Point, c: Point, d: Point): boolean {
+  if (perturbedSide(a, b, c, 1) === perturbedSide(a, b, d, 1)) return false;
+  return perturbedSide(c, d, a, -1) !== perturbedSide(c, d, b, -1);
+}
 
 /**
  * When lines printed on the board read as tangled. `gen-geometry.ts` lays the starting lanes out so
@@ -7,7 +35,7 @@ import type { Point } from "./helpers";
  */
 
 /** How near a line may pass a location it does not join. */
-const LOCATION_CLEARANCE = 2.5;
+export const LOCATION_CLEARANCE = 2.5;
 /** Two lines closer than this read as one. */
 const ALONGSIDE = 1.2;
 /** Near the location they share, lines have to come together, so only this far from it do they count. */
@@ -85,6 +113,6 @@ export function redLineCrossings(course: Point[], lines: readonly Point[][]) {
   let count = 0;
   for (const line of lines)
     for (const [a, b] of legs(course))
-      for (const [c, d] of legs(line)) if (segmentsCross(a, b, c, d)) count++;
+      for (const [c, d] of legs(line)) if (crossesLineSegment(a, b, c, d)) count++;
   return count;
 }

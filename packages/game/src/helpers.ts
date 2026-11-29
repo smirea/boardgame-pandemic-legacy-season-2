@@ -16,7 +16,8 @@ import type {
 import { sealKey } from "./content/types";
 import type { CardId, CharacterId, CityId, GroundId, RegionId, UnchartedId, SeatId } from "./ids";
 import { edgeKey } from "./ids";
-import { redLineCrossings } from "./lanes";
+import { redLineCrossings, segmentsCross } from "./lanes";
+import type { Point } from "./lanes";
 import type {
   Campaign,
   Character,
@@ -334,19 +335,8 @@ export function discardFromHand(game: Game, seat: SeatId, card: CardId) {
   game.playerDiscard.push(card);
 }
 
-export type Point = { x: number; z: number };
-
-const cross = (o: Point, a: Point, b: Point) =>
-  (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
-
-/** Proper intersection only: segments that merely share an endpoint do not cross. */
-export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const d1 = cross(c, d, a);
-  const d2 = cross(c, d, b);
-  const d3 = cross(a, b, c);
-  const d4 = cross(a, b, d);
-  return d1 * d2 < 0 && d3 * d4 < 0;
-}
+export { segmentsCross };
+export type { Point };
 
 type Course = { points: Point[]; min: Point; max: Point };
 const courses = new Map<string, Course>();

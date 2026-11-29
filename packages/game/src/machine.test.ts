@@ -3201,6 +3201,58 @@ describe("drawing connections: what a line may not cross", () => {
     expect(checkEdge(campaign, city("antananarivo"), city("kolkata"), "sea")).toBeNull();
   });
 
+  test("sea lanes can sail around peninsulas and straits to reach ports across at most one red line", () => {
+    const campaign = fresh();
+    reveal(
+      campaign,
+      pack.cities.map((entry) => entry.id),
+    );
+    campaign.edges.push(
+      { a: city("lagos"), b: city("kolkata"), kind: "land" },
+      { a: city("lagos"), b: city("bangkok"), kind: "land" },
+      { a: city("lagos"), b: city("lima"), kind: "land" },
+      { a: city("lagos"), b: city("st-petersburg"), kind: "land" },
+    );
+    for (const [from, to, reds] of [
+      ["kolkata", "manila", 1],
+      ["kolkata", "hong-kong", 1],
+      ["kolkata", "ho-chi-minh-city", 1],
+      ["kolkata", "new-mumbai", 0],
+      ["bangkok", "ho-chi-minh-city", 1],
+      ["bangkok", "manila", 1],
+      ["bangkok", "hong-kong", 1],
+      ["lima", "buenos-aires", 1],
+      ["st-petersburg", "haven-north-atlantic", 0],
+    ] as const) {
+      expect(passage(city(from), city(to), "sea").redLines).toBe(reds);
+      expect(checkEdge(campaign, city(from), city(to), "sea")).toBeNull();
+    }
+    // Door 56 crosses the Taiwan Strait from China's coast, so Kolkata to Shanghai crosses Door 63 and Door 56.
+    expect(passage(city("kolkata"), city("shanghai"), "sea").redLines).toBe(2);
+    expect(checkEdge(campaign, city("kolkata"), city("shanghai"), "sea")).toBe(
+      "A sea lane may cross only one red line",
+    );
+    expect(checkEdge(campaign, city("kolkata"), city("shanghai"), "sea", true)).toBeNull();
+    // Dar es Salaam and Antananarivo join straight across the Mozambique Channel once Africa opens.
+    const africaOnly = fresh();
+    reveal(
+      africaOnly,
+      pack.cities.filter((entry) => entry.region === "africa").map((entry) => entry.id),
+    );
+    africaOnly.edges.push({ a: city("lagos"), b: city("dar-es-salaam"), kind: "land" });
+    expect(passage(city("dar-es-salaam"), city("antananarivo"), "sea").redLines).toBe(0);
+    expect(checkEdge(africaOnly, city("dar-es-salaam"), city("antananarivo"), "sea")).toBeNull();
+  });
+
+  test("uncharted northern and western-Australian seas stay closed to sea lanes", () => {
+    // No Northwest Passage over northern Canada; New York to San Francisco must round Cape Horn (>1 red line).
+    expect(passage(city("new-york"), city("san-francisco"), "sea").redLines).toBeGreaterThan(1);
+    // No route south of Western Australia bypassing Door 63 and Door 59.
+    expect(passage(city("jakarta"), city("wellington"), "sea").redLines).toBe(2);
+    // Suez remains closed.
+    expect(isCandidate(city("cairo"), city("new-mumbai"), "sea")).toBe(false);
+  });
+
   test("every city can still be joined to something", () => {
     for (const entry of pack.cities)
       expect(pack.candidateEdges.some((edge) => edge.a === entry.id || edge.b === entry.id)).toBe(

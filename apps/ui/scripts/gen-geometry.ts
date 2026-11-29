@@ -14,9 +14,10 @@ import {
   startingEdges,
 } from "../../../packages/game/src/content/world.ts";
 // Water is read from the same coastline the board draws, so a line the rules call dry looks dry.
-import { isWater, seaCourses } from "./waterways.ts";
+import { createCityField, createRedLineIndex, isWater, seaCourses } from "./waterways.ts";
 import {
   coursesCross,
+  LOCATION_CLEARANCE,
   redLineCrossings,
   runAlongside,
   runsOver,
@@ -24,9 +25,6 @@ import {
 import type { Ground } from "./waterways.ts";
 
 const MAX_LAND_LENGTH = 46;
-const MAX_SEA_LENGTH = 66;
-// A lane that has to sail far around a coast to reach its port is not a lane anyone would chart.
-const MAX_DETOUR = 1.45;
 // A supply line may not cross water. The only big lake the coastline data holds is the Caspian, a sea to anyone drawing
 // a line, so no water is tolerated: the coarse coast at either end is left out by `COAST_MARGIN`, and a line that
 // still clips the coast takes another arch.
@@ -41,6 +39,8 @@ const LAND_BOW = 0.06;
 const SEA_BOW = 0.1;
 
 const positions = layoutCities(cities);
+const anchors = Object.fromEntries(cities.map((city) => [city.id, project(city.lat, city.lon)])) as
+  Record<(typeof cities)[number]["id"], Point>;
 
 type Point = { x: number; z: number };
 
@@ -362,6 +362,9 @@ function layStartingLanes() {
   return new Map(order.map((lane, index) => [lane.key, chosen[index]!]));
 }
 const startingCourses = layStartingLanes();
+const cityLocations = cities.map((city) => positions[city.id]);
+const cityField = createCityField(cityLocations, LOCATION_CLEARANCE);
+const redLineIndex = createRedLineIndex(redLinesOnBoard);
 
 for (let i = 0; i < cities.length; i++) {
   for (let j = i + 1; j < cities.length; j++) {
@@ -385,42 +388,48 @@ for (let i = 0; i < cities.length; i++) {
     }
     const seaKey = routeKey("sea", a.id, b.id);
     const listed = candidates.has(seaKey);
-    if (!a.port || !b.port || (!listed && chord > MAX_SEA_LENGTH)) continue;
+    if (!a.port || !b.port) continue;
     const starting = startingCourses.get(seaKey);
     if (starting) {
       candidates.set(seaKey, { a: a.id, b: b.id, kind: "sea" });
       courses.set(seaKey, starting);
       continue;
     }
+    const portA = { at: from, anchor: anchors[a.id] };
+    const portB = { at: to, anchor: anchors[b.id] };
     // A lane takes the best course within the red line limit, and only when none is within it the best
     // course over more, which only Expeditionary Voyage may chart.
-    let course: { path: Point[]; length: number } | null = null;
-    let overLimit: { path: Point[]; length: number } | null = null;
-    let fallback: { path: Point[]; length: number } | null = null;
-    for (const path of seaCourses(from, to, arches(a.id, b.id, SEA_BOW), neverDark)) {
-      const candidate = { path, length: length(path) };
-      if (!fallback) fallback = candidate;
-      if (!listed && (candidate.length > MAX_SEA_LENGTH || candidate.length > chord * MAX_DETOUR))
-        continue;
-      if (passesNearAnotherCity(a.id, b.id, path)) continue;
-      if (redLineCrossings(written(seaKey, path), redLinesOnBoard) <= MAX_RED_LINES) {
-        course = candidate;
+    let course: Point[] | null = null;
+    let overLimit: Point[] | null = null;
+    let fallback: Point[] | null = null;
+    const clearOfCities = (stored: Point[]) =>
+      !cityLocations.some((location, index) => index !== i && index !== j && runsOver(stored, location));
+    for (const path of seaCourses(portA, portB, arches(a.id, b.id, SEA_BOW), {
+      ground: neverDark,
+      avoid: { field: cityField, excludeA: i, excludeB: j },
+      red: { index: redLineIndex, max: MAX_RED_LINES },
+    })) {
+      if (!fallback) fallback = path;
+      const stored = written(seaKey, path);
+      if (!clearOfCities(stored)) continue;
+      if (redLineCrossings(stored, redLinesOnBoard) <= MAX_RED_LINES) {
+        course = path;
         break;
       }
-      overLimit ??= candidate;
+      overLimit ??= path;
     }
     course ??= overLimit;
     if (!course) {
       if (!listed) continue;
       fallback ??= (() => {
-        const first = seaCourses(from, to, arches(a.id, b.id, SEA_BOW)).next();
-        return first.done ? null : { path: first.value, length: length(first.value) };
+        const first = seaCourses(portA, portB, arches(a.id, b.id, SEA_BOW)).next();
+        return first.done ? null : first.value;
       })();
       if (!fallback) throw new Error(`no water joins ${a.id} and ${b.id}`);
       course = fallback;
     }
     candidates.set(seaKey, { a: a.id, b: b.id, kind: "sea" });
-    courses.set(seaKey, course.path);
+    courses.set(seaKey, course);
   }
 }
 

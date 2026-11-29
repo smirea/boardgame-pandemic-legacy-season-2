@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { pack } from "./content/pack";
 import type { EdgeDef } from "./content/types";
 import { groundRevealed, passage, routeCourse } from "./helpers";
-import { coursesCross, runsOver } from "./lanes";
+import { coursesCross, redLineCrossings, runsOver } from "./lanes";
 import { newCampaign } from "./legacy";
 
 const startingEdges = pack.edges;
@@ -43,6 +43,49 @@ test("no starting line runs over ground the fog hides at the start", () => {
       .map((id) => `${name(edge)} over ${id}`),
   );
   expect(hidden).toEqual([]);
+});
+
+test("no candidate sea lane runs over a location it does not join", () => {
+  const over = pack.candidateEdges
+    .filter((edge) => edge.kind === "sea")
+    .flatMap((edge) =>
+      pack.cities
+        .filter(
+          (city) =>
+            city.id !== edge.a &&
+            city.id !== edge.b &&
+            runsOver(courseOf(edge), pack.positions[city.id]!),
+        )
+        .map((city) => `${name(edge)} over ${city.id}`),
+    );
+  expect(over).toEqual([]);
+});
+
+test("a course passing straight through an interior vertex of a red line still counts as crossing it", () => {
+  const redLine = [
+    { x: 0, z: 0 },
+    { x: 5, z: 0 },
+    { x: 10, z: 0 },
+  ];
+  expect(
+    redLineCrossings(
+      [
+        { x: 5, z: -2 },
+        { x: 5, z: 2 },
+      ],
+      [redLine],
+    ),
+  ).toBe(1);
+  expect(
+    redLineCrossings(
+      [
+        { x: 5, z: -2 },
+        { x: 5, z: 0 },
+        { x: 5, z: 2 },
+      ],
+      [redLine],
+    ),
+  ).toBe(1);
 });
 
 test("a line drawn before a rule change took its pair off the candidates still has a course, straight between its ends", () => {
