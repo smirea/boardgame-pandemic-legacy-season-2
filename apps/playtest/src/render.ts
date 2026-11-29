@@ -191,7 +191,7 @@ export function renderLog(world: World, entry: LogEntry): string {
     case "turn":
       return `-- turn: ${seat(entry.seat)}`;
     case "action":
-      return `${seat(entry.seat)}: ${entry.action}${entry.detail ? ` (${entry.detail})` : ""}`;
+      return `${seat(entry.seat)}: ${entry.action} ${JSON.stringify(entry.command)}`;
     case "move":
       return `${seat(entry.seat)} moved ${city(entry.from)} -> ${city(entry.to)} by ${entry.by}`;
     case "draw":

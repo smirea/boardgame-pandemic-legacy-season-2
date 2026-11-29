@@ -234,10 +234,16 @@ export function cardRef(world: World, id: CardId): GlyphPart {
   const color = infection?.kind === "city" ? cityColor(infection.city) : HOLLOW_COLOR;
   return { glyph: "infection", color, text: cardName(world, id) };
 }
+/** A location named in a line of text: a disc in its colour, then its name. */
+export const cityRef = (city: CityId): GlyphPart => ({
+  glyph: "city",
+  color: cityColor(city),
+  text: cityName(city),
+});
 const cardList = (world: World, ids: CardId[]): Rich =>
   ids.flatMap((id, index) => (index ? [", ", cardRef(world, id)] : [cardRef(world, id)]));
 // The no-break space keeps a count on the same line as its cube.
-const cubeCount = (count: number): Rich => [
+export const cubeCount = (count: number): Rich => [
   `${count}\u00a0`,
   { glyph: "supplies", alt: count === 1 ? "cube" : "cubes" },
 ];
@@ -338,7 +344,7 @@ export function actionDetail(world: World, action: Action): Rich {
       return [
         ...(action.laborer ? [...cubeCount(2), " and "] : []),
         ...cardList(world, action.cards),
-        action.moveFrom ? `, moved from ${cityName(action.moveFrom)}` : "",
+        ...(action.moveFrom ? [", moved from ", cityRef(action.moveFrom)] : []),
       ];
     case "recon": {
       const route = pack.reconRoutes.find((candidate) => candidate.id === action.route)!;
@@ -355,7 +361,7 @@ export function actionDetail(world: World, action: Action): Rich {
         : [];
     }
     case "buildTower":
-      return action.moveFrom ? [`Moved from ${cityName(action.moveFrom)}`] : [];
+      return action.moveFrom ? ["Moved from ", cityRef(action.moveFrom)] : [];
     case "transmit":
       return [cardRef(world, action.card), ` to ${seatName(world, action.to)}`];
     case "monitor":
@@ -363,13 +369,16 @@ export function actionDetail(world: World, action: Action): Rich {
     case "broadcast":
       return [
         { glyph: "hollow", text: "Hollow Men" },
-        ` from ${cityName(action.from)} to ${cityName(action.to)}`,
+        " from ",
+        cityRef(action.from),
+        " to ",
+        cityRef(action.to),
       ];
     case "buildShelter":
       return [
         ...(action.card ? ["Discard ", cardRef(world, action.card)] : []),
         ...(action.moveFrom
-          ? [`${action.card ? ", moved" : "Moved"} from ${cityName(action.moveFrom)}`]
+          ? [action.card ? ", moved from " : "Moved from ", cityRef(action.moveFrom)]
           : []),
       ];
     case "selfInject": {
@@ -389,7 +398,7 @@ export function actionDetail(world: World, action: Action): Rich {
     case "investigate":
       return [cardRef(world, action.card), " for ", cardRef(world, action.take)];
     case "carry":
-      return [...cubeCount(action.count), ` from ${cityName(action.from)}`];
+      return [...cubeCount(action.count), " from ", cityRef(action.from)];
     case "facilitate":
       return [cardRef(world, action.card), ` from ${seatName(world, action.with)}`];
     case "supply":
@@ -421,7 +430,7 @@ export function actionDetail(world: World, action: Action): Rich {
         cardRef(world, action.take),
       ];
     case "misinform":
-      return [{ glyph: "hollow", text: "A Hollow Man" }, ` to ${cityName(action.to)}`];
+      return [{ glyph: "hollow", text: "A Hollow Man" }, " to ", cityRef(action.to)];
     default:
       return [];
   }
