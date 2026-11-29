@@ -233,8 +233,8 @@
     transition:
       translate 160ms ease,
       box-shadow 160ms ease,
-      filter 220ms ease,
-      opacity 220ms ease;
+      border-color 180ms ease,
+      background-color 180ms ease;
   }
 
   /* Takeable now: a halo in the route's colour, and it lifts under the pointer. */
@@ -258,16 +258,24 @@
     cursor: default;
   }
 
-  .blocked button {
-    filter: grayscale(0.9);
-    opacity: 0.8;
+  /* Mute only the box chrome when blocked so the card pips keep their true colour at full contrast. */
+  .blocked:not(.expanded) button {
+    border-color: #66625b;
+    background: rgb(226 223 217 / 0.88);
   }
 
-  /* Restore colour on hover/focus so the expanded card and city/haven glyphs read clearly. */
+  .blocked:not(.expanded) .head {
+    background: #66625b;
+    color: #ece8e0;
+  }
+
+  .blocked:not(.expanded) .center-req {
+    color: #78746d;
+  }
+
+  /* Restore box chrome colour on hover/focus so the expanded card and city/haven glyphs read clearly. */
   .blocked.expanded button,
   .idle.expanded button {
-    filter: none;
-    opacity: 1;
     box-shadow:
       0 0 0 2px color-mix(in srgb, var(--tint) 35%, transparent),
       var(--slip-shadow);
@@ -287,6 +295,9 @@
     border-radius: 1px 1px 0 0;
     background: color-mix(in srgb, var(--tint) 80%, #2a2017);
     color: #f6efdf;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
   }
 
   .head svg {
@@ -339,6 +350,7 @@
     margin-left: auto;
     color: var(--slip-muted);
     font-size: 0.88rem;
+    transition: color 180ms ease;
   }
 
   .details {
