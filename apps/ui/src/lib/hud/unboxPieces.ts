@@ -124,7 +124,7 @@ const RULE_NAME: Record<RuleId, string> = {
   hollowSetup: "Hollow Men at setup",
   epidemicFromStorage: "It’s wearing off",
   storage: "Package 6",
-  carrier: "The carrier",
+  carrier: "Self-Infect",
   labBreakthroughs: "Lab breakthroughs",
 };
 

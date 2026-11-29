@@ -1654,11 +1654,14 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
     title: "The Carrier Sacrifice — Four Doses Only",
     subtitle: "Doors 22, Q, 38, 27, 32 · Self-Infect Action Unlocked",
     summary:
-      "Utopia patrols make carrying vials impossible. One hero must inject a lethal dose of the bacteriophage into their own bloodstream and sprint from Siberia to Johannesburg before the dose kills them.",
+      "Utopia patrols make carrying vials impossible. At PEARL, Self-Infect scratches exposure boxes until you reveal a scar (taking the 2-slot Carrier scar) or a skull (death), with only four doses to reach Johannesburg.",
     seals: [door("22"), door("Q"), door("38")],
     sceneId: "door:22",
     setPiece: "selfInfect",
-    consequences: [{ label: "Self-Infect (4 doses max) unlocked", tone: "warn" }],
+    consequences: [
+      { label: "Self-Infect (4 doses max) unlocked", tone: "warn" },
+      { label: "Scratch exposures until scar (Carrier) or skull", tone: "danger" },
+    ],
   });
 
   // INFLECTION POINT 10 — THE FINAL RECKONING!

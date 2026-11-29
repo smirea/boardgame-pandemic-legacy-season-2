@@ -383,10 +383,10 @@
       </div>
       {#if phase >= 2}
         <div class="carrier-stamp" in:scale={{ start: 1.45, duration: 360, easing: cubicOut }}>
-          <strong>CARRIER · 2-SLOT SCAR</strong>
+          <strong>SELF-INFECT · CARRIER SCAR</strong>
+          <span class="rule-line">Scratch exposures until you reveal a scar (Carrier) or skull</span>
           <span
-            >1000× Lethal Dose · Drive/Ferry only · Discard matching color to enter · Dies at Game
-            End</span
+            >2-slot scar · Drive/Ferry only · Discard matching color to enter · Dies at Game End</span
           >
         </div>
       {/if}
@@ -888,9 +888,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.16rem;
-    max-width: 27rem;
-    padding: 0.55rem 1.1rem;
+    gap: 0.14rem;
+    max-width: min(33rem, 92vw);
+    padding: 0.45rem 1.05rem;
     border: 1.5px solid #cf3d2e;
     border-radius: 4px;
     background: rgb(32 10 9 / 0.94);
@@ -909,5 +909,11 @@
   .carrier-stamp span {
     font-size: 0.76rem;
     color: #ead3c8;
+  }
+
+  .carrier-stamp .rule-line {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #fff2dc;
   }
 </style>

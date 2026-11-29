@@ -260,7 +260,7 @@ export function actionText(world: World, seat: SeatId, a: Action["a"]): string {
         : ACTION_TEXT.coordinate;
     case "selfInject": {
       const left = Math.max(0, pack.numbers.selfInfectDoses - world.campaign.dosesUsed);
-      return `At ${cityName(pack.sampleFrom)}, take the sample and a scar (${left} of ${pack.numbers.selfInfectDoses} doses left)`;
+      return `At ${cityName(pack.sampleFrom)}, scratch exposures until a scar (Carrier) or skull (${left} of ${pack.numbers.selfInfectDoses} doses left)`;
     }
     case "transfer":
       return has(world, seat, "radioOperator")
@@ -301,7 +301,7 @@ export const ACTION_TEXT: Record<Action["a"], string> = {
   run: "From a haven or supply center, discard any City card to move anywhere on the grid",
   misinform: "In a city with Hollow Men, move 1\u00a0Hollow Man to a neighbouring city (max 3)",
   rehab: "Discard 2\u00a0Player cards to take a City card from storage",
-  selfInject: "At Lake Baikal, take the sample and a scar",
+  selfInject: "At Lake Baikal, scratch exposures until a scar (Carrier) or skull",
   pickUp: "Take supply cubes from your location",
   transfer: "Give or take carried cubes with a player here",
   inoculate: "Store this city's Player card or Infection card from discard",
@@ -550,7 +550,11 @@ export function actionDetail(world: World, action: Action): Rich {
       ];
     case "selfInject": {
       const left = Math.max(0, pack.numbers.selfInfectDoses - world.campaign.dosesUsed);
-      return [`${left} of ${pack.numbers.selfInfectDoses} doses left · takes Carrier scar`];
+      return [
+        "Scratch exposures until ",
+        { glyph: "scar", text: "scar" },
+        ` (Carrier) or skull · ${left}/${pack.numbers.selfInfectDoses} doses`,
+      ];
     }
     case "administratorMove":
       return [`${seatName(world, action.pawn)} to ${seatName(world, action.to)}`];

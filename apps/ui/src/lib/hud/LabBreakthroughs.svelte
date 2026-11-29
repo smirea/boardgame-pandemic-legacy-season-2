@@ -63,7 +63,7 @@
       if (carrierName)
         return `Carried by ${carrierName}. Deliver to a supply center in ${cityName(JOHANNESBURG)}. (${dosesLeft}/${totalDoses} doses left)`;
       if (dosesLeft > 0)
-        return `Take the sample at ${cityName(PEARL_CITY)} and deliver it to a supply center in ${cityName(JOHANNESBURG)} (${dosesLeft} of ${totalDoses} doses remaining).`;
+        return `At ${cityName(PEARL_CITY)}, Take the sample scratches exposures until a scar (Carrier, 2 slots) or skull. Deliver to a supply center in ${cityName(JOHANNESBURG)}.`;
       return `No sample doses remaining (0/${totalDoses}).`;
     }
     return "Pearl Lab discovered.";

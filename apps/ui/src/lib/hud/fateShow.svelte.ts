@@ -19,12 +19,15 @@ type Who = {
 export type Scratch = {
   t: "scratch";
   key: number;
+  cause: "exposure" | "selfInject";
   who: Who;
   /** The whole track, with only the boxes scratched before this one known. */
   track: (ExposureBox | "hidden")[];
   box: number;
   result: ExposureBox;
   stage: "covered" | "scratching" | "open";
+  /** The character card once this scratch lands, when it changes the card (Carrier scar). */
+  afterCharacter?: Character;
 };
 
 /** A character's death, held in front of the whole table. */
@@ -67,6 +70,7 @@ export class FateShow {
   private log = new LogWatch();
   private queue: FateScene[] = [];
   private run = 0;
+  private prevCharacters: Record<string, Character> = {};
 
   constructor(
     private names: {
@@ -77,10 +81,12 @@ export class FateShow {
   ) {}
 
   observe(world: World, live: boolean) {
+    const before = this.prevCharacters;
+    this.prevCharacters = world.campaign.characters;
     const fresh = this.log.take(world.game, live);
     if (!fresh) return this.stop();
-    const scenes = this.scenes(world, fresh);
-    if (scenes.length > MOST_SCENES) return this.stop();
+    const scenes = this.scenes(world, fresh, before);
+    if (new Set(scenes.map((scene) => scene.key)).size > MOST_SCENES) return this.stop();
     if (!scenes.length) return;
     this.queue.push(...scenes);
     if (!this.playing) void this.play(this.run);
@@ -93,7 +99,11 @@ export class FateShow {
     this.playing = false;
   }
 
-  private scenes(world: World, fresh: LogEntry[]): FateScene[] {
+  private scenes(
+    world: World,
+    fresh: LogEntry[],
+    prevCharacters: Record<string, Character>,
+  ): FateScene[] {
     const who = (seat: SeatId, seq: number): { character: Character; who: Who } | null => {
       const character = characterAt(world, seat, seq);
       return character
@@ -111,6 +121,21 @@ export class FateShow {
           }
         : null;
     };
+    const selfInjectKey = new Map<number, number>();
+    for (let i = 0; i < fresh.length; i++) {
+      const entry = fresh[i]!;
+      if (entry.t !== "action" || entry.action !== "selfInject") continue;
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = fresh[j]!;
+        if (prev.t === "exposure" && prev.seat === entry.seat) {
+          selfInjectKey.set(prev.seq, entry.seq);
+        } else if (prev.t === "note" || (prev.t === "death" && prev.seat === entry.seat)) {
+          continue;
+        } else {
+          break;
+        }
+      }
+    }
     // A character exposed twice at once scratched two boxes, the last of them the one its card now stops at.
     const later = new Map<string, number>();
     for (const entry of fresh)
@@ -128,14 +153,30 @@ export class FateShow {
         later.set(character.id, left);
         const box = character.exposure - 1 - left;
         if (box < 0) continue;
+        const groupKey = selfInjectKey.get(entry.seq);
+        const cause = groupKey !== undefined ? "selfInject" : "exposure";
+        const preCarrier =
+          cause === "selfInject"
+            ? prevCharacters[character.id] && !prevCharacters[character.id]!.carrier
+              ? prevCharacters[character.id]!
+              : {
+                  ...character,
+                  carrier: false,
+                  slots: character.slots.map((slot) => (slot?.id === "carrier" ? null : slot)),
+                }
+            : character;
         scenes.push({
           t: "scratch",
-          key: entry.seq,
-          who: found.who,
+          key: groupKey ?? entry.seq,
+          cause,
+          who: preCarrier === character ? found.who : { ...found.who, character: preCarrier },
           track: character.exposureTrack.map((kind, index) => (index < box ? kind : "hidden")),
           box,
           result: entry.result,
           stage: "covered",
+          ...(cause === "selfInject" && entry.result === "scar"
+            ? { afterCharacter: character }
+            : {}),
         });
       } else if (entry.t === "death") {
         const character = world.campaign.characters[entry.character];
@@ -185,8 +226,12 @@ export class FateShow {
         this.scene = { ...scene, stage: "scratching" };
         this.cue({ t: "scratch" });
         if (!(await wait(SCRATCH_MS.scratching))) return;
+        const openedWho = scene.afterCharacter
+          ? { ...scene.who, character: scene.afterCharacter }
+          : scene.who;
         this.scene = {
           ...scene,
+          who: openedWho,
           stage: "open",
           track: scene.track.map((kind, index) => (index === scene.box ? scene.result : kind)),
         };
@@ -194,12 +239,18 @@ export class FateShow {
           t: "result",
           result: scene.result,
           voice: scene.who.voice,
-          figure: characterFigureKey(scene.who.character),
+          figure: characterFigureKey(openedWho.character),
         });
-        if (!(await wait(SCRATCH_MS[scene.result]))) return;
+        const hold =
+          scene.cause === "selfInject" && scene.result === "scar"
+            ? SCRATCH_MS.skull
+            : SCRATCH_MS[scene.result];
+        if (!(await wait(hold))) return;
       }
-      this.scene = null;
-      if (!(await wait(260))) return;
+      if (this.queue[0]?.key !== scene.key) {
+        this.scene = null;
+        if (!(await wait(260))) return;
+      }
     }
     this.playing = false;
   }

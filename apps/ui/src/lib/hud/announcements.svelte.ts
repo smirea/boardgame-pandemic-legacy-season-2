@@ -105,7 +105,11 @@ export function createAnnouncements(source: AnnouncementSource) {
             `Opened: ${pack.seals.find((def) => sealKey(def.seal) === entry.seal)?.name}`,
             "good",
           );
-        else if (entry.t === "note") toast(entry.text, "good");
+        else if (
+          entry.t === "note" &&
+          !fresh.some((other) => other.t === "action" && other.action === "selfInject")
+        )
+          toast(entry.text, "good");
       }
       fx = [...fx, ...added];
       const ids = new Set(added.map((entry) => entry.id));

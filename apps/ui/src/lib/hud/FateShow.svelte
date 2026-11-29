@@ -15,7 +15,27 @@
 
   let { scene, color, epitaph }: Props = $props();
 
-  function verdictOf(result: "empty" | "scar" | "skull", name: string) {
+  function verdictOf(
+    result: "empty" | "scar" | "skull",
+    name: string,
+    cause: "exposure" | "selfInject",
+  ) {
+    if (cause === "selfInject") {
+      switch (result) {
+        case "empty":
+          return {
+            title: "Empty — keep scratching",
+            text: "Self-Infect scratches until a scar or skull.",
+          };
+        case "scar":
+          return {
+            title: "Carrier scar",
+            text: `${name} now carries the sample (2 slots, Drive/Ferry only, dies at game end).`,
+          };
+        case "skull":
+          return { title: "Dead", text: `The sample claims ${name} (1 dose spent).` };
+      }
+    }
     switch (result) {
       case "empty":
         return { title: "Nothing", text: "The box is empty." };
@@ -43,14 +63,30 @@
   role="status"
   data-testid="fate-show"
   data-scene={scene.t}
+  data-cause={scene.t === "scratch" ? scene.cause : undefined}
   data-stage={scene.t === "scratch" ? scene.stage : undefined}
   transition:fade={{ duration: 260 }}
-  {@attach feedback("Fate", () => ({ ...scene, who: scene.who.name }))}
+  {@attach feedback("Fate", () =>
+    scene.t === "scratch"
+      ? {
+          t: scene.t,
+          key: scene.key,
+          cause: scene.cause,
+          box: scene.box,
+          result: scene.result,
+          stage: scene.stage,
+          who: scene.who.name,
+        }
+      : { ...scene, who: scene.who.name },
+  )}
 >
   {#if scene.t === "scratch"}
-    {@const verdict = verdictOf(scene.result, scene.who.name)}
+    {@const verdict = verdictOf(scene.result, scene.who.name, scene.cause)}
     <div class="stack" in:scale={{ start: 0.85, duration: 380, easing: backOut }}>
-      <span class="kicker">Exposed</span>
+      <span class="kicker">{scene.cause === "selfInject" ? "Self-Infect" : "Exposed"}</span>
+      {#if scene.cause === "selfInject"}
+        <p class="subkicker">Scratching exposures until a scar or skull</p>
+      {/if}
       <div class="card">
         <CharacterSheet
           character={scene.who.character}
@@ -140,12 +176,23 @@
     text-transform: uppercase;
   }
 
+  .subkicker {
+    margin: -0.35rem 0 0;
+    padding-inline: 1rem;
+    color: var(--paper);
+    font-size: 0.9rem;
+    text-align: center;
+    opacity: 0.85;
+  }
+
   .verdict {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.1rem;
     margin: 0;
+    padding-inline: 1rem;
+    text-align: center;
     opacity: 0;
     translate: 0 0.4rem;
     transition:
