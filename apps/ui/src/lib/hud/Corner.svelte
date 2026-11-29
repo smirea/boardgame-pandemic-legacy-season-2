@@ -102,7 +102,10 @@
     ),
   );
   const groups = $derived(handGroups(hand, named));
-  const steps = $derived(active && acting ? turnSteps(world, seat) : []);
+  const showTurn = $derived(active && acting);
+  const actionsLeft = $derived(game?.actionsLeft ?? 0);
+  const totalPips = $derived(Math.max(pack.numbers.actionsPerTurn, actionsLeft));
+  const steps = $derived(showTurn ? turnSteps(world, seat) : []);
   // The whole character and its whole hand open while the pointer rests anywhere on the seat: the character or its
   // piles. Leaving waits a beat, so crossing the gap between them does not close it.
   let reading = $state(false);
@@ -235,22 +238,36 @@
         {/if}
       </div>
     {/if}
-    {#if steps.length}
-      <!-- The turn so far, beside the card on the side facing the board. -->
-      <ol class="steps" data-testid="turn-steps" out:fade={{ duration: 240 }}>
-        {#each steps as step (step.seq)}
-          <li
-            class={step.kind}
-            class:unpaid={!step.paid}
-            in:fly={{ x: right ? 24 : -24, duration: 320 }}
-            animate:flip={{ duration: 260 }}
-          >
-            <b>{step.name}</b>
-            {#if step.detail.length}<span><RichText text={step.detail} /></span>{/if}
-            {#if step.count > 1}<i aria-label="{step.count} times">×{step.count}</i>{/if}
-          </li>
-        {/each}
-      </ol>
+    {#if showTurn}
+      <!-- The active player's remaining actions and turn so far, beside the card on the side facing the board. -->
+      <div class="turn-log" in:fade={{ duration: 200 }} out:fade={{ duration: 240 }}>
+        <span
+          class="pips"
+          role="img"
+          aria-label={`${actionsLeft} action${actionsLeft === 1 ? "" : "s"} left`}
+          data-testid="turn-pips"
+        >
+          {#each { length: totalPips } as _, index (index)}
+            <i class:on={index < actionsLeft} aria-hidden="true"></i>
+          {/each}
+        </span>
+        {#if steps.length}
+          <ol class="steps" data-testid="turn-steps">
+            {#each steps as step (step.seq)}
+              <li
+                class={step.kind}
+                class:unpaid={!step.paid}
+                in:fly={{ x: right ? 24 : -24, duration: 320 }}
+                animate:flip={{ duration: 260 }}
+              >
+                <b>{step.name}</b>
+                {#if step.detail.length}<span><RichText text={step.detail} /></span>{/if}
+                {#if step.count > 1}<i aria-label="{step.count} times">×{step.count}</i>{/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      </div>
     {/if}
   </div>
 {/snippet}
@@ -475,12 +492,68 @@
     left: auto;
   }
 
-  /* The active player's turn so far, floating beside the card toward the board. */
-  .steps {
+  /* The active player's action pips and turn so far, floating beside the card toward the board. */
+  .turn-log {
     position: absolute;
     top: 0;
     z-index: 1;
     left: calc(100% + 0.4rem);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    width: max-content;
+    max-width: 14rem;
+    pointer-events: none;
+  }
+
+  .tr .turn-log,
+  .br .turn-log {
+    right: calc(100% + 0.4rem);
+    left: auto;
+    align-items: flex-end;
+  }
+
+  .bl .turn-log,
+  .br .turn-log {
+    top: auto;
+    bottom: 0;
+  }
+
+  .pips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.28rem 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    background: var(--panel);
+    box-shadow: var(--slip-shadow);
+  }
+
+  .pips i {
+    flex: none;
+    width: 0.7rem;
+    height: 0.7rem;
+    border: 1px solid var(--paper);
+    border-radius: 50%;
+    transition:
+      background 250ms ease,
+      transform 250ms ease,
+      opacity 250ms ease;
+  }
+
+  .pips i.on {
+    background: var(--paper);
+  }
+
+  .pips i:not(.on) {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+
+  .steps {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
@@ -489,19 +562,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    pointer-events: none;
-  }
-
-  .tr .steps,
-  .br .steps {
-    right: calc(100% + 0.4rem);
-    left: auto;
-  }
-
-  .bl .steps,
-  .br .steps {
-    top: auto;
-    bottom: 0;
   }
 
   .steps li {
