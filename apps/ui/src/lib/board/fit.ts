@@ -147,3 +147,21 @@ export function focusBoard(
   project(target.x, target.z);
   return { position: probe.position.clone(), target, distance };
 }
+
+/** Where a board point lands on the screen from a camera placement, as fractions of the width and height from the top left. */
+export function screenOf(
+  view: { position: Vector3; target: Vector3 },
+  aspect: number,
+  fov: number,
+): (at: { x: number; z: number }) => { x: number; y: number } {
+  const probe = new PerspectiveCamera(fov, aspect, 1, 2000);
+  probe.position.copy(view.position);
+  probe.lookAt(view.target);
+  probe.updateMatrixWorld();
+  probe.updateProjectionMatrix();
+  const point = new Vector3();
+  return (at) => {
+    point.set(at.x, 0, at.z).project(probe);
+    return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+  };
+}
