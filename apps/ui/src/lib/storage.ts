@@ -28,6 +28,8 @@ export const {
   studioView: { viewport: { width: number; height: number }; panel: boolean };
   /** Audio mixer volumes, mute and voice acting toggle. */
   audio: unknown;
+  /** Fingerprint of the finished campaign whose finale ceremony this browser has already completed. */
+  finaleSeen: string;
 }>({
   namespace: "legacy",
   getDefaults: () => ({
@@ -45,6 +47,7 @@ export const {
     studio: null,
     studioView: { viewport: { width: 1440, height: 810 }, panel: false },
     audio: null,
+    finaleSeen: "",
   }),
 });
 

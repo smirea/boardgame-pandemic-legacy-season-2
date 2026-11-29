@@ -4,10 +4,12 @@ import {
   ACTIONS,
   MOMENTS,
   PIECES,
+  RECKONING,
   TRAVEL,
   type MomentId,
   type PieceId,
   type Play,
+  type ReckoningSoundId,
   type TravelId,
 } from "./foley.ts";
 
@@ -61,6 +63,11 @@ export function sfxTravel(id: TravelId, seconds: number, level = 1) {
 export function sfxMoment(id: MomentId) {
   const p = live();
   if (p) MOMENTS[id](p);
+}
+
+export function sfxReckoning(id: ReckoningSoundId, n = 0) {
+  const p = live();
+  if (p) RECKONING[id](p, n);
 }
 
 /** The action's own sound. False when it has none, since its pieces or its vehicle make it. */

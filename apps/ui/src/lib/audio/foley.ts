@@ -751,3 +751,73 @@ export const ACTIONS = {
     hiss(p, 0.05, 0.25, 0.06, ["bandpass", 1100, 0.8], { color: "pink", attack: 0.05 });
   },
 } satisfies Record<ActionId, Sound | null>;
+
+/** The Final Reckoning tally: rising ledger pips, threshold chimes, dark penalty strikes, and the final verdict. */
+export const RECKONING = {
+  /** Ascending pip as each won month or populated region counts into the total. */
+  tick: trim(2, (p: Play, n = 0) => {
+    const step = PENTATONIC[Math.min(n, PENTATONIC.length - 1)]!;
+    knock(p, 0, semis(p.key * 4, step), 0.14, { ring: 0.09, drop: 0.86, click: 0.35 });
+    note(p, 0, "celesta", 3, step, 0.12, 0.065);
+  }),
+  /** Soft muted knock for a lost month or zeroed category. */
+  miss: trim(3, (p: Play) => {
+    knock(p, 0, semis(p.key * 2, 0), 0.14, { ring: 0.08, drop: 0.72, click: 0.2 });
+    thud(p, 0.02, 84, 0.12, 0.12);
+  }),
+  /** Warm crystalline chime for a discovered laboratory (+25) or the Sample delivery bonus (+100). */
+  bonus: trim(1, (p: Play, n = 0) => {
+    const base = PENTATONIC[Math.min(n * 2, PENTATONIC.length - 3)]!;
+    note(p, 0, "chime", 3, base, 0.24, 0.085);
+    note(p, 0.09, "chime", 3, base + 7, 0.3, 0.08);
+    note(p, 0.18, "glass", 3, base + 12, 0.45, 0.06);
+  }),
+  /** Radiant bell shimmer when the running score crosses into a higher fate bracket (401, 551, 701, 851). */
+  threshold: trim(0, (p: Play, tier = 1) => {
+    const lift = [0, 3, 5, 7, 12][Math.max(0, Math.min(4, tier))]!;
+    note(p, 0, "bell", 3, lift, 0.35, 0.075);
+    note(p, 0.08, "celesta", 3, lift + 7, 0.35, 0.085);
+    note(p, 0.17, "chime", 3, lift + 12, 0.6, 0.085);
+  }),
+  /** Authoritative brass-and-stamp chord when the Subtotal locks in before penalties. */
+  subtotal: trim(0, (p: Play) => {
+    thud(p, 0, 108, 0.26, 0.24);
+    knock(p, 0, 320, 0.18, { ring: 0.1, drop: 0.65 });
+    note(p, 0.02, "felt", 2, 0, 0.5, 0.11);
+    note(p, 0.06, "horn", 1, 7, 0.9, 0.09);
+  }),
+  /** Heavy iron strike + descending cello pluck for each forsaken city (−5). */
+  penalty: trim(0, (p: Play, n = 0) => {
+    const drop = -Math.min(n, 6);
+    thud(p, 0, Math.max(58, 96 - n * 3), 0.24, 0.24);
+    knock(p, 0, Math.max(120, 210 - n * 8), 0.17, { ring: 0.16, drop: 0.55, click: 0.35 });
+    note(p, 0.02, "cello", 1, Math.max(-5, 1 + drop), 0.35, 0.1);
+  }),
+  /** Tense descending sting when forsaken penalties pull the score back below a tier boundary. */
+  thresholdDrop: trim(0, (p: Play) => {
+    note(p, 0, "glass", 3, 1, 0.35, 0.065);
+    note(p, 0.14, "cello", 1, 0, 0.9, 0.13);
+    thud(p, 0.06, 74, 0.35, 0.26);
+  }),
+  /** Muffled double-heartbeat during the tense silence right before the Grand Total stamps in. */
+  heartbeat: trim(-1, (p: Play) => {
+    heartbeat(p, 0);
+  }),
+  /** Final seal stamp when the Grand Total and Fate bracket lock in. */
+  verdict: trim(-1, (p: Play, bright = 1) => {
+    thud(p, 0, 88, 0.42, 0.3);
+    knock(p, 0, 260, 0.2, { ring: 0.14, drop: 0.65 });
+    if (bright > 0) {
+      note(p, 0.04, "horn", 1, 0, 1.8, 0.12);
+      note(p, 0.08, "brass", 2, 7, 1.6, 0.11);
+      note(p, 0.14, "chime", 3, 12, 1.5, 0.095);
+      note(p, 0.22, "bell", 3, 16, 1.8, 0.08);
+    } else {
+      note(p, 0.04, "cello", 1, 0, 2.2, 0.13);
+      note(p, 0.1, "horn", 1, 3, 1.8, 0.095);
+      note(p, 0.18, "bell", 2, 7, 1.6, 0.09);
+    }
+  }),
+} satisfies Record<string, (p: Play, n?: number) => void>;
+
+export type ReckoningSoundId = keyof typeof RECKONING;

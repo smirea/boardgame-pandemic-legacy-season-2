@@ -66,6 +66,9 @@
   const myDone = $derived(upkeep.done.includes(player));
   const voters = $derived(tableVoters(world.table, (who) => upkeep.done.includes(who)));
   const waiting = $derived(waitingOn(voters, player));
+  const campaignEnding = $derived(
+    campaign.month === 12 && (campaign.attempt === 2 || outcome?.won === true),
+  );
 
   /** A character's colour is the seat they played this game, else a neutral ink. */
   function characterColor(id: CharacterId) {
@@ -219,6 +222,13 @@
       {/if}
     </button>
   </header>
+
+  {#if campaignEnding && !aside}
+    <div class="finale-note" role="note" data-testid="upkeep-finale-note">
+      <b>Final spending before The Final Reckoning</b> — each +1 population adds +1 pt and restoring
+      a forsaken city adds +6 pts to your final campaign score.
+    </div>
+  {/if}
 
   {#if !aside && section}
     <div class="shop">
@@ -381,7 +391,7 @@
     </section>
     <div class="vote">
       <VoteButton
-        label="Done"
+        label={campaignEnding ? "Finish & tally score" : "Done"}
         tally="done"
         {voters}
         on={myDone}
@@ -464,6 +474,22 @@
   .aside header {
     flex-wrap: wrap;
     gap: 0.6rem;
+  }
+
+  .finale-note {
+    flex: none;
+    padding: 0.42rem 0.78rem;
+    border: 1px solid rgb(226 195 106 / 0.42);
+    border-left: 3px solid var(--warn);
+    border-radius: 3px;
+    background: rgb(226 195 106 / 0.1);
+    color: #efe1be;
+    font-size: 0.82rem;
+    line-height: 1.35;
+  }
+
+  .finale-note b {
+    color: #f6dc8d;
   }
 
   .title {

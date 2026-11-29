@@ -24,6 +24,7 @@
     sfxMoment,
     sfxOutbreak,
     sfxPiece,
+    sfxReckoning,
     sfxTapeSlap,
     sfxTravel,
     sfxUtopiaCorrupt,
@@ -154,6 +155,14 @@
     { label: "Vial Clink", run: () => sfxVialClink(1) },
     { label: "City Destroyed", run: () => sfxCityDestroyed() },
     { label: "Utopia Corrupt", run: () => sfxUtopiaCorrupt() },
+    { label: "Reckoning Tick", run: () => sfxReckoning("tick", 4) },
+    { label: "Reckoning Threshold", run: () => sfxReckoning("threshold", 3) },
+    { label: "Reckoning Bonus", run: () => sfxReckoning("bonus", 2) },
+    { label: "Reckoning Subtotal", run: () => sfxReckoning("subtotal") },
+    { label: "Reckoning Penalty", run: () => sfxReckoning("penalty", 2) },
+    { label: "Reckoning Drop", run: () => sfxReckoning("thresholdDrop") },
+    { label: "Reckoning Verdict (Bright)", run: () => sfxReckoning("verdict", 1) },
+    { label: "Reckoning Verdict (Solemn)", run: () => sfxReckoning("verdict", 0) },
   ];
 </script>
 

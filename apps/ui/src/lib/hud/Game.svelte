@@ -67,6 +67,7 @@
   import { cardName, seatName, seatColor, setNames } from "./labels.svelte.ts";
   import { characterTraits } from "./traits.ts";
   import GameMenu from "./GameMenu.svelte";
+  import CampaignEnd, { type FinaleStage } from "./CampaignEnd.svelte";
   import Lobby from "./Lobby.svelte";
   import CharacterSelect from "./CharacterSelect.svelte";
   import Briefing from "./Briefing.svelte";
@@ -102,6 +103,7 @@
     spectator = false,
     marks,
     announce = true,
+    finaleStage = null,
     corner,
     children,
   }: {
@@ -110,6 +112,8 @@
     marks?: BoardMarks;
     /** False when a spectator jumped rather than stepped, so the events in between are not announced. */
     announce?: boolean;
+    /** Optional initial stage override for the Campaign End screen (used by /debug/finale). */
+    finaleStage?: FinaleStage | null;
     /** Draws a seat's corner in place of the live table's slip, as the replay does with its speech bubbles. */
     corner?: Snippet<[SeatId, Place]>;
     children?: Snippet;
@@ -187,6 +191,26 @@
   let scannerOpen = $state(false);
   let storyOpen = $state(false);
   let storyInitial = $state<StoryScene | null>(null);
+  let finaleVoicing = $state(false);
+  let lastPhase = untrack(() => snap.phase);
+  let campaignJustEnded = $state(false);
+  $effect.pre(() => {
+    const phase = snap.phase;
+    untrack(() => {
+      if (phase === "finished" && lastPhase !== "finished") campaignJustEnded = true;
+      else if (phase !== "finished") campaignJustEnded = false;
+      lastPhase = phase;
+    });
+  });
+  function exportCampaignSave() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([session.exportSave()], { type: "application/json" }),
+    );
+    link.download = `campaign-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
   function closeStory() {
     storyOpen = false;
     storyInitial = null;
@@ -545,8 +569,18 @@
   $effect(() => {
     const lived = !spectator || announce;
     const quiet =
-      briefingOpen || storyOpen || revealing !== null || upkeepSummary !== null || recap !== null;
-    gameAudio.observe(world, snap.phase, lived, briefingOpen || storyOpen || revealing !== null);
+      briefingOpen ||
+      storyOpen ||
+      finaleVoicing ||
+      revealing !== null ||
+      upkeepSummary !== null ||
+      recap !== null;
+    gameAudio.observe(
+      world,
+      snap.phase,
+      lived,
+      briefingOpen || storyOpen || finaleVoicing || revealing !== null,
+    );
     chatter.observe(world, snap.phase, lived, quiet);
   });
   let peeking = $state(false);
@@ -1494,7 +1528,26 @@
           }}
         />
       </Scrim>
-    {:else if snap.phase === "lobby" || snap.phase === "finished"}
+    {:else if snap.phase === "finished"}
+      <Scrim label="Campaign complete" kind="table">
+        <CampaignEnd
+          {campaign}
+          {spectator}
+          canReset={session.mode !== "join"}
+          live={campaignJustEnded}
+          startStage={finaleStage}
+          onspot={(next) => (spots = next ?? NO_SPOTS)}
+          onpulse={said.pulse}
+          onvoicing={(voicing) => (finaleVoicing = voicing)}
+          onpeek={() => (peeking = true)}
+          onbox={() => (boxOpen = true)}
+          onexport={exportCampaignSave}
+          onnew={() =>
+            confirm("Start a new campaign? The current one is erased unless you exported it.") &&
+            session.newCampaign()}
+        />
+      </Scrim>
+    {:else if snap.phase === "lobby"}
       <Scrim label="Lobby">
         <Lobby
           {snap}
