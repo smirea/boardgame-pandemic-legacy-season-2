@@ -1,8 +1,9 @@
 <!--
-	The box: what the campaign has opened so far. Its first tab is an index of the 8 packages and the 69 dossier doors
-	on the left, and beside it whatever came out of them, laid out as the pieces themselves (`box/BoxSpread.svelte`).
-	A package or door under the pointer is laid out for as long as it rests there, and a click keeps it. The chips
-	above the index show one kind of thing at a time, across the whole box. It never shows what a sealed one holds.
+	The box: what the campaign has opened so far. Its first tab shows the start-of-month briefing reports, newest first
+	(`box/MonthSummaries.svelte`). The second tab is an index of the 8 packages and the 69 dossier doors on the left, and
+	beside it whatever came out of them, laid out as the pieces themselves (`box/BoxSpread.svelte`). A package or door
+	under the pointer is laid out for as long as it rests there, and a click keeps it. The chips above the index show one
+	kind of thing at a time, across the whole box. It never shows what a sealed one holds.
 -->
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
@@ -12,6 +13,7 @@
   import BoxSpread from "./box/BoxSpread.svelte";
   import { BOX_KINDS, boxContents, kindColor } from "./box/contents.ts";
   import type { BoxKind, BoxSlot } from "./box/contents.ts";
+  import MonthSummaries from "./box/MonthSummaries.svelte";
   import CloseButton from "./CloseButton.svelte";
   import Crate from "./Crate.svelte";
   import DossierDoor from "./DossierDoor.svelte";
@@ -26,12 +28,14 @@
   const box = $derived(boxContents(dossierView(campaign)));
   const stock = $derived(stickerStock(campaign));
   const TABS = [
+    { id: "summaries", label: "Month summaries" },
     { id: "box", label: "Packages and dossier" },
     { id: "rulebook", label: "Rulebook" },
     { id: "stickers", label: "Stickers" },
     { id: "logbook", label: "Logbook" },
   ] as const;
-  let tab = $state<(typeof TABS)[number]["id"]>("box");
+  type TabId = (typeof TABS)[number]["id"];
+  let tab = $state<TabId>("summaries");
   const STRUCTURE = {
     center: "Permanent supply center",
     tower: "Permanent tower",
@@ -61,7 +65,7 @@
     "box",
     () => ({ tab, chosen, kind }),
     (saved) => {
-      tab = saved.tab;
+      if (TABS.some((entry) => entry.id === saved.tab)) tab = saved.tab;
       chosen = saved.chosen;
       kind = saved.kind;
     },
@@ -145,8 +149,11 @@
     <h2>The box</h2>
     <div class="tabs" role="tablist" aria-label="What to look at">
       {#each TABS as entry (entry.id)}
-        <button role="tab" aria-selected={tab === entry.id} onclick={() => (tab = entry.id)}
-          >{entry.label}</button
+        <button
+          role="tab"
+          aria-selected={tab === entry.id}
+          data-box-tab={entry.id}
+          onclick={() => (tab = entry.id)}>{entry.label}</button
         >
       {/each}
     </div>
@@ -156,7 +163,9 @@
     <CloseButton label="Close the box" onclick={onclose} />
   </header>
 
-  {#if tab === "box"}
+  {#if tab === "summaries"}
+    <MonthSummaries {campaign} />
+  {:else if tab === "box"}
     <div class="shelves">
       <div
         class="kinds"
@@ -349,6 +358,7 @@
     padding: 0.3rem 0.8rem;
     border: 1px solid rgb(60 44 28 / 0.35);
     border-radius: 2px;
+    white-space: nowrap;
   }
 
   .tabs button[aria-selected="true"] {

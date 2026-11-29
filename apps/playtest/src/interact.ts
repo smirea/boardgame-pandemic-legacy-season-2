@@ -444,6 +444,18 @@ const scenarios: Scenario[] = [
       if (!open) return;
       await page.mouse.click(open.x, open.y);
       await sleep(700);
+      const months = Math.min(await page.locator("[data-summary-month]").count(), 3);
+      for (let nth = 1; nth < months; nth++) {
+        const monthButton = await center("[data-summary-month]", nth).catch(() => null);
+        if (!monthButton) continue;
+        await page.mouse.click(monthButton.x, monthButton.y);
+        await sleep(300);
+      }
+      const boxTab = await center("[data-box-tab=box]").catch(() => null);
+      if (boxTab) {
+        await page.mouse.click(boxTab.x, boxTab.y);
+        await sleep(500);
+      }
       const cross = async (selector: string) => {
         const count = Math.min(await page.locator(selector).count(), 30);
         for (let nth = 0; nth < count; nth += 2) {

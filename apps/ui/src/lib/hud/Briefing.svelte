@@ -1,8 +1,8 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { briefingSections, pack } from "@repo/game";
-  import type { BriefingEntry, BriefingSource, Campaign } from "@repo/game";
-  import { doorReports, packageReports } from "#lib/cards/print.generated.ts";
+  import { briefingSections, pack, sealKey } from "@repo/game";
+  import type { BriefingEntry, BriefingSource, Campaign, ObjectiveId } from "@repo/game";
+  import { doorReports, legacyPrint, packageReports } from "#lib/cards/print.generated.ts";
   import BriefPiece from "./BriefPiece.svelte";
   import ObjectiveTag from "./ObjectiveTag.svelte";
   import RichText from "./RichText.svelte";
@@ -20,13 +20,27 @@
   type Props = {
     briefing: BriefingEntry[];
     campaign: Campaign;
-    passive: boolean;
+    passive?: boolean;
     /** Read again after the table put the reading away, so its objectives are already on the board. */
     recap?: boolean;
-    oncontinue: () => void;
+    /** Rendered inside another document (such as the Box's Month summaries tab), without dialog chrome. */
+    embedded?: boolean;
+    /** Objectives and mandatory count as they stood for this briefing, when looking back at an earlier month. */
+    objectives?: ObjectiveId[];
+    required?: number;
+    oncontinue?: () => void;
   };
 
-  let { briefing, campaign, passive, recap = false, oncontinue }: Props = $props();
+  let {
+    briefing,
+    campaign,
+    passive = false,
+    recap = false,
+    embedded = false,
+    objectives: objectiveIds,
+    required,
+    oncontinue,
+  }: Props = $props();
 
   // Each card that changes the objectives brings a group of its own, and all of them would show the same list:
   // the objectives as they now stand. It is drawn once, where the first card names them.
@@ -37,40 +51,110 @@
     const first = all.findIndex(names);
     return all.filter((section, index) => index === first || !names(section));
   });
+  const activeObjectives = $derived(objectiveIds ?? campaign.objectives);
   const objectives = $derived(
-    pack.objectives.filter((objective) => campaign.objectives.includes(objective.id)),
+    pack.objectives.filter((objective) => activeObjectives.includes(objective.id)),
   );
+  const requiredCount = $derived(required ?? campaign.required);
 
-  function reportFor(from: BriefingSource): { title: string; paragraphs: string[] } | null {
-    if (from.t !== "seal") return null;
-    const doc =
-      from.seal.t === "package" ? packageReports[from.seal.id] : doorReports[from.seal.id];
-    if (!doc) return null;
-    const paragraphs = doc.text
+  type PrintedReport = { title: string; paragraphs: string[] };
+
+  function splitParagraphs(text: string): string[] {
+    return text
       .split(/\n{2,}/)
-      .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
+      .map((paragraph) =>
+        paragraph
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join("\n"),
+      )
       .filter(Boolean);
-    return paragraphs.length ? { title: doc.title, paragraphs } : null;
+  }
+
+  function reportsFor(from: BriefingSource): PrintedReport[] {
+    if (from.t === "seal") {
+      const doc =
+        from.seal.t === "package" ? packageReports[from.seal.id] : doorReports[from.seal.id];
+      if (!doc) return [];
+      const paragraphs = splitParagraphs(doc.text);
+      return paragraphs.length ? [{ title: doc.title, paragraphs }] : [];
+    }
+    if (from.t !== "legacy") return [];
+    const print = legacyPrint[from.card];
+    if (!print) return [];
+    const reports: PrintedReport[] = [];
+    for (const side of [print.a, print.b]) {
+      if (side.header !== "Journal Entry" && side.header !== "FROM THE ARCHIVES") continue;
+      const paragraphs = splitParagraphs(side.text);
+      if (paragraphs.length) reports.push({ title: side.header, paragraphs });
+    }
+    const card = pack.legacyDeck.find((entry) => entry.id === from.card);
+    if (card && print.boxes[0]) {
+      const scratched = card.unlocks.some(
+        (unlock) =>
+          (unlock.t === "perimeter" && campaign.forced.includes(sealKey(unlock.seal))) ||
+          (unlock.t === "scratch" && campaign.scratched.includes(unlock.box)),
+      );
+      if (scratched) {
+        const paragraphs = splitParagraphs(print.boxes[0].revealed);
+        if (paragraphs.length) reports.push({ title: "Box scratched", paragraphs });
+      }
+    }
+    return reports;
+  }
+
+  function cardStatus(from: BriefingSource): string | null {
+    if (from.t !== "legacy") return null;
+    const card = pack.legacyDeck.find((entry) => entry.id === from.card);
+    if (!card) return null;
+    for (const unlock of card.unlocks) {
+      if (unlock.t === "perimeter" && !campaign.forced.includes(sealKey(unlock.seal))) {
+        if (unlock.seal.t === "door" && unlock.seal.id === "17")
+          return "Hollow Men had already defected — nothing forced.";
+        if (unlock.seal.t === "package" && unlock.seal.id === 8)
+          return "The Plan was already complete — nothing forced.";
+        return "Already explored — nothing forced.";
+      }
+      if (unlock.t === "scratch" && !campaign.scratched.includes(unlock.box)) {
+        return "Already explored — box stayed covered.";
+      }
+    }
+    return null;
   }
 </script>
 
-<div class="briefing" class:passive {@attach feedback("Briefing", () => ({ briefing }))}>
-  <h2>New this game</h2>
+<div
+  class="briefing"
+  class:passive
+  class:embedded
+  {@attach feedback(embedded ? "Month briefing" : "Briefing", () =>
+    embedded ? { sections: sections.length } : { briefing },
+  )}
+>
+  {#if !embedded}
+    <h2>New this game</h2>
+  {/if}
   <div class="sections">
     {#each sections as section, index (index)}
       {#if section.t === "card"}
-        {@const doc = reportFor(section.from)}
+        {@const docs = reportsFor(section.from)}
+        {@const status = cardStatus(section.from)}
         <section class="card-text">
           <h3>{section.title}</h3>
           {#if section.text}<p><RichText text={section.text} /></p>{/if}
-          {#if doc}
-            <blockquote class="report" {@attach feedback("Printed report", () => ({ title: doc.title }))}>
+          {#if status}<p class="status">{status}</p>{/if}
+          {#each docs as doc, dIdx (dIdx)}
+            <blockquote
+              class="report"
+              {@attach feedback("Printed report", () => ({ title: doc.title }))}
+            >
               <span class="report-title">{doc.title}</span>
               {#each doc.paragraphs as paragraph, pIdx (pIdx)}
                 <p>{paragraph}</p>
               {/each}
             </blockquote>
-          {/if}
+          {/each}
         </section>
       {:else}
         <section>
@@ -78,13 +162,15 @@
           {#if section.items[0]?.unlock.t === "objectives"}
             <div class="objectives">
               {#each objectives as objective (objective.id)}
-                <span class="tag" data-brief-objective={recap ? undefined : objective.id}
+                <span
+                  class="tag"
+                  data-brief-objective={recap || embedded ? undefined : objective.id}
                   ><ObjectiveTag {objective} /></span
                 >
               {/each}
             </div>
             <p class="note">
-              Complete {Math.min(campaign.required, objectives.length)} of {objectives.length} to win.
+              Complete {Math.min(requiredCount, objectives.length)} of {objectives.length} to win.
             </p>
           {:else}
             <ul class:pieces={section.items.some((item) => PIECES.has(item.unlock.t))}>
@@ -100,9 +186,15 @@
       {/if}
     {/each}
   </div>
-  <button class="primary" onclick={oncontinue} data-testid={recap ? "close-recap" : "ack-briefing"}>
-    {recap ? "Close" : "Continue"}
-  </button>
+  {#if !embedded && oncontinue}
+    <button
+      class="primary"
+      onclick={oncontinue}
+      data-testid={recap ? "close-recap" : "ack-briefing"}
+    >
+      {recap ? "Close" : "Continue"}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -130,6 +222,16 @@
     pointer-events: auto;
   }
 
+  .briefing.embedded {
+    width: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
   h2 {
     margin: 0 0 0.6rem;
     font-family: var(--font-display);
@@ -146,6 +248,13 @@
     padding: 0 0.4rem;
     font-size: 0.92rem;
     line-height: 1.4;
+  }
+
+  .embedded .sections {
+    columns: 2 24rem;
+    column-gap: 2.2rem;
+    margin: 0;
+    padding: 0;
   }
 
   /* Beside the board the briefing is a short column that scrolls, and a multi-column box would overflow sideways. */
@@ -174,6 +283,13 @@
     margin: 0;
   }
 
+  .status {
+    margin-top: 0.3rem;
+    color: var(--paper-muted);
+    font-size: 0.86em;
+    font-style: italic;
+  }
+
   .report {
     display: flex;
     flex-direction: column;
@@ -184,6 +300,10 @@
     background: rgb(42 32 23 / 0.05);
     font-size: 0.86em;
     line-height: 1.42;
+  }
+
+  .report p {
+    white-space: pre-line;
   }
 
   .report-title {
