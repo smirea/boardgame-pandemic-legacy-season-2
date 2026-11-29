@@ -59,6 +59,8 @@
   import TimeLapse from "./TimeLapse.svelte";
   import { FateShow as FateScenes } from "./fateShow.svelte.ts";
   import FateShow from "./FateShow.svelte";
+  import { ConnectedShow as ConnectedScenes } from "./connectedShow.svelte.ts";
+  import ConnectedShow from "./ConnectedShow.svelte";
   import { InfectionShow } from "./infectionShow.svelte.ts";
   import { PopulationShow } from "./populationShow.svelte.ts";
   import { LegacyShow } from "./legacyShow.svelte.ts";
@@ -468,6 +470,14 @@
   }
 
   const population = new PopulationShow(said.pulse);
+  const connected = new ConnectedScenes();
+  $effect(() =>
+    view.register("connected", {
+      read: () => connected.active?.cities ?? null,
+      write: (cities: CityId[] | null) =>
+        cities?.length ? connected.preview(campaign, cities) : connected.stop(),
+    }),
+  );
   // The spending sheet waits until the population show has played out on the board, then steps aside to a side
   // column only while a player looks at the board.
   let upkeepAsideChosen = $state(false);
@@ -525,6 +535,7 @@
       scannerOpen ||
       storyOpen ||
       revealing !== null ||
+      connected.active !== null ||
       choosing.chooser?.action === "monitor",
   );
   /** Anything that covers the board. While one does, Show board lifts it off the table and puts it back. */
@@ -609,7 +620,11 @@
 
   // How the game ended is announced once the board has shown what ended it: the last incident's marker, a death.
   const outcomeShown = $derived(
-    game?.outcome != null && snap.phase === "over" && !show.playing && !fate.playing,
+    game?.outcome != null &&
+      snap.phase === "over" &&
+      !show.playing &&
+      !fate.playing &&
+      !connected.open,
   );
   let outcomeHeard = untrack(() => game?.outcome != null);
   $effect(() => {
@@ -739,6 +754,25 @@
     show,
     send,
   });
+  const connectedHeld = $derived(
+    briefingUp ||
+      revealing !== null ||
+      fate.playing ||
+      scarOwed !== null ||
+      scarVoting !== null ||
+      replacing !== null ||
+      admin.epidemic !== null ||
+      admin.increasing ||
+      admin.opening,
+  );
+  $effect.pre(() => {
+    const next = world;
+    const live = !spectator && announce;
+    const phase = snap.phase;
+    const held = connectedHeld;
+    untrack(() => connected.observe(next, live, phase, held));
+  });
+  $effect(() => () => connected.stop());
   // The banner goes up as an Epidemic is started, before its steps are read out.
   $effect(() => {
     if (admin.turn.struck === 0) return;
@@ -1499,6 +1533,23 @@
     {#if revealing && game}
       <Scrim label="Cards turned over" kind="reveal">
         <RevealShow {world} pending={revealing} mine={!spectator && owns(revealing.seat)} {send} />
+      </Scrim>
+    {/if}
+
+    {#if connected.active && game}
+      <Scrim
+        label="Connected city cards"
+        kind="reveal"
+        clickaway
+        onclose={() => connected.dismiss()}
+      >
+        {#key connected.active.key}
+          <ConnectedShow
+            batch={connected.active}
+            remaining={connected.remaining}
+            onclose={() => connected.dismiss()}
+          />
+        {/key}
       </Scrim>
     {/if}
 
