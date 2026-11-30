@@ -420,4 +420,47 @@ export type Table = {
   draft: CharacterDraft;
 };
 
-export type World = { campaign: Campaign; game: Game | null; table: Table };
+export type Phase =
+  | "lobby"
+  | "setup.supply"
+  | "setup.infect"
+  | "setup.events"
+  | "playing.actions"
+  | "playing.draw"
+  | "playing.infect"
+  | "over"
+  | "upkeep"
+  | "finished";
+
+/**
+ * A step of the Effect Stack. `lobby`, `finished` and the `wait-*` frames stand until a command moves the game on;
+ * the others run on their own as soon as they reach the top.
+ */
+export type Frame = {
+  t:
+    | "lobby"
+    | "wait-supply"
+    | "confirm-supply"
+    | "wait-opening-infect"
+    | "wait-events"
+    | "setup-player-deck"
+    | "wait-actions"
+    | "start-draw"
+    | "wait-draw"
+    | "start-infect"
+    | "wait-infect"
+    | "end-turn"
+    | "wait-continue"
+    | "resolve-game-end"
+    | "wait-upkeep"
+    | "close-game"
+    | "finished";
+};
+
+export type World = {
+  campaign: Campaign;
+  game: Game | null;
+  table: Table;
+  /** What the game waits on and every step still to come, the next one last. Its top frame is the phase (`phaseOf`). */
+  stack: Frame[];
+};

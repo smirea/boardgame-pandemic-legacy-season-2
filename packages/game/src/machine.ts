@@ -46,7 +46,8 @@ import {
 } from "./legacy";
 import type { Decide, Play } from "./plays";
 import { applyDecide, applyPlay, autoResolve, checkDecide, checkPlay, playReveals } from "./plays";
-import type { Decision, Game, UndoSubject, World } from "./state";
+import { newWorld } from "./engine";
+import type { Decision, Game, Phase, UndoSubject, World } from "./state";
 import type { TableCommand } from "./table";
 import {
   applyTable,
@@ -113,17 +114,7 @@ export type Command =
   | { type: "FINISH_UPKEEP"; player: PlayerId; done: boolean }
   | TableCommand;
 
-export type Phase =
-  | "lobby"
-  | "setup.supply"
-  | "setup.infect"
-  | "setup.events"
-  | "playing.actions"
-  | "playing.draw"
-  | "playing.infect"
-  | "over"
-  | "upkeep"
-  | "finished";
+export type { Phase };
 
 export type UndoEntry = { world: World; seat: SeatId; subject: UndoSubject; reveals: boolean };
 type Context = { world: World; undo: UndoEntry[] };
@@ -956,9 +947,7 @@ export const gameMachine = setup({
   id: "game",
   context: ({ input }) => ({
     world:
-      "world" in input
-        ? input.world
-        : { campaign: newCampaign(input.seed), game: null, table: newTable() },
+      "world" in input ? input.world : newWorld(input.seed),
     undo: [],
   }),
   initial: "lobby",
@@ -1204,7 +1193,7 @@ let blankGame: Game | null = null;
 /** A game as this build deals one, to tell a save made mid-game before a field was added. */
 function freshGame(): Game {
   if (blankGame) return blankGame;
-  const world: World = { campaign: newCampaign(0), game: null, table: newTable() };
+  const world = newWorld(0);
   const home = pack.cities.find((city) => city.kind === "haven" && !city.lost)!.id;
   const seat = (id: SeatId) => ({
     seat: id,

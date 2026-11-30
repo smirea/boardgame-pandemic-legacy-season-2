@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { campaignAt, createGameActor, newCampaign, openSeal, phaseOf, SEAT_IDS } from "@repo/game";
+import {
+  campaignAt,
+  createGameActor,
+  newCampaign,
+  newWorld,
+  openSeal,
+  phaseOf,
+  SEAT_IDS,
+} from "@repo/game";
 import type { CityId, GameActor, PlayerId, Save, World } from "@repo/game";
 import { connectedCardsFor, ConnectedTracker } from "./connectedCards.ts";
 
@@ -201,11 +209,7 @@ describe("connected city cards", () => {
 
     // Loading a mid-game save directly from the lobby does not replay historical connections either.
     const fromLobby = new ConnectedTracker();
-    const lobbyWorld: World = {
-      campaign: newCampaign(1),
-      game: null,
-      table: preloaded.table,
-    };
+    const lobbyWorld: World = { ...newWorld(1), table: preloaded.table };
     fromLobby.observe(lobbyWorld, true, "lobby", false);
     fromLobby.observe(afterOsaka, true, "playing.actions", false);
     expect(fromLobby.active).toBeNull();

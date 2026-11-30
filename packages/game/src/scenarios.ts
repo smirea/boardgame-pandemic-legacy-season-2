@@ -7,16 +7,14 @@ import type { CityId, SeatId } from "./ids";
 import {
   applyUnlock,
   createCharacter,
-  newCampaign,
   openSeal,
   readCard,
   readLegacy,
   resolveGameEnd,
 } from "./legacy";
+import { newWorld } from "./engine";
 import { createGame } from "./flow";
 import type { Save } from "./machine";
-import type { World } from "./state";
-import { newTable } from "./table";
 import canonical from "./canonical-save.json";
 import { parseSave } from "./machine";
 
@@ -74,7 +72,7 @@ export function campaignAt(
     cast?: [name: string, job: JobId][];
   } = {},
 ): Save {
-  const world: World = { campaign: newCampaign(seed), game: null, table: newTable() };
+  const world = newWorld(seed);
   const campaign = world.campaign;
   const havens = pack.cities
     .filter((city) => city.kind === "haven" && !city.lost)

@@ -57,8 +57,9 @@ export {
   ending,
 } from "./legacy";
 export { createGame } from "./flow";
-export type { Command, GameActor, GameSnapshot, Phase, Save, Seating, UndoEntry } from "./machine";
+export type { Command, GameActor, GameSnapshot, Save, Seating, UndoEntry } from "./machine";
 export { createGameActor, fillSave, gameMachine, parseSave, phaseOf, reject } from "./machine";
+export { newWorld } from "./engine";
 export type { TableCommand } from "./table";
 export {
   briefingNext,

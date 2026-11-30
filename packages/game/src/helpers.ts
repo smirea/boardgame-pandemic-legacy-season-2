@@ -22,9 +22,11 @@ import type {
   Campaign,
   Character,
   ExposureBox,
+  Frame,
   Game,
   InfectionCard,
   LogInput,
+  Phase,
   Player,
   PlayerCard,
   SearchBox,
@@ -142,6 +144,34 @@ export const player = (game: Game, seat: SeatId): Player => {
 };
 
 export const SEAT_IDS = ["seat-1", "seat-2", "seat-3", "seat-4"] as SeatId[];
+
+/** The phase each frame belongs to. A step that runs on its own closes the phase of the wait before it. */
+export const PHASE_OF: Record<Frame["t"], Phase> = {
+  lobby: "lobby",
+  "wait-supply": "setup.supply",
+  "confirm-supply": "setup.supply",
+  "wait-opening-infect": "setup.infect",
+  "wait-events": "setup.events",
+  "setup-player-deck": "setup.events",
+  "wait-actions": "playing.actions",
+  "start-draw": "playing.actions",
+  "wait-draw": "playing.draw",
+  "start-infect": "playing.draw",
+  "wait-infect": "playing.infect",
+  "end-turn": "playing.infect",
+  "wait-continue": "over",
+  "resolve-game-end": "over",
+  "wait-upkeep": "upkeep",
+  "close-game": "upkeep",
+  finished: "finished",
+};
+
+/** Where the game stands, read off the top of its stack. */
+export function phaseOf(world: World): Phase {
+  const top = world.stack.at(-1);
+  if (!top) throw new Error("The game's stack is empty");
+  return PHASE_OF[top.t];
+}
 
 /**
  * The seats the table has filled for the next game, in seat order. A seat whose character has since

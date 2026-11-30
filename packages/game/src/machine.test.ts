@@ -4,6 +4,7 @@ import type { Action } from "./actions";
 import { botCommand } from "./bot";
 import { pack } from "./content/pack";
 import type { EventId, ScarId, SearchResult } from "./content/types";
+import { newWorld } from "./engine";
 import { beginTurn, bump, epidemicCount, placeHollow, setupInfection } from "./flow";
 import {
   breakthrough,
@@ -23,7 +24,7 @@ import type { Command, GameActor, Phase, Save } from "./machine";
 import { legalActions, legalDecides, legalPlays } from "./options";
 import { applyUnlock, closeGame, newCampaign, openSeal, readLegacy, score } from "./legacy";
 import type { Purchase } from "./legacy";
-import { newTable, tablePlayers } from "./table";
+import { tablePlayers } from "./table";
 import { campaignAt, canonicalSave, finishedCampaign } from "./scenarios";
 import canonicalRaw from "./canonical-save.json";
 import { violations } from "./invariants";
@@ -615,7 +616,7 @@ describe("Hollow Men and forsaken cities", () => {
   });
 
   test("June forces Europe when it was never reconned, and door 21 destroys Frankfurt with its cards and lines", () => {
-    const world: World = { campaign: newCampaign(4), game: null, table: newTable() };
+    const world = newWorld(4);
     const june = pack.legacyDeck.find((card) => card.month === 6)!;
     for (const unlock of june.unlocks) applyUnlock(world, unlock);
     const { campaign } = world;
@@ -634,7 +635,7 @@ describe("Hollow Men and forsaken cities", () => {
   });
 
   test("November forces the defection when no game ended with Hollow Men in three havens, and two scars are owed", () => {
-    const world: World = { campaign: newCampaign(4), game: null, table: newTable() };
+    const world = newWorld(4);
     const november = pack.legacyDeck.find((card) => card.month === 11)!;
     for (const unlock of november.unlocks) applyUnlock(world, unlock);
     expect(world.campaign.forced).toContain("door:17");
@@ -2388,7 +2389,7 @@ test("Lake Baikal can only be joined to the grid from Utopia", () => {
 });
 
 test("South America leaves the eastern Pacific haven hidden, and sighting the haven draws its sea route from Lima", () => {
-  const world: World = { campaign: newCampaign(4), game: null, table: newTable() };
+  const world = newWorld(4);
   openSeal(world, { t: "package", id: 5 }, false);
   const { campaign } = world;
   expect(campaign.locations[city("haven-eastern-pacific")]!.revealed).toBe(false);
@@ -2403,7 +2404,7 @@ test("South America leaves the eastern Pacific haven hidden, and sighting the ha
 });
 
 test("opening a package, even by a perimeter report, opens the doors its report names", () => {
-  const world: World = { campaign: newCampaign(4), game: null, table: newTable() };
+  const world = newWorld(4);
   openSeal(world, { t: "package", id: 1 }, false);
   openSeal(world, { t: "package", id: 2 }, true);
   expect(world.campaign.opened).toEqual([
@@ -2424,10 +2425,10 @@ test("opening a package, even by a perimeter report, opens the doors its report 
 
 test("the March perimeter report scratches its first box only while door 67 is sealed", () => {
   const [box] = pack.legacyDeck.find((card) => card.id === "03-01")!.unlocks;
-  const sealed: World = { campaign: newCampaign(5), game: null, table: newTable() };
+  const sealed = newWorld(5);
   applyUnlock(sealed, box!);
   expect(sealed.campaign.scratched).toEqual(["03-01:1"]);
-  const opened: World = { campaign: newCampaign(5), game: null, table: newTable() };
+  const opened = newWorld(5);
   openSeal(opened, { t: "door", id: "67" }, false);
   applyUnlock(opened, box!);
   expect(opened.campaign.scratched).toEqual([]);

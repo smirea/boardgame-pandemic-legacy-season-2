@@ -20,8 +20,7 @@ import {
   briefingNext,
   gameIndexOf,
   legalPlays,
-  newCampaign,
-  newTable,
+  newWorld,
   overLimit,
   parseRecord,
   parseSave,
@@ -172,7 +171,7 @@ function startingSave(): Save {
   return {
     v: 1,
     phase: "lobby",
-    world: { campaign: newCampaign(config.seed), game: null, table: newTable() },
+    world: newWorld(config.seed),
   };
 }
 const initialSave = startingSave();
