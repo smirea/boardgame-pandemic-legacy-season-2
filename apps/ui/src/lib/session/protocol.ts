@@ -92,7 +92,12 @@ export function parseMsg(raw: unknown): Msg {
 
 /** A whole state from the host, checked for the parts every screen reads first. */
 export function parseState(raw: unknown): PublicState {
-  if (!isRecord(raw) || typeof raw["phase"] !== "string" || !isRecord(raw["world"]))
+  if (
+    !isRecord(raw) ||
+    typeof raw["phase"] !== "string" ||
+    !isRecord(raw["world"]) ||
+    !Array.isArray(raw["world"]["stack"])
+  )
     throw new TypeError("malformed state");
   return raw as PublicState;
 }

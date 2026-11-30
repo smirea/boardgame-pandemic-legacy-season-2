@@ -6,6 +6,7 @@ import {
   groundRevealed,
   isForsaken,
   nearestGround,
+  phaseOf,
   reconned,
   sealDef,
   unlocksBehind,
@@ -16,11 +17,11 @@ import { AWAY_FROM_ROUTE, type Action } from "./actions";
 import type { DoorId, ReconRoute, Seal } from "./content/types";
 import { isOpen } from "./legacy";
 import type { Campaign } from "./state";
-import type { GameSnapshot, Phase } from "./machine";
-import { phaseOf, reject } from "./machine";
+import type { EngineState } from "./engine";
+import { reject } from "./engine";
 import { legalActions } from "./options";
 import { drawsUntilEpidemicCertain, epidemicOdds, expectedDraws, infectOdds } from "./odds";
-import type { PlayerCard, World } from "./state";
+import type { Phase, PlayerCard, World } from "./state";
 import type { Color } from "./content/types";
 
 export type PublicState = { phase: Phase; world: World; canUndo: boolean };
@@ -30,11 +31,11 @@ export type PublicState = { phase: Phase; world: World; canUndo: boolean };
  * a trusted group, so hidden information (deck order, unscratched boxes) is hidden by the UI, and
  * every player holds enough to export a save.
  */
-export function publicState(snapshot: GameSnapshot): PublicState {
+export function publicState({ world, undo }: EngineState): PublicState {
   return {
-    phase: phaseOf(snapshot),
-    world: snapshot.context.world,
-    canUndo: snapshot.context.undo.length > 0 && snapshot.context.world.table.undoVote === null,
+    phase: phaseOf(world),
+    world,
+    canUndo: undo.length > 0 && world.table.undoVote === null,
   };
 }
 
@@ -253,13 +254,13 @@ export type ReconBox = {
 const unlessAway = (reason: string | null) => (reason === AWAY_FROM_ROUTE ? null : reason);
 
 /** Each recon route the players know and have not yet taken, at a city they can see. */
-export function reconBoxes(world: World, phase: Phase): ReconBox[] {
+export function reconBoxes(world: World): ReconBox[] {
   const { campaign, game } = world;
   if (!game) return [];
   const here = game.players[game.active]!.location;
   // Listing every legal action is costly, and a route can only be taken from its own city.
   const legal =
-    phase === "playing.actions" && pack.reconRoutes.some((route) => route.city === here)
+    phaseOf(world) === "playing.actions" && pack.reconRoutes.some((route) => route.city === here)
       ? legalActions(world, game.active)
       : [];
   return pack.reconRoutes.flatMap((route) => {
@@ -288,7 +289,7 @@ export function reconBoxes(world: World, phase: Phase): ReconBox[] {
         actions,
         reason: actions.length
           ? null
-          : unlessAway(reject(world, phase, { type: "ACTION", seat: game.active, action: probe })),
+          : unlessAway(reject(world, { type: "ACTION", seat: game.active, action: probe })),
       },
     ];
   });
@@ -300,8 +301,7 @@ export function reconBoxes(world: World, phase: Phase): ReconBox[] {
  * line players can see, of which they may see only stretches.
  */
 export type MapNote = { id: string; text: string } & (
-  | { city: CityId; line?: never }
-  | { line: Point[]; city?: never }
+  { city: CityId; line?: never } | { line: Point[]; city?: never }
 );
 
 const door = (id: DoorId): Seal => ({ t: "door", id });

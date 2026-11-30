@@ -72,7 +72,7 @@
 
   const start = $derived(tableStart(world)!);
   const title = $derived(start === "prologue" ? "Prologue" : MONTHS[Math.max(1, campaign.month)]!);
-  const readyRefusal = $derived(reject(world, snap.phase, { type: "READY", player, start }));
+  const readyRefusal = $derived(reject(world, { type: "READY", player, start }));
 
   function take(character: Character) {
     const holder = claimant(world, character.id);
@@ -90,7 +90,7 @@
 
   // The table names its havens in the lobby, the starting three before the first game, as the box asks.
   const canRename = (city: CityId) =>
-    reject(world, snap.phase, { type: "RENAME_HAVEN", city, name: cityName(city) }) === null;
+    reject(world, { type: "RENAME_HAVEN", city, name: cityName(city) }) === null;
   const renameHaven = (city: CityId, name: string) => send({ type: "RENAME_HAVEN", city, name });
 
   function renamed(event: Event & { currentTarget: HTMLInputElement }) {

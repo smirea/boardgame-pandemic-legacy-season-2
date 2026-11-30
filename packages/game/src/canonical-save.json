@@ -1,6 +1,5 @@
 {
-  "v": 1,
-  "phase": "lobby",
+  "v": 2,
   "world": {
     "campaign": {
       "rng": { "seed": -1012152048 },
@@ -2276,6 +2275,7 @@
       "briefing": { "drawn": 0, "flipped": false, "charted": false, "ready": [], "stowing": false },
       "undoVote": null,
       "draft": { "name": "", "portrait": null, "job": null, "home": null }
-    }
+    },
+    "stack": [{ "t": "lobby" }]
   }
 }

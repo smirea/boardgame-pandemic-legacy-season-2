@@ -115,7 +115,6 @@ export type Command =
   | { type: "FINISH_UPKEEP"; player: PlayerId; done: boolean }
   | TableCommand;
 
-
 /** A move that can be taken back: the world before it, and whether it showed the table something it cannot unsee. */
 export type UndoEntry = { world: World; seat: SeatId; subject: UndoSubject; reveals: boolean };
 export type EngineState = { world: World; undo: UndoEntry[] };
@@ -520,12 +519,19 @@ const WAITS = new Set(Object.values(WAIT_OF));
  */
 export function stackForPhase(phase: Phase): Frame[] {
   const wait = WAIT_OF[phase];
+  if (!wait) throw new Error(`No such phase: ${String(phase)}`);
   const steps = [GAME, GAME_END].find((sequence) => sequence.includes(wait)) ?? [wait];
   return steps
     .slice(steps.indexOf(wait))
     .reverse()
     .map((t) => ({ t }));
 }
+
+/** The world standing in `phase`, for staging a game where a test or a tool needs it. */
+export const stagePhase = (world: World, phase: Phase): World => ({
+  ...world,
+  stack: stackForPhase(phase),
+});
 
 /** A campaign nobody has played yet, in its first lobby. */
 export const newWorld = (seed: number): World => ({
@@ -612,7 +618,11 @@ function applyCommand(draft: EngineState, command: Command) {
 
   switch (command.type) {
     case "ACK_BRIEFING": {
-      if (world.campaign.briefing.length > 0 && world.game?.upkeep && world.table.briefing.stowing) {
+      if (
+        world.campaign.briefing.length > 0 &&
+        world.game?.upkeep &&
+        world.table.briefing.stowing
+      ) {
         world.game.upkeep.summary = world.campaign.briefing;
         world.game.upkeep.summaryDone = [];
       }

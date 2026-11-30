@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { botCommand } from "@repo/game";
-import type { Save } from "@repo/game";
+import { botCommand, phaseOf } from "@repo/game";
+import type { PublicState } from "@repo/game";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
@@ -188,7 +188,8 @@ try {
     joined !== null,
     `${PEERS} peers joined and hold the host's state (${((performance.now() - joinStarted) / 1000).toFixed(1)} s)`,
   );
-  const seated = async () => (JSON.parse(await stateOf(host)) as Save).world.table.seats.length;
+  const seated = async () =>
+    (JSON.parse(await stateOf(host)) as PublicState).world.table.seats.length;
   for (
     const started = performance.now();
     (await seated()) < PEERS + 1 && performance.now() - started < 5000;
@@ -207,8 +208,8 @@ try {
     host.page.evaluate((next) => window.DEBUG!.setState(next), save),
   ]);
   await host.page.waitForFunction(
-    (phase) => (window.DEBUG?.getState() as Save | null)?.phase === phase,
-    save.phase,
+    (phase) => (window.DEBUG?.getState() as PublicState | null)?.phase === phase,
+    phaseOf(save.world),
     {
       timeout: 30_000,
     },
@@ -267,12 +268,12 @@ try {
   const latencies: number[] = [];
   let stuck = 0;
   for (let step = 0; step < STEPS; step++) {
-    const state = JSON.parse(await stateOf(host)) as Save;
+    const state = JSON.parse(await stateOf(host)) as PublicState;
     if (!state.phase.startsWith("playing")) break;
     const command =
       state.world.campaign.briefing.length > 0
         ? ({ type: "ACK_BRIEFING" } as const)
-        : botCommand(state.world, state.phase, rng, 4);
+        : botCommand(state.world, rng, 4);
     const sender = tabs[step % tabs.length]!;
     const before = hash(JSON.stringify(state));
     const refused = await sender.page.evaluate((next) => window.DEBUG!.send(next), command);
@@ -398,10 +399,7 @@ try {
     );
     await watched.page.keyboard.press("Tab");
   }
-  check(
-    await agree((sketch) => sketch.uiPings === 1),
-    `a peer's UI ping reaches every browser`,
-  );
+  check(await agree((sketch) => sketch.uiPings === 1), `a peer's UI ping reaches every browser`);
   const uiVisible = await Promise.all(
     tabs.map((tab) =>
       tab.page
@@ -477,12 +475,12 @@ try {
   );
 
   // The game goes on after both reloads.
-  const state = JSON.parse(await stateOf(host)) as Save;
+  const state = JSON.parse(await stateOf(host)) as PublicState;
   if (state.phase.startsWith("playing")) {
     const command =
       state.world.campaign.briefing.length > 0
         ? ({ type: "ACK_BRIEFING" } as const)
-        : botCommand(state.world, state.phase, rng, 4);
+        : botCommand(state.world, rng, 4);
     const before = hash(JSON.stringify(state));
     await peers.at(-1)!.page.evaluate((next) => window.DEBUG!.send(next), command);
     await sleep(600);

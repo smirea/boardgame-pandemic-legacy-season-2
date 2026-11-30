@@ -1,5 +1,5 @@
 import { isFreeAction, reject } from "@repo/game";
-import type { Action, CardId, CityId, Phase, SeatId, World } from "@repo/game";
+import type { Action, CardId, CityId, SeatId, World } from "@repo/game";
 
 /** What a card is, apart from which copy it is: two cards that read the same are one choice. */
 export function cardTwin(world: World, id: CardId): string {
@@ -47,7 +47,6 @@ export function ways(world: World, variants: Action[]): Action[] {
  */
 export function lockdownOffers(
   world: World,
-  phase: Phase,
   owns: (seat: SeatId) => boolean,
 ): { id: CardId; city: CityId; ready: boolean }[] {
   const game = world.game;
@@ -59,7 +58,7 @@ export function lockdownOffers(
     const card = world.campaign.infectionCards[id];
     if (card?.kind !== "city" || card.improvement !== "lockdown") return [];
     const ready =
-      pay !== undefined && reject(world, phase, { type: "LOCKDOWN", card: id, ...pay }) === null;
+      pay !== undefined && reject(world, { type: "LOCKDOWN", card: id, ...pay }) === null;
     return [{ id, city: card.city, ready }];
   });
 }

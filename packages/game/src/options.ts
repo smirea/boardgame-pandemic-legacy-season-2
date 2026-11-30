@@ -27,7 +27,6 @@ import {
 import type { CardId, CityId, SeatId } from "./ids";
 import type { Purchase } from "./legacy";
 import { checkPurchase } from "./legacy";
-import type { Phase } from "./machine";
 import type { Decide, Play } from "./plays";
 import { checkDecide, checkPlay, forecastCards } from "./plays";
 import { revealDone, revealPick } from "./reveal";
@@ -421,7 +420,11 @@ function playsOf(world: World, card: CardId, id: EventId | CompanionId): Play[] 
     case "itWorkedTheFirstTime":
       for (const target of game.playerDiscard) {
         const event = campaign.playerCards[target]!;
-        if (event.kind !== "event" || event.mode !== "rationed" || event.event === "itWorkedTheFirstTime")
+        if (
+          event.kind !== "event" ||
+          event.mode !== "rationed" ||
+          event.event === "itWorkedTheFirstTime"
+        )
           continue;
         for (const played of playsOf(world, target, event.event))
           plays.push({ e: "itWorkedTheFirstTime", card: target, played });
@@ -444,7 +447,10 @@ function playsOf(world: World, card: CardId, id: EventId | CompanionId): Play[] 
     case "expeditionaryVoyage":
       for (const edge of pack.candidateEdges)
         if (edge.kind === "sea")
-          plays.push({ e: "expeditionaryVoyage", to: edge.a }, { e: "expeditionaryVoyage", to: edge.b });
+          plays.push(
+            { e: "expeditionaryVoyage", to: edge.a },
+            { e: "expeditionaryVoyage", to: edge.b },
+          );
       break;
     case "biodomePrototype":
     case "mobileShelters":
@@ -483,10 +489,7 @@ function playsOf(world: World, card: CardId, id: EventId | CompanionId): Play[] 
   return plays;
 }
 
-export function legalPlays(
-  world: World,
-  phase: Phase,
-): { seat: SeatId; card: CardId; play: Play }[] {
+export function legalPlays(world: World): { seat: SeatId; card: CardId; play: Play }[] {
   const { campaign, game } = world;
   if (!game || game.outcome) return [];
   const result: { seat: SeatId; card: CardId; play: Play }[] = [];
@@ -497,12 +500,14 @@ export function legalPlays(
       if (!id) continue;
       const plays = playsOf(world, card, id);
       for (const play of plays) {
-        if (checkPlay(world, seat, card, play, phase) !== null) continue;
+        if (checkPlay(world, seat, card, play) !== null) continue;
         const repeated =
           play.e === "expeditionaryVoyage" &&
           result.some(
             (other) =>
-              other.card === card && other.play.e === "expeditionaryVoyage" && other.play.to === play.to,
+              other.card === card &&
+              other.play.e === "expeditionaryVoyage" &&
+              other.play.to === play.to,
           );
         if (!repeated) result.push({ seat, card, play });
       }
@@ -581,7 +586,8 @@ export function legalDecides(world: World): Decide[] {
         break;
       case "brokenLink":
         for (const seat of game.seats)
-          for (const card of player(game, seat).hand) candidates.push({ d: "brokenLink", seat, card });
+          for (const card of player(game, seat).hand)
+            candidates.push({ d: "brokenLink", seat, card });
         break;
       case "guard":
         for (const card of player(game, pending.seat).hand)
@@ -638,11 +644,7 @@ export function legalPurchases(world: World): Purchase[] {
   return candidates.filter((purchase) => checkPurchase(world, purchase) === null);
 }
 
-export function cardTargets(
-  world: World,
-  phase: Phase,
-  card: CardId,
-): { cities: CityId[]; seats: SeatId[] } {
+export function cardTargets(world: World, card: CardId): { cities: CityId[]; seats: SeatId[] } {
   const held = world.campaign.playerCards[card];
   const infection = world.campaign.infectionCards[card];
   const cities = new Set<CityId>();
@@ -658,7 +660,7 @@ export function cardTargets(
         cities.add(city.id);
   }
   if (held?.kind === "event" || (held?.kind === "city" && held.companion)) {
-    for (const entry of legalPlays(world, phase)) {
+    for (const entry of legalPlays(world)) {
       if (entry.card !== card) continue;
       const play = entry.play;
       switch (play.e) {

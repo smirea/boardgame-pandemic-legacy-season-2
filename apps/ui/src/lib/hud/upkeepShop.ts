@@ -44,12 +44,7 @@ export type ShopItem = {
 };
 
 export type SectionId =
-  | "abilities"
-  | "cityCards"
-  | "infectionCards"
-  | "population"
-  | "restore"
-  | "permanent";
+  "abilities" | "cityCards" | "infectionCards" | "population" | "restore" | "permanent";
 export type ShopSection = {
   id: SectionId;
   title: string;
@@ -206,7 +201,7 @@ export function shopOf(world: World): ShopSection[] {
   const legal = legalPurchases(world);
   const budget = world.game?.upkeep?.units ?? 0;
   const why = (probe: Purchase | null, cost: number) => {
-    if (probe) return reject(world, "upkeep", { type: "PURCHASE", purchase: probe }) ?? null;
+    if (probe) return reject(world, { type: "PURCHASE", purchase: probe }) ?? null;
     return cost > budget ? "Not enough production units" : "Nothing can take it now";
   };
   const item = (
@@ -234,10 +229,7 @@ export function shopOf(world: World): ShopSection[] {
     entry.purchase.t === "ability" ? [entry.purchase.ability] : [],
   );
   const abilities = pack.abilities
-    .filter(
-      (def) =>
-        campaign.abilitiesForSale.includes(def.id) || boughtAbilities.includes(def.id),
-    )
+    .filter((def) => campaign.abilitiesForSale.includes(def.id) || boughtAbilities.includes(def.id))
     .map((def) => {
       const left = count(campaign.abilitiesForSale, def.id);
       const targets = living.flatMap((character): ShopTarget[] => {
@@ -452,7 +444,7 @@ export function cardShopOf(world: World, kind: CardUpgradeKind): CardShopView {
   const placedByUpgrade = new Map<string, number>();
   for (const [index, entry] of bought.entries()) {
     if (entry.purchase.t !== kind) continue;
-    const refundReason = reject(world, "upkeep", { type: "REFUND", index });
+    const refundReason = reject(world, { type: "REFUND", index });
     boughtByCard.set(entry.purchase.card, {
       index,
       improvement: entry.purchase.improvement,
@@ -614,7 +606,7 @@ export function cardShopOf(world: World, kind: CardUpgradeKind): CardShopView {
                   card: openProbeCard,
                 } as const);
           reason =
-            reject(world, "upkeep", { type: "PURCHASE", purchase: probe }) ??
+            reject(world, { type: "PURCHASE", purchase: probe }) ??
             (def.cost > budget ? "Not enough production units" : "No eligible card");
         } else {
           reason = def.cost > budget ? "Not enough production units" : "No eligible card";

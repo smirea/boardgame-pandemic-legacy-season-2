@@ -57,9 +57,29 @@ export {
   ending,
 } from "./legacy";
 export { createGame } from "./flow";
-export type { Command, GameActor, GameSnapshot, Save, Seating, UndoEntry } from "./machine";
-export { createGameActor, fillSave, gameMachine, parseSave, phaseOf, reject } from "./machine";
-export { newWorld } from "./engine";
+export type {
+  Command,
+  EngineState,
+  GameSession,
+  GameStepResult,
+  GameTransition,
+  Save,
+  Seating,
+  UndoEntry,
+} from "./engine";
+export {
+  createGameSession,
+  fillSave,
+  gameEngine,
+  newWorld,
+  parseSave,
+  parseUndo,
+  reject,
+  stackForPhase,
+  stagePhase,
+  step,
+  toSave,
+} from "./engine";
 export type { TableCommand } from "./table";
 export {
   briefingNext,
@@ -125,6 +145,7 @@ export {
   neighbours,
   overLimit,
   passage,
+  phaseOf,
   regionAt,
   routeCourse,
   reconned,
@@ -137,13 +158,7 @@ export {
 } from "./helpers";
 export { freeCharacters, scarCandidates, scarTargets } from "./flow";
 export { botCommand } from "./bot";
-export {
-  campaignAt,
-  finishedCampaign,
-  legacyQuestions,
-  readingFrom,
-  scenarios,
-} from "./scenarios";
+export { campaignAt, finishedCampaign, legacyQuestions, readingFrom, scenarios } from "./scenarios";
 export type { FinaleOptions, LegacyQuestion, ReadingChoices } from "./scenarios";
 export { give, searchAt, showReveals, stackInfection } from "./testkit";
 export type {

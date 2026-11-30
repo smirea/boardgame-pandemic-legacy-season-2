@@ -107,7 +107,7 @@ export function createTurnAdmin(source: TurnAdminSource) {
     return last ?? game.active;
   });
 
-  const allowed = (command: Command) => reject(source.world, source.phase, command) === null;
+  const allowed = (command: Command) => reject(source.world, command) === null;
   const action = $derived.by(() => {
     if (source.spectator || !game || !task) return null;
     if (!source.canAct && !opening) return null;

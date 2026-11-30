@@ -28,6 +28,7 @@ import {
   reject,
   ruleBriefs,
   startRecord,
+  toSave,
 } from "@repo/game";
 import type {
   CharacterId,
@@ -168,11 +169,7 @@ function startingSave(): Save {
     if (!scenario) throw new Error(`unknown scenario "${config.start.scenario}"`);
     return scenario(config.seed);
   }
-  return {
-    v: 1,
-    phase: "lobby",
-    world: newWorld(config.seed),
-  };
+  return toSave(newWorld(config.seed));
 }
 const initialSave = startingSave();
 
@@ -352,7 +349,7 @@ async function ingest(next: PublicState, raw: string, sent: Command | null, agen
       command,
       config.players.find((player) => player.id === agent)?.name ?? clicked?.by ?? null,
     );
-  const save: Save = { v: 1, phase: next.phase, world: next.world };
+  const save = toSave(next.world);
   writeFileSync(files.latest, JSON.stringify(save));
   if (command)
     journal({
@@ -415,7 +412,7 @@ async function stageIfDue() {
   const stage = stageOf(state.world);
   const world = structuredClone(state.world);
   stage.apply(world);
-  await loadSave(host, { v: 1, phase: state.phase, world });
+  await loadSave(host, toSave(world));
   const raw = await readState(host);
   await ingest(JSON.parse(raw) as PublicState, raw, null, null);
   note("note", "lab", stage.summary);
@@ -507,8 +504,7 @@ function needsOnScreen(state: PublicState, who: Who): string[] {
     default: {
       // A choice open to the table is the active player's to pass, and anyone's who holds a card that answers it.
       const answers =
-        world.game?.active === who.seat ||
-        legalPlays(world, phase).some((play) => play.seat === who.seat);
+        world.game?.active === who.seat || legalPlays(world).some((play) => play.seat === who.seat);
       return needsByKey(state, who).some((line) => answers || !line.startsWith(TABLE_CHOICE))
         ? [yours]
         : [];
@@ -595,12 +591,12 @@ function needsByKey(state: PublicState, who: Who): string[] {
           phase === "playing.actions"
             ? `YOUR TURN: ${game.actionsLeft} action(s) left. \`do <key> ...\`, then \`do end\`.`
             : phase === "playing.draw"
-              ? reject(world, phase, { type: "DRAW" }) === null
+              ? reject(world, { type: "DRAW" }) === null
                 ? `YOUR TURN: draw ${game.drawsLeft} card(s) with \`do draw\`.`
                 : null
-              : reject(world, phase, { type: "INFECT" }) === null
+              : reject(world, { type: "INFECT" }) === null
                 ? `YOUR TURN: flip ${game.infectionsLeft} Infection card(s) with \`do infect\`.`
-                : reject(world, phase, { type: "END_TURN", seat: who.seat }) === null
+                : reject(world, { type: "END_TURN", seat: who.seat }) === null
                   ? "YOUR TURN: every Infection card is flipped. An Event can still be played. `do done` ends your turn."
                   : null;
         if (step) out.push(step);
@@ -702,9 +698,7 @@ async function send(who: Who, command: Command): Promise<string | null> {
   await refresh();
   const state = current!;
   const reason =
-    command.type === "UNDO" && !state.canUndo
-      ? "Nothing to undo"
-      : reject(state.world, state.phase, command);
+    command.type === "UNDO" && !state.canUndo ? "Nothing to undo" : reject(state.world, command);
   if (reason) {
     journal({ kind: "rejected", agent: who.id, command, reason });
     return reason;
@@ -767,7 +761,7 @@ function report(who: Who | null, agent: string, severity: string, text: string):
   const state = current!;
   const count = issues().length + 1;
   const saved = join(dirs.saves, `issue-${String(count).padStart(3, "0")}.json`);
-  writeFileSync(saved, JSON.stringify({ v: 1, phase: state.phase, world: state.world }));
+  writeFileSync(saved, JSON.stringify(toSave(state.world)));
   const issue: Issue & { save: string } = {
     at: new Date().toISOString(),
     agent: who?.name ?? agent,
@@ -1064,7 +1058,7 @@ async function handle(agent: string, words: string[]): Promise<string> {
         return JSON.stringify(untouched(audit, state.world), null, 1);
       case "save": {
         const path = join(dirs.saves, `${rest[0] ?? "manual"}.json`);
-        writeFileSync(path, JSON.stringify({ v: 1, phase: state.phase, world: state.world }));
+        writeFileSync(path, JSON.stringify(toSave(state.world)));
         return path;
       }
       case "load":

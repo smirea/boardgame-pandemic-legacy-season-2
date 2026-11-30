@@ -79,7 +79,7 @@
     pack.jobs.filter(
       (option) =>
         (option.starting || campaign.jobsFound.some((entry) => entry.job === option.id)) &&
-        reject(world, snap.phase, {
+        reject(world, {
           type: "CREATE_CHARACTER",
           name: option.name,
           job: option.id,
@@ -145,7 +145,7 @@
         ? "Pick a face"
         : !home
           ? "Pick a home haven"
-          : reject(world, snap.phase, create!),
+          : reject(world, create!),
   );
   function mint() {
     if (disabled || !create || refusal) return;

@@ -1,6 +1,6 @@
 import { attachNotesToFrames } from "@stefan.inc/boardgame-engine";
 import type { SaidNote } from "@stefan.inc/boardgame-engine";
-import { framesOf, pack, parseRecord } from "@repo/game";
+import { framesOf, pack, parseRecord, toSave } from "@repo/game";
 import type {
   BriefingSource,
   CityId,
@@ -61,9 +61,7 @@ export class ReplaySession implements SessionView {
     return Promise.resolve(null);
   }
   exportSave() {
-    return JSON.stringify(
-      this.state ? { v: 1, phase: this.state.phase, world: this.state.world } : null,
-    );
+    return JSON.stringify(this.state ? toSave(this.state.world) : null);
   }
 }
 
@@ -231,9 +229,7 @@ export function commandLabel(
     case "SUMMARY_READY":
       return {
         who: null,
-        text: command.ready
-          ? "Ready for population updates"
-          : "Not ready for population updates",
+        text: command.ready ? "Ready for population updates" : "Not ready for population updates",
       };
     case "PURCHASE": {
       const purchase = command.purchase;

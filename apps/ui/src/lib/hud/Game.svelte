@@ -184,7 +184,7 @@
   const live = $derived(snap.phase === "playing.actions" && canAct);
   const actionChoices = $derived(game && live ? actionMenu(world, game.active) : []);
   const actions = $derived(live ? actionChoices.flatMap((choice) => choice.actions) : []);
-  const plays = $derived(playing ? legalPlays(world, snap.phase) : []);
+  const plays = $derived(playing ? legalPlays(world) : []);
   const decides = $derived(playing ? legalDecides(world) : []);
 
   let menu = $state(false);
@@ -408,7 +408,7 @@
   });
   const toast = said.toast;
 
-  const recons = $derived(reconBoxes(world, snap.phase));
+  const recons = $derived(reconBoxes(world));
   const choosing = createChoosing({
     get world() {
       return world;
@@ -547,7 +547,7 @@
   function takeBack(city: CityId) {
     if (briefingUp) return;
     const command = { type: "PLACE_SUPPLY", city, count: -1 } as const;
-    if (reject(world, snap.phase, command) === null) send(command);
+    if (reject(world, command) === null) send(command);
   }
 
   const population = new PopulationShow(said.pulse);
@@ -1012,7 +1012,7 @@
   const NO_HOVERED: { cities: CityId[]; seats: SeatId[] } = { cities: [], seats: [] };
   const hoveredTargets = $derived.by(() => {
     if ((modalCovered && !peeking) || !hoveredCards.length) return NO_HOVERED;
-    const targets = hoveredCards.map((card) => cardTargets(world, snap.phase, card));
+    const targets = hoveredCards.map((card) => cardTargets(world, card));
     return {
       cities: [...new Set(targets.flatMap((target) => target.cities))],
       seats: [...new Set(targets.flatMap((target) => target.seats))],

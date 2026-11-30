@@ -72,7 +72,7 @@ export function optionsFor(
   const seen = new Set<string>();
   const add = (key: string, group: string, desc: string, command: Command, cost?: number) => {
     // The engine lists some moves twice, such as picking up 1 cube when 1 is all there is.
-    if (seen.has(key) || reject(world, phase, command) !== null) return;
+    if (seen.has(key) || reject(world, command) !== null) return;
     seen.add(key);
     options.push({ key, group, desc, command, ...(cost === undefined ? {} : { cost }) });
   };
@@ -206,7 +206,7 @@ export function optionsFor(
     });
     if (state.canUndo) add("undo", "flow", "take back your last action", { type: "UNDO" });
   }
-  for (const { seat, card, play } of legalPlays(world, phase)) {
+  for (const { seat, card, play } of legalPlays(world)) {
     if (seat !== who.seat) continue;
     const text =
       [...pack.events, ...pack.companions].find((entry) => entry.id === play.e)?.text ?? "";
@@ -473,7 +473,7 @@ export function heldUnplayable(state: PublicState, seat: SeatId): string[] {
   const { world, phase } = state;
   const game = world.game;
   if (!game || !phase.startsWith("playing")) return [];
-  const playable = new Set(legalPlays(world, phase).map((option) => option.card));
+  const playable = new Set(legalPlays(world).map((option) => option.card));
   const anywhere = [...grid(world.campaign)][0]!;
   const lines = (game.players[seat]?.hand ?? []).flatMap((card) => {
     const held = world.campaign.playerCards[card];
@@ -488,7 +488,7 @@ export function heldUnplayable(state: PublicState, seat: SeatId): string[] {
       portableAntiviralLab: { e: "portableAntiviralLab" },
     };
     const sample = held.kind === "event" ? (samples[held.event] ?? null) : null;
-    const reason = sample ? reject(world, phase, { type: "PLAY", seat, card, play: sample }) : null;
+    const reason = sample ? reject(world, { type: "PLAY", seat, card, play: sample }) : null;
     const name =
       held.kind === "event"
         ? pack.events.find((entry) => entry.id === held.event)!.name

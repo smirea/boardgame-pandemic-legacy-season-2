@@ -2,12 +2,13 @@ import type { Action } from "./actions";
 import { pack } from "./content/pack";
 import { sealKey } from "./content/types";
 import type { CardId, CityId, PlayerId, SeatId } from "./ids";
-import type { Command, GameActor, Phase, Save } from "./machine";
+import type { Command, GameSession, Save } from "./engine";
+import { createGameSession, reject, stagePhase, toSave } from "./engine";
+import { phaseOf } from "./helpers";
 import { paddedTrack } from "./legacy";
-import { createGameActor, phaseOf, reject } from "./machine";
 import { legalDecides } from "./options";
 import { campaignAt } from "./scenarios";
-import type { Game, World } from "./state";
+import type { Game, Phase, World } from "./state";
 import { tablePlayers } from "./table";
 
 export const A = "seat-1" as SeatId;
@@ -15,47 +16,47 @@ export const B = "seat-2" as SeatId;
 export const C = "seat-3" as SeatId;
 export const city = (id: string) => id as CityId;
 
-export const worldOf = (actor: GameActor) => actor.getSnapshot().context.world;
-export const gameOf = (actor: GameActor) => worldOf(actor).game!;
-export const phase = (actor: GameActor) => phaseOf(actor.getSnapshot());
+export const worldOf = (session: GameSession) => session.state.world;
+export const gameOf = (session: GameSession) => worldOf(session).game!;
+export const phase = (session: GameSession) => phaseOf(worldOf(session));
 
-export function send(actor: GameActor, command: Command) {
-  const reason = reject(worldOf(actor), phase(actor), command);
+export function send(session: GameSession, command: Command) {
+  const reason = reject(worldOf(session), command);
   if (reason) throw new Error(`${command.type} rejected: ${reason}`);
-  actor.send(command);
+  session.dispatch(command);
 }
 
 /** Takes a game just started through setup to its first action step: supplies spread, the opening cards flipped, hands dealt. */
-export function setUp(actor: GameActor) {
-  if (worldOf(actor).campaign.briefing.length) actor.send({ type: "ACK_BRIEFING" });
-  send(actor, { type: "AUTO_SUPPLY" });
-  const players = tablePlayers(worldOf(actor).table);
+export function setUp(session: GameSession) {
+  if (worldOf(session).campaign.briefing.length) session.dispatch({ type: "ACK_BRIEFING" });
+  send(session, { type: "AUTO_SUPPLY" });
+  const players = tablePlayers(worldOf(session).table);
   for (const player of players.length ? players : ["host" as PlayerId])
-    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
-  while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
-  send(actor, { type: "CONFIRM_EVENTS" });
+    send(session, { type: "CONFIRM_SUPPLY", player, done: true });
+  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
+  send(session, { type: "CONFIRM_EVENTS" });
 }
 
 /** The player whose turn it is passes it on, as they do once the last Infection card is flipped. */
-export const passTurn = (actor: GameActor) =>
-  send(actor, { type: "END_TURN", seat: gameOf(actor).active });
+export const passTurn = (session: GameSession) =>
+  send(session, { type: "END_TURN", seat: gameOf(session).active });
 
-export const act = (actor: GameActor, action: Action, seat = A) =>
-  send(actor, { type: "ACTION", seat, action });
+export const act = (session: GameSession, action: Action, seat = A) =>
+  send(session, { type: "ACTION", seat, action });
 /** Turns over every card a Monitor or Cautious Approach reveals and lets a scratched search take effect. */
-export function showReveals(actor: GameActor) {
+export function showReveals(session: GameSession) {
   for (
-    let pending = gameOf(actor).pending[0];
+    let pending = gameOf(session).pending[0];
     pending?.t === "reveal" || pending?.t === "search";
   ) {
-    const decide = legalDecides(worldOf(actor)).find((entry) => entry.d === pending.t);
+    const decide = legalDecides(worldOf(session)).find((entry) => entry.d === pending.t);
     if (!decide) throw new Error(`No legal decide for pending ${pending.t}`);
-    send(actor, { type: "DECIDE", decide });
-    pending = gameOf(actor).pending[0];
+    send(session, { type: "DECIDE", decide });
+    pending = gameOf(session).pending[0];
   }
 }
-export const refuses = (actor: GameActor, action: Action, seat = A) =>
-  reject(worldOf(actor), phase(actor), { type: "ACTION", seat, action });
+export const refuses = (session: GameSession, action: Action, seat = A) =>
+  reject(worldOf(session), { type: "ACTION", seat, action });
 export const character = (world: World, seat: SeatId) =>
   world.campaign.characters[world.game!.players[seat]!.character]!;
 
@@ -145,17 +146,17 @@ export function late(
   edit?: (world: World, game: Game) => void,
   at: Phase = "playing.actions",
   lobby: Save = campaignAt(12),
-): GameActor {
-  const actor = createGameActor({ seed: 21, save: lobby }).start();
+): GameSession {
+  const session = createGameSession({ seed: 21, save: lobby });
   const seats = [A, B, C];
-  actor.send({
+  session.dispatch({
     type: "START_GAME",
-    seating: Object.values(worldOf(actor).campaign.characters)
+    seating: Object.values(worldOf(session).campaign.characters)
       .slice(0, 3)
       .map((entry, index) => ({ seat: seats[index]!, character: entry.id })),
   });
-  setUp(actor);
-  const world = JSON.parse(JSON.stringify(worldOf(actor))) as World;
+  setUp(session);
+  const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
   const game = world.game!;
   game.active = A;
   game.actionsLeft = 4;
@@ -169,7 +170,7 @@ export function late(
     if (!entry.worker)
       entry.exposureTrack = paddedTrack(["empty", "scar", "empty", "scar", "empty", "skull"]);
   edit?.(world, game);
-  return createGameActor({ seed: 1, save: { v: 1, phase: at, world } }).start();
+  return createGameSession({ seed: 1, save: toSave(stagePhase(world, at)) });
 }
 
 /**
@@ -177,7 +178,10 @@ export function late(
  * covered, so searching it plays as the table would see it. It is the first month the city is on the map with what the
  * box opens still sealed (a perimeter report forces some seals open in time), and December when no month has both.
  */
-export function searchAt(at: CityId, scope: "land" | "sea"): { save: Save; card: CardId; box: number } {
+export function searchAt(
+  at: CityId,
+  scope: "land" | "sea",
+): { save: Save; card: CardId; box: number } {
   const def = pack.searches[at]?.find((entry) => entry.scope === scope);
   if (!def) throw new Error(`${at} has no ${scope} search box`);
   const seals = def.result.t === "discover" ? def.result.seals : [];
@@ -189,7 +193,7 @@ export function searchAt(at: CityId, scope: "land" | "sea"): { save: Save; card:
         seals.every((seal) => !world.campaign.opened.includes(sealKey(seal))),
     ) ?? campaignAt(12, 12, { unexplored });
   let held: { card: CardId; box: number } | null = null;
-  const actor = late(
+  const session = late(
     (world, game) => {
       const card = Object.values(world.campaign.playerCards).find(
         (entry) => entry.kind === "city" && entry.city === at && entry.search.length > 0,
@@ -205,6 +209,6 @@ export function searchAt(at: CityId, scope: "land" | "sea"): { save: Save; card:
     "playing.actions",
     lobby,
   );
-  const world = structuredClone(worldOf(actor)) as World;
-  return { save: { v: 1, phase: "playing.actions", world }, ...held! };
+  const world = structuredClone(worldOf(session)) as World;
+  return { save: toSave(stagePhase(world, "playing.actions")), ...held! };
 }

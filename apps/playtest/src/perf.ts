@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { phaseOf } from "@repo/game";
 import type { Save } from "@repo/game";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -246,14 +247,14 @@ const open = async (scenario: Scenario) => {
   if (!scenario.save) return;
   await page.waitForFunction(() => Boolean(window.DEBUG?.getState()), null, { timeout: 30_000 });
   const phase = await page.evaluate(() => window.DEBUG!.getState()!.phase);
-  if (phase === scenario.save.phase) return;
+  if (phase === phaseOf(scenario.save.world)) return;
   await Promise.all([
     page.waitForEvent("load"),
     page.evaluate((save) => window.DEBUG!.setState(save), scenario.save),
   ]);
   await page.waitForFunction(
     (phase) => window.DEBUG?.getState()?.phase === phase,
-    scenario.save.phase,
+    phaseOf(scenario.save.world),
     {
       timeout: 30_000,
     },

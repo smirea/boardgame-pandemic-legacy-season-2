@@ -104,7 +104,7 @@
   function refusalFor(ability: AbilityId, character: Character): string | null {
     const slot = character.slots.indexOf(null);
     if (slot < 0) return "No empty slots";
-    return reject(world, "upkeep", {
+    return reject(world, {
       type: "PURCHASE",
       purchase: { t: "ability", ability, character: character.id, slot },
     });
@@ -126,7 +126,7 @@
           entry.purchase.slot === slot,
       );
       if (index < 0) return null;
-      if (reject(world, "upkeep", { type: "REFUND", index }) !== null) return null;
+      if (reject(world, { type: "REFUND", index }) !== null) return null;
       return () => send({ type: "REFUND", index });
     };
   }

@@ -1,47 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import {
   campaignAt,
-  createGameActor,
+  createGameSession,
   newCampaign,
   newWorld,
   openSeal,
   phaseOf,
   SEAT_IDS,
+  stagePhase,
+  toSave,
 } from "@repo/game";
-import type { CityId, GameActor, PlayerId, Save, World } from "@repo/game";
+import type { CityId, GameSession, PlayerId, Save, World } from "@repo/game";
 import { connectedCardsFor, ConnectedTracker } from "./connectedCards.ts";
 
 const city = (id: string) => id as CityId;
 
-function startActor(save: Save): GameActor {
-  const actor = createGameActor({ seed: 12, save });
-  actor.start();
-  return actor;
+function startSession(save: Save): GameSession {
+  const session = createGameSession({ seed: 12, save });
+  return session;
 }
 
 /** Starts a live playing.actions game from a lobby save. */
-function startActions(save: Save): GameActor {
-  const actor = startActor(save);
-  const chars = Object.keys(actor.getSnapshot().context.world.campaign.characters);
-  actor.send({
+function startActions(save: Save): GameSession {
+  const session = startSession(save);
+  const chars = Object.keys(session.state.world.campaign.characters);
+  session.dispatch({
     type: "START_GAME",
     seating: [
       { seat: SEAT_IDS[0]!, character: chars[0] as never },
       { seat: SEAT_IDS[1]!, character: chars[1] as never },
     ],
   });
-  actor.send({ type: "ACK_BRIEFING" });
-  actor.send({ type: "AUTO_SUPPLY" });
-  actor.send({ type: "CONFIRM_SUPPLY", player: "p1" as PlayerId, done: true });
-  while (actor.getSnapshot().context.world.game!.infectionsLeft > 0) actor.send({ type: "INFECT" });
-  const setupWorld = actor.getSnapshot().context.world;
+  session.dispatch({ type: "ACK_BRIEFING" });
+  session.dispatch({ type: "AUTO_SUPPLY" });
+  session.dispatch({ type: "CONFIRM_SUPPLY", player: "p1" as PlayerId, done: true });
+  while (session.state.world.game!.infectionsLeft > 0) session.dispatch({ type: "INFECT" });
+  const setupWorld = session.state.world;
   const rationed = Object.values(setupWorld.campaign.playerCards)
     .filter((card) => card.kind === "event" && card.mode === "rationed")
     .slice(0, setupWorld.campaign.rationing)
     .map((card) => card.id);
-  if (rationed.length) actor.send({ type: "PICK_EVENTS", cards: rationed });
-  actor.send({ type: "CONFIRM_EVENTS" });
-  return actor;
+  if (rationed.length) session.dispatch({ type: "PICK_EVENTS", cards: rationed });
+  session.dispatch({ type: "CONFIRM_EVENTS" });
+  return session;
 }
 
 describe("connected city cards", () => {
@@ -51,8 +52,8 @@ describe("connected city cards", () => {
     save.world.campaign.edges = save.world.campaign.edges.filter(
       (edge) => edge.a !== city("denver") && edge.b !== city("denver"),
     );
-    const actor = startActions(save);
-    const before = actor.getSnapshot().context.world;
+    const session = startActions(save);
+    const before = session.state.world;
     const playerDiscardBefore = new Set(before.game!.playerDiscard);
     const gameEndBefore = new Set(before.game!.gameEndArea);
     const infectionDiscardBefore = new Set(before.game!.infectionDiscard);
@@ -61,14 +62,14 @@ describe("connected city cards", () => {
     const mutated = structuredClone(before);
     mutated.game!.players[active]!.location = city("chicago");
     mutated.game!.players[active]!.supplies = 4;
-    const liveActor = startActor({ v: 1, world: mutated, phase: "playing.actions" });
-    liveActor.send({
+    const liveSession = startSession(toSave(stagePhase(mutated, "playing.actions")));
+    liveSession.dispatch({
       type: "ACTION",
       seat: active,
       action: { a: "establishLine", to: city("denver") },
     });
 
-    const after = liveActor.getSnapshot().context.world;
+    const after = liveSession.state.world;
     const addedPlayer = after.game!.playerDiscard.filter((id) => !playerDiscardBefore.has(id));
     const addedGameEnd = after.game!.gameEndArea.filter((id) => !gameEndBefore.has(id));
     const addedInfectionDiscard = after.game!.infectionDiscard.filter(
@@ -122,9 +123,12 @@ describe("connected city cards", () => {
     // Cardless havens and duplicate ids are omitted while preserving first-seen city order in the heading.
     expect(batch!.cities).toEqual([city("tokyo"), city("paris"), city("osaka")]);
     // Cards follow handOrder: blue (Paris) before red (Osaka, Tokyo), then alphabetical.
-    expect(
-      batch!.playerDiscard.map((card) => (card.kind === "city" ? card.city : null)),
-    ).toEqual([city("paris"), city("paris"), city("osaka"), city("tokyo")]);
+    expect(batch!.playerDiscard.map((card) => (card.kind === "city" ? card.city : null))).toEqual([
+      city("paris"),
+      city("paris"),
+      city("osaka"),
+      city("tokyo"),
+    ]);
     expect(batch!.gameEnd.map((card) => (card.kind === "city" ? card.city : null))).toEqual([
       city("paris"),
       city("paris"),
@@ -143,8 +147,8 @@ describe("connected city cards", () => {
         edge.a !== city("osaka") &&
         edge.b !== city("osaka"),
     );
-    const actor = startActions(save);
-    const initial = actor.getSnapshot().context.world;
+    const session = startActions(save);
+    const initial = session.state.world;
     const active = initial.game!.active;
 
     // Seed a historical connected entry before the tracker ever mounts (like reloading a live save).
@@ -157,38 +161,33 @@ describe("connected city cards", () => {
     preloaded.game!.players[active]!.location = city("seoul");
     preloaded.game!.players[active]!.supplies = 6;
 
-    const liveActor = startActor({ v: 1, world: preloaded, phase: "playing.actions" });
+    const liveSession = startSession(toSave(stagePhase(preloaded, "playing.actions")));
     const tracker = new ConnectedTracker();
 
     // Initial load never surfaces historical connections.
-    tracker.observe(
-      liveActor.getSnapshot().context.world,
-      true,
-      phaseOf(liveActor.getSnapshot()),
-      false,
-    );
+    tracker.observe(liveSession.state.world, true, phaseOf(liveSession.state.world), false);
     expect(tracker.active).toBeNull();
     expect(tracker.open).toBe(false);
 
     // Connecting a city while a higher-priority cover holds the screen queues it until the cover clears.
-    liveActor.send({
+    liveSession.dispatch({
       type: "ACTION",
       seat: active,
       action: { a: "chartLane", to: city("osaka") },
     });
-    const afterOsaka = liveActor.getSnapshot().context.world;
-    tracker.observe(afterOsaka, true, phaseOf(liveActor.getSnapshot()), true);
+    const afterOsaka = liveSession.state.world;
+    tracker.observe(afterOsaka, true, phaseOf(liveSession.state.world), true);
     expect(tracker.open).toBe(true);
     expect(tracker.active).toBeNull();
 
     // Connecting a second city queues behind the first; releasing the hold surfaces them in order.
-    liveActor.send({
+    liveSession.dispatch({
       type: "ACTION",
       seat: active,
       action: { a: "chartLane", to: city("tokyo") },
     });
-    const afterTokyo = liveActor.getSnapshot().context.world;
-    tracker.observe(afterTokyo, true, phaseOf(liveActor.getSnapshot()), false);
+    const afterTokyo = liveSession.state.world;
+    tracker.observe(afterTokyo, true, phaseOf(liveSession.state.world), false);
     expect(tracker.active?.cities).toEqual([city("osaka")]);
     expect(tracker.remaining).toBe(1);
 
@@ -197,13 +196,8 @@ describe("connected city cards", () => {
     expect(tracker.remaining).toBe(0);
 
     // Undoing rolls the log backward and clears the active reveal immediately.
-    liveActor.send({ type: "UNDO", by: "p1" as PlayerId });
-    tracker.observe(
-      liveActor.getSnapshot().context.world,
-      true,
-      phaseOf(liveActor.getSnapshot()),
-      false,
-    );
+    liveSession.dispatch({ type: "UNDO", by: "p1" as PlayerId });
+    tracker.observe(liveSession.state.world, true, phaseOf(liveSession.state.world), false);
     expect(tracker.active).toBeNull();
     expect(tracker.open).toBe(false);
 

@@ -12,11 +12,10 @@ import {
   readLegacy,
   resolveGameEnd,
 } from "./legacy";
-import { newWorld } from "./engine";
+import { newWorld, parseSave, stackForPhase, toSave } from "./engine";
 import { createGame } from "./flow";
-import type { Save } from "./machine";
 import canonical from "./canonical-save.json";
-import { parseSave } from "./machine";
+import type { Save } from "./engine";
 
 const CAST: [name: string, job: JobId][] = [
   ["Ada", "administrator"],
@@ -128,7 +127,7 @@ export function campaignAt(
     bo!.slots[0] = { kind: "ability", id: "recordKeeper" };
     cy!.slots[0] = { kind: "ability", id: "courier" };
   }
-  return { v: 1, phase: "lobby", world };
+  return toSave(world);
 }
 
 /** How the campaign answered what the Legacy deck asks of it before a reading. */
@@ -163,7 +162,9 @@ export function legacyQuestions(): LegacyQuestion[] {
       const key = sealKey(seal);
       const same = found.find(
         (question) =>
-          question.t === "sealed" && question.month === card.month && sealKey(question.seal) === key,
+          question.t === "sealed" &&
+          question.month === card.month &&
+          sealKey(question.seal) === key,
       );
       if (same) {
         same.cards.push(card.id);
@@ -345,13 +346,13 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
   const lastRecordedMonth = atUpkeep ? 11 : 12;
   for (let m = 1; m <= lastRecordedMonth; m++) {
     const kind = outcomes[m - 1]!;
-    const crew = (m <= 9 && roster[4] ? [roster[0]!, roster[1]!, roster[2]!, roster[4]!] : activeCrew).map(
-      (member, idx) => ({
-        character: member.name,
-        job: member.job,
-        player: playerNames[idx] ?? null,
-      }),
-    );
+    const crew = (
+      m <= 9 && roster[4] ? [roster[0]!, roster[1]!, roster[2]!, roster[4]!] : activeCrew
+    ).map((member, idx) => ({
+      character: member.name,
+      job: member.job,
+      player: playerNames[idx] ?? null,
+    }));
     const charIds = (
       m <= 9 && roster[4] ? [roster[0]!, roster[1]!, roster[2]!, roster[4]!] : activeCrew
     ).map((member) => member.id);
@@ -365,7 +366,10 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
       incidents: won ? 2 + (m % 4) : 8,
       epidemics: 3 + (m % 3),
       crew,
-      deaths: m === 9 && attempt === 1 && roster[4] ? [{ character: roster[4].name, at: "shanghai" as CityId }] : [],
+      deaths:
+        m === 9 && attempt === 1 && roster[4]
+          ? [{ character: roster[4].name, at: "shanghai" as CityId }]
+          : [],
       scars:
         m === 6 && attempt === 1 && roster[1]
           ? [{ character: roster[1].name, scar: "exhausted" as const, at: "cairo" as CityId }]
@@ -464,7 +468,8 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
     resolveGameEnd(world);
     campaign.briefing = [];
     world.game!.upkeep!.populationChanges = [];
-    return { v: 1, phase: "upkeep", world };
+    world.stack = stackForPhase("upkeep");
+    return toSave(world);
   }
 
   readLegacy(world, "finale", outcomes[11] !== "lost");
@@ -474,7 +479,8 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
   campaign.month = 13;
   campaign.attempt = 1;
   world.game = null;
-  return { v: 1, phase: "finished", world };
+  world.stack = stackForPhase("finished");
+  return toSave(world);
 }
 
 /** Our own group's campaign at the September lobby, as the deployed game exported it. */

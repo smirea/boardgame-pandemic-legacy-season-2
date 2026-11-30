@@ -377,7 +377,7 @@
       {#if upkeep.bought.length}
         <ol>
           {#each upkeep.bought as entry, index (JSON.stringify(entry.purchase) + index)}
-            {@const blocked = reject(world, "upkeep", { type: "REFUND", index })}
+            {@const blocked = reject(world, { type: "REFUND", index })}
             <li
               data-ping={`upkeep-cart:${index}`}
               animate:flip={{ duration: 200 }}

@@ -3,7 +3,7 @@
   import {
     cityDef,
     createCharacter,
-    createGameActor,
+    newWorld,
     hasCityImprovementSlot,
     hasInfectionImprovementSlot,
     pack,
@@ -47,7 +47,7 @@
     exposure: number;
   };
 
-  const baseCampaign = createGameActor({ seed: 1 }).getSnapshot().context.world.campaign;
+  const baseCampaign = newWorld(1).campaign;
 
   function buildInitialPlayerCards(): PlayerCardData[] {
     const seen = new Set<string>();

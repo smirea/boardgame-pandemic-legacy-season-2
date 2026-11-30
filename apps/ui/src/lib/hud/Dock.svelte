@@ -154,7 +154,7 @@
         };
         if (
           purchase.slot >= 0 &&
-          reject(world, snap.phase, { type: "PURCHASE", purchase }) === null
+          reject(world, { type: "PURCHASE", purchase }) === null
         )
           buy.set(character.id, purchase);
       }
@@ -192,7 +192,7 @@
       onlockdown &&
       snap.phase.startsWith("playing") &&
       !(canAct && snap.phase === "playing.actions")
-      ? lockdownOffers(world, snap.phase, owns).filter((card) => card.ready)
+      ? lockdownOffers(world, owns).filter((card) => card.ready)
       : [],
   );
   const cardsOf = (other: SeatId) =>

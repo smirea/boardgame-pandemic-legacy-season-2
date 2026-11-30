@@ -2,7 +2,8 @@ import { pack } from "./content/pack";
 import { freeCharacters, scarCandidates } from "./flow";
 import type { CharacterId, PlayerId, SeatId } from "./ids";
 import { checkRefund } from "./legacy";
-import type { Command, Phase } from "./machine";
+import type { Command } from "./engine";
+import { phaseOf } from "./helpers";
 import { legalActions, legalDecides, legalPlays, legalPurchases } from "./options";
 import type { RngState } from "./rng";
 import { nextFloat, pick } from "./rng";
@@ -25,9 +26,10 @@ const PROGRESS = new Set([
   "sabotage",
 ]);
 
-/** A random legal command for the current phase. It plays badly on purpose: the point is coverage. */
-export function botCommand(world: World, phase: Phase, rng: RngState, seats = 2): Command {
+/** A random legal command for where the game stands. It plays badly on purpose: the point is coverage. */
+export function botCommand(world: World, rng: RngState, seats = 2): Command {
   const { campaign, game } = world;
+  const phase = phaseOf(world);
   switch (phase) {
     case "lobby": {
       const living = Object.values(campaign.characters).filter(
@@ -54,7 +56,9 @@ export function botCommand(world: World, phase: Phase, rng: RngState, seats = 2)
     }
     case "setup.supply": {
       if (game!.stockpile > 0) return { type: "AUTO_SUPPLY" };
-      const waiting = tablePlayers(world.table).find((player) => !game!.supplyDone.includes(player));
+      const waiting = tablePlayers(world.table).find(
+        (player) => !game!.supplyDone.includes(player),
+      );
       return { type: "CONFIRM_SUPPLY", player: waiting ?? ("bot" as PlayerId), done: true };
     }
     case "setup.infect":
@@ -85,7 +89,7 @@ export function botCommand(world: World, phase: Phase, rng: RngState, seats = 2)
           decide: { d: "replace", character: freeCharacters(world)[0]?.id ?? null },
         };
       if (nextFloat(rng) < 0.04) {
-        const plays = legalPlays(world, phase);
+        const plays = legalPlays(world);
         if (plays.length) return { type: "PLAY", ...pick(rng, plays) };
       }
       if (phase === "playing.draw") return { type: "DRAW" };

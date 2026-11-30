@@ -26,15 +26,15 @@ import {
   handLimit,
   has,
   log,
+  phaseOf,
   player,
   removeFromHand,
   isColor,
 } from "./helpers";
 import type { CardId, CharacterId, CityId, SeatId } from "./ids";
 import { createCharacter } from "./legacy";
-import type { Phase } from "./machine";
 import { revealDone, revealPick, startReveal, stepReveal } from "./reveal";
-import type { Decision, Game, World } from "./state";
+import type { Decision, Game, Phase, World } from "./state";
 
 const isGridCity = (onGrid: ReadonlySet<CityId>, city: CityId) =>
   onGrid.has(city) && cityDef(city).kind === "city";
@@ -75,7 +75,11 @@ export type Play =
 const ok = null;
 
 /** Events whose printed text permits playing them between Step 2 (Infect) and Step 3 (Intensify) of an Epidemic. */
-const EPIDEMIC_INTENSIFY_EVENTS = new Set<Play["e"]>(["resilientPopulation", "inoculationUnit", "relocation"]);
+const EPIDEMIC_INTENSIFY_EVENTS = new Set<Play["e"]>([
+  "resilientPopulation",
+  "inoculationUnit",
+  "relocation",
+]);
 
 /** The Utopia Infection cards in the discard pile, which Riot Control and the Informant set aside. */
 const utopiaDiscards = (world: World) =>
@@ -144,7 +148,7 @@ export function checkPlay(
   seat: SeatId,
   card: CardId,
   play: Play,
-  phase: Phase,
+  phase: Phase = phaseOf(world),
 ): string | null {
   const { campaign, game } = world;
   if (!game || game.outcome) return "No game in progress";
@@ -162,15 +166,13 @@ export function checkPlay(
   if (unresolved === "scarVote") return "Choose who takes the scar first";
   if (unresolved === "reveal" || unresolved === "search")
     return "Let the table see what was turned over first";
-  if (unresolved === "workerReturn")
-    return "Choose which haven the haven worker returns to first";
+  if (unresolved === "workerReturn") return "Choose which haven the haven worker returns to first";
   if (unresolved === "awardCard") return "Choose who receives the new card first";
   // A designer ruling: a Gather card and the city it gathers in are one draw, with no Event window between them.
   if (game.gathering) return "Flip the card the Hollow Men gather in first";
   if (unresolved === "epidemicDrawn" && play.e !== "topazExperimentalVaccine")
     return "Only TOPAZ Experimental Vaccine can be played before an Epidemic strikes";
-  if (unresolved === "epidemicInfect")
-    return "Finish Step 2 of the Epidemic before playing Events";
+  if (unresolved === "epidemicInfect") return "Finish Step 2 of the Epidemic before playing Events";
   if (unresolved === "intensify" && !EPIDEMIC_INTENSIFY_EVENTS.has(play.e))
     return "Only Resilient Population, Inoculation Unit, or Relocation may be played between Step 2 and Step 3 of an Epidemic";
   if (phase === "playing.draw" && game.drawsLeft === 1 && !unresolved)
@@ -748,10 +750,7 @@ export function checkDecide(world: World, decide: Decide): string | null {
       }
       if (!decide.keep || decide.keep.length !== take)
         return `Pick ${take} card${take === 1 ? "" : "s"} to keep`;
-      if (
-        new Set(decide.keep).size !== take ||
-        !decide.keep.every((id) => eligible.includes(id))
-      )
+      if (new Set(decide.keep).size !== take || !decide.keep.every((id) => eligible.includes(id)))
         return "Pick non-Epidemic cards from the ones turned over";
       return ok;
     }

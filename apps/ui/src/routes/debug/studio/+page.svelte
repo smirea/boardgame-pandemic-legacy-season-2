@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { createGameActor, parseSave, publicState, scenarios } from "@repo/game";
+  import { newWorld, parseSave, phaseOf, scenarios, toSave } from "@repo/game";
   import type { Save } from "@repo/game";
   import { parseScene, sceneOf, VIEWPORTS } from "#lib/studio/scene.ts";
   import type { StudioScene } from "#lib/studio/scene.ts";
@@ -108,9 +108,9 @@
   const loadSave = (save: Save) => load(sceneOf(save, { viewport: { ...viewport } }));
 
   const describe = (scene: StudioScene) => {
-    const { phase, world } = scene.save;
+    const { world } = scene.save;
     const turn = world.game ? `, turn ${world.game.turn}` : "";
-    return `${phase}, month ${world.campaign.month}${turn}`;
+    return `${phaseOf(world)}, month ${world.campaign.month}${turn}`;
   };
 
   const capture = (name?: string) =>
@@ -187,12 +187,7 @@
     event.stopPropagation();
   }
 
-  const freshCampaign = (): Save => {
-    const fresh = publicState(
-      createGameActor({ seed: Math.floor(Math.random() * 2 ** 31) }).getSnapshot(),
-    );
-    return { v: 1, phase: fresh.phase, world: fresh.world };
-  };
+  const freshCampaign = (): Save => toSave(newWorld(Math.floor(Math.random() * 2 ** 31)));
   const STARTS: Record<string, () => Save> = {
     "New campaign": freshCampaign,
     "Canonical save (September lobby)": () => scenarios.canonical(),

@@ -1,6 +1,13 @@
 #!/usr/bin/env bun
-import { botCommand, campaignAt, createGameActor, phaseOf, scenarios as saves } from "@repo/game";
-import type { Command, Save } from "@repo/game";
+import {
+  botCommand,
+  campaignAt,
+  createGameSession,
+  phaseOf,
+  scenarios as saves,
+  toSave,
+} from "@repo/game";
+import type { Command, PublicState, Save } from "@repo/game";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
@@ -50,18 +57,16 @@ type Moment = { save: Save; command: Command };
  */
 function botGame(month: number): Moment[] {
   const rng = { seed: 7 };
-  const actor = createGameActor({ seed: 12, save: campaignAt(month) });
-  actor.start();
+  const session = createGameSession({ seed: 12, save: campaignAt(month) });
   const moments: Moment[] = [];
   for (let step = 0; step < 4000; step++) {
-    const snapshot = actor.getSnapshot();
-    const phase = phaseOf(snapshot);
-    const world = snapshot.context.world;
+    const { world } = session.state;
+    const phase = phaseOf(world);
     if (moments.length > 0 && (phase === "lobby" || phase === "finished")) return moments;
     const reading = world.campaign.briefing.length > 0 && phase === "playing.actions";
-    const command: Command = reading ? { type: "ACK_BRIEFING" } : botCommand(world, phase, rng, 4);
-    moments.push({ save: structuredClone({ v: 1, phase, world }), command });
-    actor.send(command);
+    const command: Command = reading ? { type: "ACK_BRIEFING" } : botCommand(world, rng, 4);
+    moments.push({ save: structuredClone(toSave(world)), command });
+    session.dispatch(command);
   }
   throw new Error(`month ${month} never finished its game`);
 }
@@ -225,9 +230,11 @@ async function load(page: Page, save: Save) {
     page.waitForEvent("load"),
     page.evaluate((next) => window.DEBUG!.setState(next), save),
   ]);
-  await page.waitForFunction((phase) => window.DEBUG?.getState()?.phase === phase, save.phase, {
-    timeout: 30_000,
-  });
+  await page.waitForFunction(
+    (phase) => window.DEBUG?.getState()?.phase === phase,
+    phaseOf(save.world),
+    { timeout: 30_000 },
+  );
   await page.waitForSelector(".anchor[data-city]", { timeout: 60_000 });
   await sleep(6000);
 }
@@ -264,11 +271,11 @@ const cities = () =>
 const rng = { seed: 11 };
 /** A legal command the bot would send, sent the way a click would. Returns the phase it was sent in. */
 async function bot(): Promise<string> {
-  const state = (await page.evaluate(() => window.DEBUG!.getState())) as unknown as Save;
+  const state = (await page.evaluate(() => window.DEBUG!.getState())) as unknown as PublicState;
   const command =
     state.world.campaign.briefing.length > 0
       ? ({ type: "ACK_BRIEFING" } as const)
-      : botCommand(state.world, state.phase, rng, 4);
+      : botCommand(state.world, rng, 4);
   const refused = await page.evaluate((next) => window.DEBUG!.send(next), command);
   if (refused)
     throw new Error(`The game refused the bot's ${command.type} in ${state.phase}: ${refused}`);
@@ -279,7 +286,7 @@ async function bot(): Promise<string> {
 async function replay(from: number, to: number, pause: (phase: string) => number) {
   for (const moment of moments().slice(from, to)) {
     await page.evaluate((next) => window.DEBUG!.send(next), moment.command);
-    await sleep(pause(moment.save.phase));
+    await sleep(pause(phaseOf(moment.save.world)));
   }
 }
 
@@ -583,7 +590,7 @@ const scenarios: Scenario[] = [
     id: "opening",
     save: () => moments()[0]!.save,
     async run() {
-      const first = momentAt((save) => save.phase === "playing.actions", "action step");
+      const first = momentAt((save) => phaseOf(save.world) === "playing.actions", "action step");
       await replay(0, first, (phase) => (phase === "setup.infect" ? 1600 : 2500));
     },
     settle: 2500,
@@ -617,9 +624,9 @@ const scenarios: Scenario[] = [
   {
     // The last turn, the game played back on the board, and the spending between games.
     id: "ending",
-    save: () => moments()[momentAt((save) => save.phase === "over", "end") - 4]!.save,
+    save: () => moments()[momentAt((save) => phaseOf(save.world) === "over", "end") - 4]!.save,
     async run() {
-      const over = momentAt((save) => save.phase === "over", "end");
+      const over = momentAt((save) => phaseOf(save.world) === "over", "end");
       await replay(over - 4, over, () => 1500);
       // The outcome is announced, then the time lapse plays for about twenty seconds.
       await sleep(26_000);

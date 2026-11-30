@@ -131,7 +131,7 @@
       for (let step = 0; step < steps; step++) {
         const state = session!.state!;
         if (state.phase === "finished") break;
-        const command = botCommand(state.world, state.phase, rng);
+        const command = botCommand(state.world, rng);
         if (session!.explain(command)) break;
         session!.send(command);
         sent.push(command);

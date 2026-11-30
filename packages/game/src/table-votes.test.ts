@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { scarCandidates } from "./flow";
 import { log } from "./helpers";
 import type { PlayerId } from "./ids";
-import { createGameActor, parseSave, reject } from "./machine";
-import type { GameActor } from "./machine";
+import { createGameSession, parseSave, reject, stagePhase, toSave } from "./engine";
+import type { GameSession } from "./engine";
 import { legalActions } from "./options";
 import { briefingNext, newTableBriefing } from "./table";
 import type { World } from "./state";
@@ -29,16 +29,20 @@ const ann = "ann" as PlayerId;
 const ben = "ben" as PlayerId;
 const cat = "cat" as PlayerId;
 
-function sit(actor: GameActor, players: [PlayerId, typeof A][]) {
+function sit(session: GameSession, players: [PlayerId, typeof A][]) {
   for (const [player, seat] of players)
-    send(actor, { type: "TAKE_SEAT", player, name: player, seat });
+    send(session, { type: "TAKE_SEAT", player, name: player, seat });
 }
 
-/** The same game with something about it changed, as a save loaded into a new actor. */
-function edited(actor: GameActor, edit: (world: World) => void, at = phase(actor)): GameActor {
-  const world = JSON.parse(JSON.stringify(worldOf(actor))) as World;
+/** The same game with something about it changed, as a save loaded into a new session. */
+function edited(
+  session: GameSession,
+  edit: (world: World) => void,
+  at = phase(session),
+): GameSession {
+  const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
   edit(world);
-  return createGameActor({ seed: 3, save: { v: 1, phase: at, world } }).start();
+  return createGameSession({ seed: 3, save: toSave(stagePhase(world, at)) });
 }
 
 /** A Denver card whose one search box opens a door, in A's hand at Denver. */
@@ -57,87 +61,87 @@ const withDoor = () =>
   });
 
 test("a move that scratches an exposure box is taken back only by a vote of the table, whatever kind of move it was", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     game.locations[game.players[A]!.location]!.hollow = 1;
   });
-  sit(actor, [
+  sit(session, [
     [ann, A],
     [ben, B],
   ]);
-  const away = legalActions(worldOf(actor), A).find((action) => action.a === "drive")!;
-  act(actor, away);
-  expect(character(worldOf(actor), A).exposure).toBe(1);
-  send(actor, { type: "UNDO", by: ann });
-  expect(worldOf(actor).table.undoVote).toMatchObject({ by: ann, votes: {} });
-  expect(character(worldOf(actor), A).exposure).toBe(1);
+  const away = legalActions(worldOf(session), A).find((action) => action.a === "drive")!;
+  act(session, away);
+  expect(character(worldOf(session), A).exposure).toBe(1);
+  send(session, { type: "UNDO", by: ann });
+  expect(worldOf(session).table.undoVote).toMatchObject({ by: ann, votes: {} });
+  expect(character(worldOf(session), A).exposure).toBe(1);
 });
 
 test("taking back the move that brought a reading starts the reading over for the table", () => {
-  const actor = withDoor();
-  sit(actor, [[ann, A]]);
-  act(actor, { a: "search", card: gameOf(actor).players[A]!.hand[0]!, box: 0 });
-  showReveals(actor);
-  expect(worldOf(actor).campaign.briefing.length).toBeGreaterThan(0);
-  send(actor, { type: "BRIEFING_STEP" });
-  expect(worldOf(actor).table.briefing).not.toEqual(newTableBriefing());
-  send(actor, { type: "UNDO", by: ann });
-  send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-  expect(worldOf(actor).campaign.briefing).toEqual([]);
-  expect(worldOf(actor).table.briefing).toEqual(newTableBriefing());
+  const session = withDoor();
+  sit(session, [[ann, A]]);
+  act(session, { a: "search", card: gameOf(session).players[A]!.hand[0]!, box: 0 });
+  showReveals(session);
+  expect(worldOf(session).campaign.briefing.length).toBeGreaterThan(0);
+  send(session, { type: "BRIEFING_STEP" });
+  expect(worldOf(session).table.briefing).not.toEqual(newTableBriefing());
+  send(session, { type: "UNDO", by: ann });
+  send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+  expect(worldOf(session).campaign.briefing).toEqual([]);
+  expect(worldOf(session).table.briefing).toEqual(newTableBriefing());
 });
 
 test("a reading the table put away does not come back when a later move is taken back", () => {
-  const actor = withDoor();
-  act(actor, { a: "search", card: gameOf(actor).players[A]!.hand[0]!, box: 0 });
-  showReveals(actor);
-  act(actor, { a: "makeSupplies" });
-  expect(worldOf(actor).campaign.briefing.length).toBeGreaterThan(0);
-  actor.send({ type: "ACK_BRIEFING" });
-  send(actor, { type: "UNDO" });
-  expect(worldOf(actor).campaign.briefing).toEqual([]);
+  const session = withDoor();
+  act(session, { a: "search", card: gameOf(session).players[A]!.hand[0]!, box: 0 });
+  showReveals(session);
+  act(session, { a: "makeSupplies" });
+  expect(worldOf(session).campaign.briefing.length).toBeGreaterThan(0);
+  session.dispatch({ type: "ACK_BRIEFING" });
+  send(session, { type: "UNDO" });
+  expect(worldOf(session).campaign.briefing).toEqual([]);
 });
 
 test("a seat taken during a turn stays its player’s when a move is taken back", () => {
-  const actor = late();
-  act(actor, { a: "makeSupplies" });
-  sit(actor, [[ann, A]]);
-  expect(character(worldOf(actor), A).player).toBe(ann);
-  send(actor, { type: "UNDO", by: ann });
-  expect(worldOf(actor).table.seats).toEqual([{ seat: A, player: ann, name: ann }]);
-  expect(character(worldOf(actor), A).player).toBe(ann);
+  const session = late();
+  act(session, { a: "makeSupplies" });
+  sit(session, [[ann, A]]);
+  expect(character(worldOf(session), A).player).toBe(ann);
+  send(session, { type: "UNDO", by: ann });
+  expect(worldOf(session).table.seats).toEqual([{ seat: A, player: ann, name: ann }]);
+  expect(character(worldOf(session), A).player).toBe(ann);
 });
 
 /** An undo vote on a search, asked for by Cat, with Ann for it and Ben against. */
 function splitVote() {
-  const actor = withDoor();
-  sit(actor, [
+  const session = withDoor();
+  sit(session, [
     [ann, A],
     [ben, B],
     [cat, C],
   ]);
-  act(actor, { a: "search", card: gameOf(actor).players[A]!.hand[0]!, box: 0 });
-  showReveals(actor);
-  actor.send({ type: "ACK_BRIEFING" });
-  send(actor, { type: "UNDO", by: cat });
-  send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-  return actor;
+  act(session, { a: "search", card: gameOf(session).players[A]!.hand[0]!, box: 0 });
+  showReveals(session);
+  session.dispatch({ type: "ACK_BRIEFING" });
+  send(session, { type: "UNDO", by: cat });
+  send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+  return session;
 }
 
 test("an undo vote ends when the only player it still waits for gets up", () => {
-  const actor = splitVote();
-  send(actor, { type: "UNDO_VOTE", player: ben, vote: "no" });
-  expect(worldOf(actor).table.undoVote).not.toBeNull();
-  send(actor, { type: "LEAVE", player: cat });
-  expect(worldOf(actor).table.undoVote).toBeNull();
-  expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
+  const session = splitVote();
+  send(session, { type: "UNDO_VOTE", player: ben, vote: "no" });
+  expect(worldOf(session).table.undoVote).not.toBeNull();
+  send(session, { type: "LEAVE", player: cat });
+  expect(worldOf(session).table.undoVote).toBeNull();
+  expect(publicState(session.state).canUndo).toBe(true);
 });
 
 test("anyone still at the table may withdraw an undo vote once whoever asked for it has left", () => {
-  const actor = splitVote();
-  send(actor, { type: "LEAVE", player: cat });
-  expect(worldOf(actor).table.undoVote).toMatchObject({ by: null });
-  send(actor, { type: "CANCEL_UNDO_VOTE", player: ben });
-  expect(worldOf(actor).table.undoVote).toBeNull();
+  const session = splitVote();
+  send(session, { type: "LEAVE", player: cat });
+  expect(worldOf(session).table.undoVote).toMatchObject({ by: null });
+  send(session, { type: "CANCEL_UNDO_VOTE", player: ben });
+  expect(worldOf(session).table.undoVote).toBeNull();
 });
 
 test("the table goes to game end when the only player who had not agreed gets up", () => {
@@ -205,9 +209,9 @@ test("the game-end summary waits for every seated player to vote ready before sp
   send(over, { type: "ACK_BRIEFING" });
 
   expect(gameOf(over).upkeep!.summary.length).toBeGreaterThan(0);
-  expect(
-    reject(worldOf(over), "upkeep", { type: "FINISH_UPKEEP", player: ann, done: true }),
-  ).toBe("Finish the game-end summary first");
+  expect(reject(worldOf(over), { type: "FINISH_UPKEEP", player: ann, done: true })).toBe(
+    "Finish the game-end summary first",
+  );
 
   send(over, { type: "SUMMARY_READY", player: ann, ready: true });
   // A second browser's late ACK_BRIEFING after stowing does not wipe the open summary or votes.
@@ -222,9 +226,7 @@ test("the game-end summary waits for every seated player to vote ready before sp
   send(over, { type: "SUMMARY_READY", player: ben, ready: true });
   expect(gameOf(over).upkeep!.summary).toEqual([]);
   expect(gameOf(over).upkeep!.summaryDone).toEqual([]);
-  expect(
-    reject(worldOf(over), "upkeep", { type: "FINISH_UPKEEP", player: ann, done: true }),
-  ).toBeNull();
+  expect(reject(worldOf(over), { type: "FINISH_UPKEEP", player: ann, done: true })).toBeNull();
 });
 
 test("the game-end summary closes when the only player still holding it up gets up", () => {
@@ -277,16 +279,14 @@ test("a scar the Legacy deck owes cannot be voted onto a character who has died"
 });
 
 test("a save of a game dealt before a field was added is refused, not loaded to fail at the first command", () => {
-  const save = JSON.parse(
-    JSON.stringify({ v: 1, phase: "playing.actions", world: worldOf(late()) }),
-  );
+  const save = JSON.parse(JSON.stringify(toSave(stagePhase(worldOf(late()), "playing.actions"))));
   expect(() => parseSave(structuredClone(save))).not.toThrow();
   delete save.world.game.ended;
   expect(() => parseSave(save)).toThrow("That is not a campaign save from this build");
 });
 
 test("parseSave loads a mid-game save created before supplyDone was added by normalizing it to empty", () => {
-  const actor = edited(
+  const session = edited(
     late(),
     (world) => {
       world.game!.stockpile = 0;
@@ -297,19 +297,17 @@ test("parseSave loads a mid-game save created before supplyDone was added by nor
     },
     "setup.supply",
   );
-  const save = JSON.parse(
-    JSON.stringify({ v: 1, phase: "setup.supply", world: worldOf(actor) }),
-  );
+  const save = JSON.parse(JSON.stringify(toSave(stagePhase(worldOf(session), "setup.supply"))));
   delete save.world.game.supplyDone;
   const parsed = parseSave(save);
   expect(parsed.world.game!.supplyDone).toEqual([]);
-  const resumed = createGameActor({ seed: 3, save: parsed }).start();
+  const resumed = createGameSession({ seed: 3, save: parsed });
   send(resumed, { type: "CONFIRM_SUPPLY", player: ann, done: true });
   expect(gameOf(resumed).supplyDone).toEqual([ann]);
 });
 
 test("supply setup begins the opening infection only once every seated player has voted, and a vote can be taken back", () => {
-  const actor = edited(
+  const session = edited(
     late(),
     (world) => {
       world.game!.stockpile = 1;
@@ -320,29 +318,29 @@ test("supply setup begins the opening infection only once every seated player ha
     },
     "setup.supply",
   );
-  expect(
-    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: ann, done: true }),
-  ).toBe("Place every cube first");
-  expect(
-    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: cat, done: true }),
-  ).toBe("Sit down first");
-  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
-  expect(
-    reject(worldOf(actor), "setup.supply", { type: "CONFIRM_SUPPLY", player: cat, done: true }),
-  ).toBe("Sit down first");
+  expect(reject(worldOf(session), { type: "CONFIRM_SUPPLY", player: ann, done: true })).toBe(
+    "Place every cube first",
+  );
+  expect(reject(worldOf(session), { type: "CONFIRM_SUPPLY", player: cat, done: true })).toBe(
+    "Sit down first",
+  );
+  send(session, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
+  expect(reject(worldOf(session), { type: "CONFIRM_SUPPLY", player: cat, done: true })).toBe(
+    "Sit down first",
+  );
 
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(phase(actor)).toBe("setup.supply");
-  expect(gameOf(actor).supplyDone).toEqual([ann]);
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(session)).toBe("setup.supply");
+  expect(gameOf(session).supplyDone).toEqual([ann]);
 
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: false });
-  expect(gameOf(actor).supplyDone).toEqual([]);
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: false });
+  expect(gameOf(session).supplyDone).toEqual([]);
 
-  send(actor, { type: "CONFIRM_SUPPLY", player: ben, done: true });
-  expect(phase(actor)).toBe("setup.supply");
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(phase(actor)).toBe("setup.infect");
-  expect(gameOf(actor).supplyDone).toEqual([]);
+  send(session, { type: "CONFIRM_SUPPLY", player: ben, done: true });
+  expect(phase(session)).toBe("setup.supply");
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(session)).toBe("setup.infect");
+  expect(gameOf(session).supplyDone).toEqual([]);
 
   const unseated = edited(
     late(),
@@ -357,7 +355,7 @@ test("supply setup begins the opening infection only once every seated player ha
 });
 
 test("changing placed supplies or buying a free starting ability clears supply confirmation votes", () => {
-  const actor = edited(
+  const session = edited(
     late(),
     (world) => {
       world.game!.stockpile = 0;
@@ -370,21 +368,21 @@ test("changing placed supplies or buying a free starting ability clears supply c
     },
     "setup.supply",
   );
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(gameOf(actor).supplyDone).toEqual([ann]);
-  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: -1 });
-  expect(gameOf(actor).supplyDone).toEqual([]);
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(session).supplyDone).toEqual([ann]);
+  send(session, { type: "PLACE_SUPPLY", city: city("cairo"), count: -1 });
+  expect(gameOf(session).supplyDone).toEqual([]);
 
-  send(actor, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(gameOf(actor).supplyDone).toEqual([ann]);
-  send(actor, { type: "AUTO_SUPPLY" });
-  expect(gameOf(actor).supplyDone).toEqual([]);
+  send(session, { type: "PLACE_SUPPLY", city: city("cairo"), count: 1 });
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(session).supplyDone).toEqual([ann]);
+  send(session, { type: "AUTO_SUPPLY" });
+  expect(gameOf(session).supplyDone).toEqual([]);
 
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(gameOf(actor).supplyDone).toEqual([ann]);
-  const buyer = character(worldOf(actor), A);
-  send(actor, {
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(gameOf(session).supplyDone).toEqual([ann]);
+  const buyer = character(worldOf(session), A);
+  send(session, {
     type: "PURCHASE",
     purchase: {
       t: "ability",
@@ -393,11 +391,11 @@ test("changing placed supplies or buying a free starting ability clears supply c
       slot: buyer.slots.indexOf(null),
     },
   });
-  expect(gameOf(actor).supplyDone).toEqual([]);
+  expect(gameOf(session).supplyDone).toEqual([]);
 });
 
 test("supply setup begins the opening infection when the only player who had not voted gets up", () => {
-  const actor = edited(
+  const session = edited(
     late(),
     (world) => {
       world.game!.stockpile = 0;
@@ -408,10 +406,10 @@ test("supply setup begins the opening infection when the only player who had not
     },
     "setup.supply",
   );
-  send(actor, { type: "CONFIRM_SUPPLY", player: ann, done: true });
-  expect(phase(actor)).toBe("setup.supply");
-  send(actor, { type: "LEAVE", player: ben });
-  expect(phase(actor)).toBe("setup.infect");
+  send(session, { type: "CONFIRM_SUPPLY", player: ann, done: true });
+  expect(phase(session)).toBe("setup.supply");
+  send(session, { type: "LEAVE", player: ben });
+  expect(phase(session)).toBe("setup.infect");
 
   const voterLeaves = edited(
     late(),

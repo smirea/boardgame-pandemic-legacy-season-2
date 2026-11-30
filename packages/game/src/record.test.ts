@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { botCommand } from "./bot";
-import { createGameActor } from "./machine";
+import { createGameSession } from "./engine";
 import type { GameRecord } from "./record";
 import {
   applyPatches,
@@ -16,17 +16,17 @@ import { publicState } from "./view";
 
 /** Records a bot's games the way the host does: one recording per game, the lobby before it included. */
 function recordGames(seed: number, games: number) {
-  const actor = createGameActor({ seed }).start();
+  const session = createGameSession({ seed });
   const rng = { seed: seed + 1 };
   const records: GameRecord[] = [];
   const states: PublicState[][] = [];
-  let before = publicState(actor.getSnapshot());
+  let before = publicState(session.state);
   let record = startRecord(before, 0);
   let seen = [before];
   for (let at = 1; records.length < games; at++) {
-    const command = botCommand(before.world, before.phase, rng, 3);
-    actor.send(command);
-    const after = publicState(actor.getSnapshot());
+    const command = botCommand(before.world, rng, 3);
+    session.dispatch(command);
+    const after = publicState(session.state);
     if (recordStep(record, before, after, { at, by: "bot", command })) seen.push(after);
     if (gameIndexOf(after) !== gameIndexOf(record.initial)) {
       records.push(record);

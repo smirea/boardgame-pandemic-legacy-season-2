@@ -1,22 +1,28 @@
-import { CursorTracker, GonePlayerTracker, scheduleIdle } from "@stefan.inc/boardgame-engine/browser";
 import {
-  createGameActor,
+  CursorTracker,
+  GonePlayerTracker,
+  scheduleIdle,
+} from "@stefan.inc/boardgame-engine/browser";
+import {
+  createGameSession,
   framesOf,
   gameIndexOf,
   parseSave,
+  parseUndo,
   publicState,
   recordStep,
   reject,
   startRecord,
+  toSave,
 } from "@repo/game";
 import type {
   Command,
-  GameActor,
+  EngineState,
   GameRecord,
+  GameSession as Engine,
   PlayerId,
   PublicState,
   Save,
-  UndoEntry,
 } from "@repo/game";
 import {
   createHost,
@@ -91,7 +97,7 @@ export type SessionView = Pick<
 >;
 
 /**
- * One player's connection to the game. The host owns the XState actor and gives the session every state it reaches,
+ * One player's connection to the game. The host owns the engine and gives the session every state it reaches,
  * which sends each peer the whole of it once and then what each transition changed. Peers hold that and forward
  * commands.
  */
@@ -112,7 +118,8 @@ export class GameSession {
   readonly #net: Session<Msg, Presence, PublicState>;
   /** The same session, on the browser that hosts. */
   readonly #host: HostSession<Msg, Presence, PublicState> | null = null;
-  readonly #actor: GameActor | null = null;
+  /** The game itself, which only the host runs. */
+  readonly #engine: Engine | null = null;
   readonly #sketch: Sketch;
   /** The game in progress, recorded step by step. Only the host keeps one. */
   #record: GameRecord | null = null;
@@ -181,7 +188,7 @@ export class GameSession {
     this.#net.on("status", (status) => {
       this.status = status;
       // The game arrives whole with the link. What is drawn on the map is not game state, so a peer asks for it.
-      if (!this.#actor && status === "connected") this.#net.send({ t: "draw-ask" });
+      if (!this.#engine && status === "connected") this.#net.send({ t: "draw-ask" });
     });
     this.#net.on("state", (state) => {
       this.state = state;
@@ -206,69 +213,54 @@ export class GameSession {
 
     if (options.mode !== "join") {
       const save = options.save === undefined ? storedSave() : options.save;
-      const rawUndo = this.#persist && save ? LS.get("undo") : null;
-      const kept = Array.isArray(rawUndo)
-        ? rawUndo.filter((entry): entry is UndoEntry =>
-            Boolean(entry && typeof entry === "object" && "world" in entry && "subject" in entry),
-          )
-        : [];
       // A move can be taken back to a world as well as loaded into one, so each is checked and repaired as the save was.
-      let savedUndo: UndoEntry[] = [];
-      try {
-        savedUndo = kept.map((entry) => ({
-          ...entry,
-          world: parseSave({ v: 1, phase: save!.phase, world: entry.world }).world,
-        }));
-      } catch {
-        savedUndo = [];
-      }
+      const undo = this.#persist && save ? parseUndo(LS.get("undo")) : [];
       // Read before the first change can put a new game's recording in its place.
       if (this.#persist)
         void keepStoredGame().catch((error) =>
           console.warn("The last recording was not kept:", error),
         );
       this.#record = this.#persist ? storedRecord(save) : null;
-      this.#actor = createGameActor({
-        seed: Math.floor(Math.random() * 2 ** 31),
-        save,
-        undo: savedUndo,
-      });
-      this.#actor.subscribe((snapshot) => {
-        const before = this.state;
-        const after = publicState(snapshot);
-        // The actor reports every event it is sent, and most change nothing the screen shows.
-        if (
-          before &&
-          before.world === after.world &&
-          before.phase === after.phase &&
-          before.canUndo === after.canUndo
-        )
-          return;
-        this.state = after;
-        if (before) this.#remember(before, after);
-        else if (this.#record) {
-          // A reload that repaired the save starts the actor ahead of the kept recording's last frame;
-          // bridge the gap before later commands diff against the repaired state.
-          const tip = framesOf(this.#record).at(-1)!;
-          if (recordStep(this.#record, tip, after, { at: Date.now(), by: null, command: null })) {
-            this.#store({ record: this.#record });
-            if (this.#persist) keepSoon(this.#record, after);
-          }
-        }
-        // An imported campaign reaches its lobby with nobody seated, so the host sits down there as on arrival.
-        if (before && before.phase !== "lobby" && after.phase === "lobby")
-          queueMicrotask(() => {
-            this.#tidyLobby();
-            this.#sitDown();
-          });
-        this.#store({ save: this.save(), undo: snapshot.context.undo });
-        if (this.#net.status !== "closed") this.#host!.setState(after);
-        queueMicrotask(() => this.#tidyVotes());
-      });
-      this.#actor.start();
+      this.#engine = createGameSession({ seed: Math.floor(Math.random() * 2 ** 31), save, undo });
+      this.#engine.subscribe(({ after }) => this.#reached(after));
+      this.#reached(this.#engine.state);
       this.#sitDown();
       this.#tidyLobby();
     }
+  }
+
+  /** Takes a state the host's game has reached: shows it, records it, saves it and sends it to every peer. */
+  #reached(engine: EngineState) {
+    const before = this.state;
+    const after = publicState(engine);
+    // Some commands change nothing the screen shows.
+    if (
+      before &&
+      before.world === after.world &&
+      before.phase === after.phase &&
+      before.canUndo === after.canUndo
+    )
+      return;
+    this.state = after;
+    if (before) this.#remember(before, after);
+    else if (this.#record) {
+      // A reload that repaired the save starts the game ahead of the kept recording's last frame;
+      // bridge the gap before later commands diff against the repaired state.
+      const tip = framesOf(this.#record).at(-1)!;
+      if (recordStep(this.#record, tip, after, { at: Date.now(), by: null, command: null })) {
+        this.#store({ record: this.#record });
+        if (this.#persist) keepSoon(this.#record, after);
+      }
+    }
+    // An imported campaign reaches its lobby with nobody seated, so the host sits down there as on arrival.
+    if (before && before.phase !== "lobby" && after.phase === "lobby")
+      queueMicrotask(() => {
+        this.#tidyLobby();
+        this.#sitDown();
+      });
+    this.#store({ save: this.save(), undo: engine.undo });
+    if (this.#net.status !== "closed") this.#host!.setState(after);
+    queueMicrotask(() => this.#tidyVotes());
   }
 
   get drawings() {
@@ -300,7 +292,7 @@ export class GameSession {
   #onMessage(msg: Msg, from: PeerId) {
     switch (msg.t) {
       case "draw-ask": {
-        if (!this.#actor) return;
+        if (!this.#engine) return;
         // What the peer holds of the map's drawings may be from before this host restarted, so it starts clean.
         this.#net.send({ t: "draw-clear" }, from);
         for (const drawn of this.#sketch.whole()) this.#net.send(drawn, from);
@@ -309,23 +301,23 @@ export class GameSession {
       case "rejected":
         return this.#say(msg.reason);
       case "record-ask":
-        if (this.#actor) this.#net.send({ t: "record", record: this.#record }, from);
+        if (this.#engine) this.#net.send({ t: "record", record: this.#record }, from);
         return;
       case "record": {
-        if (this.#actor) return;
+        if (this.#engine) return;
         const record = msg.record && JSON.stringify(msg.record);
         for (const answer of this.#recordAsks.splice(0)) answer(record);
         return;
       }
       case "command": {
-        if (!this.#actor) return;
+        if (!this.#engine) return;
         const reason = this.#apply(msg.command, this.#nameOf(from));
         if (reason) this.#net.send({ t: "rejected", reason }, from);
         return;
       }
       default:
         this.#sketch.receive(msg);
-        if (this.#actor) this.#net.send(msg, { except: from });
+        if (this.#engine) this.#net.send(msg, { except: from });
     }
   }
 
@@ -381,7 +373,7 @@ export class GameSession {
   /** The host gets up for anyone who left the lobby, so the rest are not left waiting on them to ready. */
   #tidyLobby() {
     const state = this.state;
-    if (!this.#actor || this.mode === "solo" || state?.phase !== "lobby") return;
+    if (!this.#engine || this.mode === "solo" || state?.phase !== "lobby") return;
     const here = new Set(
       this.peers.filter((peer) => peer.connected).map((peer) => peer.id as string),
     );
@@ -399,7 +391,7 @@ export class GameSession {
     );
     here.add(this.selfId);
     this.#gone.reconcile({
-      active: Boolean(this.#actor && this.mode !== "solo" && state && state.phase !== "lobby"),
+      active: Boolean(this.#engine && this.mode !== "solo" && state && state.phase !== "lobby"),
       waiting: state ? tableWaits(state) : false,
       selfId: this.selfId,
       seatedIds: state ? state.world.table.seats.map((entry) => entry.player) : [],
@@ -446,7 +438,10 @@ export class GameSession {
   #saveDrawingsSoon() {
     if (this.#drawingsTimer !== null) return;
     this.#drawingsTimer = setTimeout(() => {
-      this.#cancelIdleSave = scheduleIdle(this.#saveDrawings, { timeout: 2000, fallbackDelayMs: 0 });
+      this.#cancelIdleSave = scheduleIdle(this.#saveDrawings, {
+        timeout: 2000,
+        fallbackDelayMs: 0,
+      });
     }, DRAWINGS_SAVE_MS);
   }
 
@@ -475,17 +470,14 @@ export class GameSession {
     command: Command,
     by: string | null = this.mode === "solo" ? null : this.#nameOf(this.selfId),
   ): string | null {
-    const snapshot = this.#actor!.getSnapshot();
-    const current = publicState(snapshot);
-    const reason =
-      command.type === "UNDO"
-        ? (reject(snapshot.context.world, current.phase, command) ??
-          (current.canUndo ? null : "Nothing to undo"))
-        : reject(snapshot.context.world, current.phase, command);
+    const reason = this.#engine!.check(command);
     if (!reason) {
       this.#sender = { command, by };
-      this.#actor!.send(command);
-      this.#sender = null;
+      try {
+        this.#engine!.dispatch(command);
+      } finally {
+        this.#sender = null;
+      }
     }
     return reason;
   }
@@ -493,11 +485,11 @@ export class GameSession {
   /** Why a command would be refused right now, checked against the state this client can see. */
   explain(command: Command): string | null {
     if (!this.state) return "Not connected";
-    return reject(this.state.world, this.state.phase, command);
+    return reject(this.state.world, command);
   }
 
   send(command: Command) {
-    if (this.#actor) {
+    if (this.#engine) {
       const reason = this.#apply(command);
       if (reason) this.#say(reason);
     } else if (this.online) {
@@ -534,7 +526,7 @@ export class GameSession {
   }
 
   save(): Save | null {
-    return this.state ? { v: 1, phase: this.state.phase, world: this.state.world } : null;
+    return this.state ? toSave(this.state.world) : null;
   }
 
   /** Any player can export: everyone holds the whole state. */
@@ -547,7 +539,7 @@ export class GameSession {
    * peer asks the host for it.
    */
   exportRecord(): Promise<string | null> {
-    if (this.#actor) return Promise.resolve(this.#record ? JSON.stringify(this.#record) : null);
+    if (this.#engine) return Promise.resolve(this.#record ? JSON.stringify(this.#record) : null);
     if (!this.online) return Promise.reject(new Error("Reconnecting to the host"));
     return new Promise((resolve, reject) => {
       const answer = (record: string | null) => {
@@ -563,9 +555,9 @@ export class GameSession {
     });
   }
 
-  /** Replaces the campaign with a save. The page reloads so the actor restarts from it. */
+  /** Replaces the campaign with a save. The page reloads so the game restarts from it. */
   importSave(raw: unknown) {
-    if (!this.#actor) throw new Error("Only the host can load a campaign");
+    if (!this.#engine) throw new Error("Only the host can load a campaign");
     const save = parseSave(typeof raw === "string" ? JSON.parse(raw) : raw);
     void flushGames().finally(() => {
       LS.delete("record");
@@ -598,7 +590,6 @@ export class GameSession {
     this.#unsubCursors();
     this.#cursors.dispose();
     this.#sketch.dispose();
-    this.#actor?.stop();
     this.#net.close();
   }
 }

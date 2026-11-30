@@ -297,13 +297,13 @@ export function createChoosing(source: ChoosingSource) {
   const busy = () =>
     Boolean(
       targeting ||
-        transferHighlight ||
-        handPick ||
-        dockChoice ||
-        chooser ||
-        ring ||
-        cardPick ||
-        renewalPick,
+      transferHighlight ||
+      handPick ||
+      dockChoice ||
+      chooser ||
+      ring ||
+      cardPick ||
+      renewalPick,
     );
 
   /** Direct 1-cube transfers legal for the active player right now, derived strictly from the engine's menu. */
@@ -333,8 +333,7 @@ export function createChoosing(source: ChoosingSource) {
     let prompt: string;
     if (takeFrom.size && giveTo.size)
       prompt = "Click lit cubes on a character to take or give one.";
-    else if (takeFrom.size)
-      prompt = "Click a character's lit cubes to take one.";
+    else if (takeFrom.size) prompt = "Click a character's lit cubes to take one.";
     else if (giveTo.size === 1) {
       const [onlyPartner] = [...giveTo.keys()];
       prompt = `Click your lit cubes to give one to ${seatName(world, onlyPartner!)}.`;
@@ -354,7 +353,8 @@ export function createChoosing(source: ChoosingSource) {
     const none = { targeting: null, cardPick: null };
     if (suspended) return none;
     const pending = game?.pending[0];
-    if (!pending || !ANSWERED_ON_TABLE.has(pending.t) || !("seat" in pending) || !pending.seat) return none;
+    if (!pending || !ANSWERED_ON_TABLE.has(pending.t) || !("seat" in pending) || !pending.seat)
+      return none;
     if (!owns(pending.seat)) return none;
     const decide = (answer: Decide) => send({ type: "DECIDE", decide: answer });
     const title = decisionTitle(world, pending);
@@ -1596,13 +1596,13 @@ export function createChoosing(source: ChoosingSource) {
 
   function sendPlay(aim: Aim, play: Play) {
     const command: Command = { type: "PLAY", seat: aim.seat, card: aim.card, play: aim.wrap(play) };
-    const refused = reject(world, snap.phase, command);
+    const refused = reject(world, command);
     if (refused) return toast(refused, "bad");
     send(command);
     dismiss();
   }
   const refusal = (aim: Aim, play: Play) =>
-    reject(world, snap.phase, {
+    reject(world, {
       type: "PLAY",
       seat: aim.seat,
       card: aim.card,
@@ -1790,7 +1790,7 @@ export function createChoosing(source: ChoosingSource) {
         if (!game || !owns(seat)) return new Set();
         return new Set(
           game.players[seat]!.hand.filter(
-            (pay) => reject(world, snap.phase, { type: "LOCKDOWN", card, seat, pay }) === null,
+            (pay) => reject(world, { type: "LOCKDOWN", card, seat, pay }) === null,
           ),
         );
       },
@@ -1798,7 +1798,7 @@ export function createChoosing(source: ChoosingSource) {
       multi: false,
       canConfirm: false,
       oncard: (seat, pay) => {
-        if (reject(world, snap.phase, { type: "LOCKDOWN", card, seat, pay }) !== null) return;
+        if (reject(world, { type: "LOCKDOWN", card, seat, pay }) !== null) return;
         send({ type: "LOCKDOWN", card, seat, pay });
         dismiss();
       },
@@ -1809,7 +1809,8 @@ export function createChoosing(source: ChoosingSource) {
   function aimPlays(aim: Aim, candidates: Play[]) {
     if (!candidates.length) return;
     const event = candidates[0]!.e;
-    if (event === "itWorkedTheFirstTime") return encoreOf(aim, candidates as Extract<Play, { e: "itWorkedTheFirstTime" }>[]);
+    if (event === "itWorkedTheFirstTime")
+      return encoreOf(aim, candidates as Extract<Play, { e: "itWorkedTheFirstTime" }>[]);
     const several = SEVERAL[event as EventId];
     if (several?.field === "to") {
       const froms = [
@@ -1832,7 +1833,8 @@ export function createChoosing(source: ChoosingSource) {
     }
     if (several?.field === "cities") return pickSeveralCities(aim, candidates, several);
     if (several) return pickSeveralCards(aim, candidates, several);
-    if (event === "renewal") return pickMentor(aim, candidates as Extract<Play, { e: "renewal" }>[]);
+    if (event === "renewal")
+      return pickMentor(aim, candidates as Extract<Play, { e: "renewal" }>[]);
     if (candidates.length === 1) return sendPlay(aim, candidates[0]!);
     if (event === "dataTransfer")
       return pickSwap(aim, candidates as Extract<Play, { e: "dataTransfer" }>[]);

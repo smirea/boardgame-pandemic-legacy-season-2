@@ -1,4 +1,4 @@
-import { botCommand, campaignAt, createGameActor, phaseOf } from "@repo/game";
+import { botCommand, campaignAt, createGameSession, phaseOf, toSave } from "@repo/game";
 import type { Save } from "@repo/game";
 
 /* What the measuring scripts share: the game they stand a browser on, and the window they open it in. */
@@ -9,15 +9,12 @@ import type { Save } from "@repo/game";
  */
 export function actionSave(month: number): Save {
   const rng = { seed: 7 };
-  const actor = createGameActor({ seed: 12, save: campaignAt(month) });
-  actor.start();
+  const session = createGameSession({ seed: 12, save: campaignAt(month) });
   for (let step = 0; step < 400; step++) {
-    const snapshot = actor.getSnapshot();
-    const phase = phaseOf(snapshot);
-    const world = snapshot.context.world;
-    const idle = phase === "playing.actions" && world.game!.pending.length === 0;
-    if (idle && world.campaign.briefing.length === 0) return { v: 1, phase, world };
-    actor.send(idle ? { type: "ACK_BRIEFING" } : botCommand(world, phase, rng, 4));
+    const { world } = session.state;
+    const idle = phaseOf(world) === "playing.actions" && world.game!.pending.length === 0;
+    if (idle && world.campaign.briefing.length === 0) return toSave(world);
+    session.dispatch(idle ? { type: "ACK_BRIEFING" } : botCommand(world, rng, 4));
   }
   throw new Error(`month ${month} never reached an action step`);
 }

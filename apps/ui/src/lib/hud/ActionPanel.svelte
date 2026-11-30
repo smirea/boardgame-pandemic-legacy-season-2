@@ -75,7 +75,7 @@
   const world = $derived(snap.world);
   const game = $derived(world.game!);
   const refused = (command: Command) =>
-    suspended || !canAct || reject(world, snap.phase, command) !== null;
+    suspended || !canAct || reject(world, command) !== null;
 
   const STOP_WORDS = new Set([
     "a",
@@ -156,7 +156,7 @@
 
   // A Lockdown card in the infection discard can be destroyed at any point of a turn, so it waits here with the
   // controls that move the turn on.
-  const lockable = $derived(lockdownOffers(world, snap.phase, owns));
+  const lockable = $derived(lockdownOffers(world, owns));
 </script>
 
 {#snippet actionRow(row: (typeof rows)[number], index: number)}

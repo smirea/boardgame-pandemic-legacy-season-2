@@ -18,6 +18,7 @@ export function storedId() {
 export function storedSave(): Save | null {
   const raw = LS.get("save");
   if (!raw) return null;
+  if ((raw as { v?: unknown }).v === 1) keepV1(raw);
   try {
     return parseSave(raw);
   } catch (error) {
@@ -25,6 +26,15 @@ export function storedSave(): Save | null {
     LS.delete("save");
     LS.delete("record");
     return null;
+  }
+}
+
+/** Kept before the save is read, so a save the upgrade wrongly refuses is not lost with the campaign either. */
+function keepV1(raw: unknown) {
+  try {
+    LS.set({ saveV1: raw });
+  } catch (error) {
+    console.warn("The save from before the upgrade could not be kept beside it:", error);
   }
 }
 

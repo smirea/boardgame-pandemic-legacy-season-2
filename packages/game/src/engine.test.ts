@@ -4,7 +4,8 @@ import type { Action } from "./actions";
 import { botCommand } from "./bot";
 import { pack } from "./content/pack";
 import type { EventId, ScarId, SearchResult } from "./content/types";
-import { newWorld } from "./engine";
+import { createGameSession, newWorld, parseSave, reject, stagePhase, toSave } from "./engine";
+import type { Command, GameSession, Save } from "./engine";
 import { beginTurn, bump, epidemicCount, placeHollow, setupInfection } from "./flow";
 import {
   breakthrough,
@@ -14,13 +15,12 @@ import {
   isCandidate,
   neighbours,
   passage,
+  phaseOf,
   removeFromHand,
   segmentsCross,
   tableSeating,
 } from "./helpers";
 import type { CardId, CityId, PlayerId } from "./ids";
-import { createGameActor, parseSave, phaseOf, reject } from "./machine";
-import type { Command, GameActor, Phase, Save } from "./machine";
 import { legalActions, legalDecides, legalPlays } from "./options";
 import { applyUnlock, closeGame, newCampaign, openSeal, readLegacy, score } from "./legacy";
 import type { Purchase } from "./legacy";
@@ -28,7 +28,7 @@ import { tablePlayers } from "./table";
 import { campaignAt, canonicalSave, finishedCampaign } from "./scenarios";
 import canonicalRaw from "./canonical-save.json";
 import { violations } from "./invariants";
-import type { Character, Game, World } from "./state";
+import type { Character, Game, Phase, World } from "./state";
 import {
   A,
   act,
@@ -61,61 +61,61 @@ const produceCards = (world: World) =>
 
 describe("movement", () => {
   test("Charter Boat discards the current city card and reaches any port on the sea route", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("new-york");
       give(world, A, cityCards(world, "new-york"));
     });
-    const card = cityCards(worldOf(actor), "new-york")[0]!;
-    expect(refuses(actor, { a: "charter", card, to: city("chicago") })).toContain("sea route");
-    act(actor, { a: "charter", card, to: city("lagos") });
-    expect(gameOf(actor).players[A]!.location).toBe(city("lagos"));
-    expect(gameOf(actor).playerDiscard).toContain(card);
+    const card = cityCards(worldOf(session), "new-york")[0]!;
+    expect(refuses(session, { a: "charter", card, to: city("chicago") })).toContain("sea route");
+    act(session, { a: "charter", card, to: city("lagos") });
+    expect(gameOf(session).players[A]!.location).toBe(city("lagos"));
+    expect(gameOf(session).playerDiscard).toContain(card);
   });
 
   test("Shuttle Flight links havens and supply centers, never a forsaken city", () => {
-    const actor = late((world) => {
+    const session = late((world) => {
       world.campaign.rules.push("forsaken");
       world.campaign.locations[city("cairo")]!.population = 0;
     });
-    expect(refuses(actor, { a: "shuttle", to: city("denver") })).toContain(
+    expect(refuses(session, { a: "shuttle", to: city("denver") })).toContain(
       "havens and supply centers",
     );
-    expect(refuses(actor, { a: "shuttle", to: city("cairo") })).toContain(
+    expect(refuses(session, { a: "shuttle", to: city("cairo") })).toContain(
       "havens and supply centers",
     );
-    act(actor, { a: "shuttle", to: city("shanghai") });
-    expect(gameOf(actor).players[A]!.location).toBe(city("shanghai"));
+    act(session, { a: "shuttle", to: city("shanghai") });
+    expect(gameOf(session).players[A]!.location).toBe(city("shanghai"));
   });
 
   test("the Captain sails to any port on the route for any City card", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).job = "captain";
       game.players[A]!.location = city("new-york");
       give(world, A, cityCards(world, "denver"));
     });
-    act(actor, {
+    act(session, {
       a: "captainSail",
-      card: cityCards(worldOf(actor), "denver")[0]!,
+      card: cityCards(worldOf(session), "denver")[0]!,
       to: city("london"),
     });
-    expect(gameOf(actor).players[A]!.location).toBe(city("london"));
+    expect(gameOf(session).players[A]!.location).toBe(city("london"));
   });
 
   test("the Helmsman drives once for free, and the Administrator moves a pawn once per turn", () => {
-    const actor = late();
-    act(actor, { a: "drive", to: city("new-york") });
-    expect(gameOf(actor).actionsLeft).toBe(4);
-    act(actor, { a: "drive", to: city("washington") });
-    expect(gameOf(actor).actionsLeft).toBe(3);
-    act(actor, { a: "administratorMove", pawn: B, to: C });
-    expect(gameOf(actor).players[B]!.location).toBe(gameOf(actor).players[C]!.location);
-    expect(refuses(actor, { a: "administratorMove", pawn: C, to: A })).toBe("Once per turn");
+    const session = late();
+    act(session, { a: "drive", to: city("new-york") });
+    expect(gameOf(session).actionsLeft).toBe(4);
+    act(session, { a: "drive", to: city("washington") });
+    expect(gameOf(session).actionsLeft).toBe(3);
+    act(session, { a: "administratorMove", pawn: B, to: C });
+    expect(gameOf(session).players[B]!.location).toBe(gameOf(session).players[C]!.location);
+    expect(refuses(session, { a: "administratorMove", pawn: C, to: A })).toBe("Once per turn");
   });
 });
 
 describe("supplies", () => {
   test("Produce Supplies fills to population here or everywhere, and a spent card is destroyed", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const [first, second] = produceCards(world);
       give(world, A, [first!, second!]);
       (world.campaign.playerCards[second!] as { boxesLeft: number }).boxesLeft = 1;
@@ -123,26 +123,26 @@ describe("supplies", () => {
       game.locations[city("cairo")]!.supplies = 0;
       game.locations[city("denver")]!.supplies = 0;
     });
-    const [first, second] = gameOf(actor).players[A]!.hand;
-    act(actor, { a: "produce", card: first!, mode: "local" });
-    expect(gameOf(actor).locations[city("haven-north-atlantic")]!.supplies).toBe(3);
-    expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(0);
-    act(actor, { a: "produce", card: second!, mode: "system" });
-    expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(3);
-    expect(gameOf(actor).locations[city("denver")]!.supplies).toBe(0);
-    expect(worldOf(actor).campaign.playerCards[second!]).toBeUndefined();
-    expect(gameOf(actor).playerDiscard).toContain(first!);
+    const [first, second] = gameOf(session).players[A]!.hand;
+    act(session, { a: "produce", card: first!, mode: "local" });
+    expect(gameOf(session).locations[city("haven-north-atlantic")]!.supplies).toBe(3);
+    expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(0);
+    act(session, { a: "produce", card: second!, mode: "system" });
+    expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(3);
+    expect(gameOf(session).locations[city("denver")]!.supplies).toBe(0);
+    expect(worldOf(session).campaign.playerCards[second!]).toBeUndefined();
+    expect(gameOf(session).playerDiscard).toContain(first!);
   });
 
   test("free actions cost nothing, and the Radio Operator transfers at a distance", () => {
-    const actor = late((_, game) => void (game.players[B]!.location = game.players[A]!.location));
-    act(actor, { a: "pickUp", count: 2 });
-    act(actor, { a: "transfer", with: B, count: 1, give: true });
-    expect(gameOf(actor)).toMatchObject({ actionsLeft: 4 });
-    expect([gameOf(actor).players[A]!.supplies, gameOf(actor).players[B]!.supplies]).toEqual([
+    const session = late((_, game) => void (game.players[B]!.location = game.players[A]!.location));
+    act(session, { a: "pickUp", count: 2 });
+    act(session, { a: "transfer", with: B, count: 1, give: true });
+    expect(gameOf(session)).toMatchObject({ actionsLeft: 4 });
+    expect([gameOf(session).players[A]!.supplies, gameOf(session).players[B]!.supplies]).toEqual([
       1, 1,
     ]);
-    expect(refuses(actor, { a: "transfer", with: C, count: 1, give: true })).toContain(
+    expect(refuses(session, { a: "transfer", with: C, count: 1, give: true })).toContain(
       "same location",
     );
     const radio = late((world, game) => {
@@ -154,17 +154,17 @@ describe("supplies", () => {
   });
 
   test("the Immunologist makes supplies from the reserve, and the Courier delivers next door", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).job = "immunologist";
       character(world, A).slots[1] = { kind: "ability", id: "courier" };
       game.stockpile = 0;
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
     });
-    const reserve = gameOf(actor).reserve;
-    act(actor, { a: "makeSupplies" });
-    expect(gameOf(actor)).toMatchObject({ reserve: reserve - 1, stockpile: 0 });
-    act(actor, { a: "deliver", count: 1, to: city("new-york") });
-    expect(gameOf(actor).locations[city("new-york")]!.supplies).toBe(3);
+    const reserve = gameOf(session).reserve;
+    act(session, { a: "makeSupplies" });
+    expect(gameOf(session)).toMatchObject({ reserve: reserve - 1, stockpile: 0 });
+    act(session, { a: "deliver", count: 1, to: city("new-york") });
+    expect(gameOf(session).locations[city("new-york")]!.supplies).toBe(3);
   });
 
   test("Share Knowledge moves the city's own card, and the Instructor gives any card", () => {
@@ -190,15 +190,15 @@ describe("supplies", () => {
 
 describe("building", () => {
   test("the Laborer builds a supply center with 4 cards and 2 cubes", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).job = "laborer";
       game.players[A]!.location = city("lagos");
       game.players[A]!.supplies = 2;
       give(world, A, cityCards(world, "lagos", 4));
     });
-    act(actor, { a: "buildCenter", cards: gameOf(actor).players[A]!.hand, laborer: true });
-    expect(gameOf(actor).locations[city("lagos")]!.center).toBe(true);
-    expect(gameOf(actor).players[A]!.supplies).toBe(0);
+    act(session, { a: "buildCenter", cards: gameOf(session).players[A]!.hand, laborer: true });
+    expect(gameOf(session).locations[city("lagos")]!.center).toBe(true);
+    expect(gameOf(session).players[A]!.supplies).toBe(0);
   });
 
   test("the Architect and a Builder companion each save a card, and improved cards count for more", () => {
@@ -223,19 +223,19 @@ describe("building", () => {
   });
 
   test("with every piece placed, building moves a supply center, a permanent one too, and a tower moves the same way", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.pieces.center = 0;
       game.locations[city("lagos")]!.center = true;
       game.players[A]!.location = city("london");
       give(world, A, cityCards(world, "london", 4));
       give(world, A, cityCards(world, "new-york", 1));
     });
-    const cards = gameOf(actor).players[A]!.hand;
-    expect(refuses(actor, { a: "buildCenter", cards })).toContain("pick one to move");
-    expect(refuses(actor, { a: "buildCenter", cards, moveFrom: city("cairo") })).toBeNull();
-    act(actor, { a: "buildCenter", cards, moveFrom: city("lagos") });
-    expect(gameOf(actor).locations[city("lagos")]!.center).toBe(false);
-    expect(gameOf(actor).locations[city("london")]!.center).toBe(true);
+    const cards = gameOf(session).players[A]!.hand;
+    expect(refuses(session, { a: "buildCenter", cards })).toContain("pick one to move");
+    expect(refuses(session, { a: "buildCenter", cards, moveFrom: city("cairo") })).toBeNull();
+    act(session, { a: "buildCenter", cards, moveFrom: city("lagos") });
+    expect(gameOf(session).locations[city("lagos")]!.center).toBe(false);
+    expect(gameOf(session).locations[city("london")]!.center).toBe(true);
 
     const towers = late((world, game) => {
       game.pieces.tower = 0;
@@ -250,7 +250,7 @@ describe("building", () => {
   });
 
   test("towers cost 2 cubes, count toward triangulation, and enable Transmit and Monitor", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.objectives.push("triangulate");
       world.campaign.frequenciesUsed = [];
       world.campaign.routes = world.campaign.routes.filter((route) => route !== "hidden:east-asia");
@@ -259,41 +259,41 @@ describe("building", () => {
       game.players[A]!.supplies = 2;
       give(world, A, [...cityCards(world, "lagos"), ...cityCards(world, "london")]);
     });
-    const [lagos, london] = gameOf(actor).players[A]!.hand;
-    expect(refuses(actor, { a: "transmit", card: lagos!, to: C })).toContain("tower");
-    act(actor, { a: "buildTower" });
-    expect(gameOf(actor).players[A]!.supplies).toBe(0);
+    const [lagos, london] = gameOf(session).players[A]!.hand;
+    expect(refuses(session, { a: "transmit", card: lagos!, to: C })).toContain("tower");
+    act(session, { a: "buildTower" });
+    expect(gameOf(session).players[A]!.supplies).toBe(0);
     // Tripoli's permanent tower is black and Lagos is yellow: two colours so far.
-    expect(gameOf(actor).progress.triangulate).toBe(2);
-    expect(refuses(actor, { a: "transmit", card: london!, to: C })).toContain("colour");
-    act(actor, { a: "transmit", card: lagos!, to: C });
-    expect(gameOf(actor).players[C]!.hand).toEqual([lagos!]);
-    const discards = gameOf(actor).playerDiscard.length;
-    act(actor, { a: "monitor", frequency: 3 });
-    showReveals(actor);
-    expect(gameOf(actor).playerDiscard.length).toBe(discards + 4);
-    expect(worldOf(actor).campaign.routes).toContain("hidden:east-asia");
-    expect(refuses(actor, { a: "monitor", frequency: 3 })).toContain("used up");
+    expect(gameOf(session).progress.triangulate).toBe(2);
+    expect(refuses(session, { a: "transmit", card: london!, to: C })).toContain("colour");
+    act(session, { a: "transmit", card: lagos!, to: C });
+    expect(gameOf(session).players[C]!.hand).toEqual([lagos!]);
+    const discards = gameOf(session).playerDiscard.length;
+    act(session, { a: "monitor", frequency: 3 });
+    showReveals(session);
+    expect(gameOf(session).playerDiscard.length).toBe(discards + 4);
+    expect(worldOf(session).campaign.routes).toContain("hidden:east-asia");
+    expect(refuses(session, { a: "monitor", frequency: 3 })).toContain("used up");
   });
 
   test("a shelter costs a card of the colour and stops exposure in its city", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("tehran");
       give(world, A, cityCards(world, "cairo"));
       game.players[B]!.location = city("tehran");
       game.locations[city("tehran")]!.plague = 1;
       game.locations[city("tehran")]!.hollow = 1;
     });
-    act(actor, { a: "buildShelter", card: gameOf(actor).players[A]!.hand[0]! });
-    expect(gameOf(actor).locations[city("tehran")]!.shelter).toBe(true);
-    act(actor, { a: "drive", to: city("moscow") });
-    expect(character(worldOf(actor), A).exposure).toBe(0);
+    act(session, { a: "buildShelter", card: gameOf(session).players[A]!.hand[0]! });
+    expect(gameOf(session).locations[city("tehran")]!.shelter).toBe(true);
+    act(session, { a: "drive", to: city("moscow") });
+    expect(character(worldOf(session), A).exposure).toBe(0);
   });
 
   test("the Vector Control Expert shelters any location without a card", () => {
-    const actor = late((world) => void (character(world, A).job = "vectorControl"));
-    act(actor, { a: "buildShelter" });
-    expect(gameOf(actor).locations[gameOf(actor).players[A]!.location]!.shelter).toBe(true);
+    const session = late((world) => void (character(world, A).job = "vectorControl"));
+    act(session, { a: "buildShelter" });
+    expect(gameOf(session).locations[gameOf(session).players[A]!.location]!.shelter).toBe(true);
   });
 });
 
@@ -306,12 +306,12 @@ describe("exploring", () => {
           !hasEdge(world.campaign, edge.a, edge.b) &&
           checkEdge(world.campaign, edge.a, edge.b, "sea") === null,
       )!;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = find(world).a;
       game.players[A]!.supplies = 1;
     });
-    const edge = find(worldOf(actor));
-    expect(refuses(actor, { a: "chartLane", to: edge.b })).toContain("cubes");
+    const edge = find(worldOf(session));
+    expect(refuses(session, { a: "chartLane", to: edge.b })).toContain("cubes");
     const funded = late((world, game) => {
       game.players[A]!.location = find(world).a;
       game.players[A]!.supplies = 2;
@@ -333,7 +333,7 @@ describe("exploring", () => {
   });
 
   const searching = (result: SearchResult, edit?: (world: World) => void) => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const [card] = cityCards(world, "denver");
       (world.campaign.playerCards[card!] as { search: unknown[] }).search = [
         { scope: "land", result, scratched: false },
@@ -342,9 +342,9 @@ describe("exploring", () => {
       give(world, A, [card!]);
       edit?.(world);
     });
-    act(actor, { a: "search", card: gameOf(actor).players[A]!.hand[0]!, box: 0 });
-    showReveals(actor);
-    return actor;
+    act(session, { a: "search", card: gameOf(session).players[A]!.hand[0]!, box: 0 });
+    showReveals(session);
+    return session;
   };
 
   test("each search result takes effect: supplies, stockpile, actions, a companion, infestation and a discovery", () => {
@@ -389,7 +389,7 @@ describe("exploring", () => {
   });
 
   test("Spies counts as two red cards for Recon, with no card to spare", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.opened = world.campaign.opened.filter((key) => key !== "door:59");
       game.players[A]!.location = city("jakarta");
       game.locations[city("jakarta")]!.center = true;
@@ -397,41 +397,42 @@ describe("exploring", () => {
       (world.campaign.playerCards[tokyo!] as { companion: unknown }).companion = "spies";
       give(world, A, [tokyo!, ...cityCards(world, "manila")]);
     });
-    const [tokyo] = cityCards(worldOf(actor), "tokyo");
-    const [manila] = cityCards(worldOf(actor), "manila");
-    expect(refuses(actor, { a: "recon", route: "coral-sea", cards: [tokyo!, manila!] })).toContain(
-      "Needs 2",
-    );
-    act(actor, { a: "recon", route: "coral-sea", cards: [tokyo!] });
-    expect(worldOf(actor).campaign.opened).toContain("door:59");
+    const [tokyo] = cityCards(worldOf(session), "tokyo");
+    const [manila] = cityCards(worldOf(session), "manila");
+    expect(
+      refuses(session, { a: "recon", route: "coral-sea", cards: [tokyo!, manila!] }),
+    ).toContain("Needs 2");
+    act(session, { a: "recon", route: "coral-sea", cards: [tokyo!] });
+    expect(worldOf(session).campaign.opened).toContain("door:59");
   });
 
   test("with all six shelters placed, building one moves a placed shelter", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("cairo");
       game.pieces.shelter = 0;
       game.locations[city("london")]!.shelter = true;
       give(world, A, cityCards(world, "baghdad"));
     });
-    const [baghdad] = cityCards(worldOf(actor), "baghdad");
-    expect(refuses(actor, { a: "buildShelter", card: baghdad! })).toBe(
+    const [baghdad] = cityCards(worldOf(session), "baghdad");
+    expect(refuses(session, { a: "buildShelter", card: baghdad! })).toBe(
       "Every shelter is placed: pick one to move",
     );
-    act(actor, { a: "buildShelter", card: baghdad!, moveFrom: city("london") });
-    expect(gameOf(actor).locations[city("cairo")]!.shelter).toBe(true);
-    expect(gameOf(actor).locations[city("london")]!.shelter).toBe(false);
+    act(session, { a: "buildShelter", card: baghdad!, moveFrom: city("london") });
+    expect(gameOf(session).locations[city("cairo")]!.shelter).toBe(true);
+    expect(gameOf(session).locations[city("london")]!.shelter).toBe(false);
   });
 
   test("the Structural Engineer builds a shelter with a City card of any colour", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("cairo");
       const [tokyo] = cityCards(world, "tokyo");
-      (world.campaign.playerCards[tokyo!] as { companion: unknown }).companion = "structuralEngineer";
+      (world.campaign.playerCards[tokyo!] as { companion: unknown }).companion =
+        "structuralEngineer";
       give(world, A, [tokyo!, ...cityCards(world, "london")]);
     });
-    const [london] = cityCards(worldOf(actor), "london");
-    act(actor, { a: "buildShelter", card: london! });
-    expect(gameOf(actor).locations[city("cairo")]!.shelter).toBe(true);
+    const [london] = cityCards(worldOf(session), "london");
+    act(session, { a: "buildShelter", card: london! });
+    expect(gameOf(session).locations[city("cairo")]!.shelter).toBe(true);
   });
 
   test("a search result that asks for a choice takes effect once chosen: retrieve, set aside, remove Hollow Men or a free route", () => {
@@ -469,8 +470,8 @@ describe("exploring", () => {
   });
 
   test("removing up to N Hollow Men takes N of the choices offered, from any cities, or stops early", () => {
-    const offered = (actor: GameActor, from: string) =>
-      legalDecides(worldOf(actor)).find(
+    const offered = (session: GameSession, from: string) =>
+      legalDecides(worldOf(session)).find(
         (decide) => decide.d === "removeHollow" && decide.city === city(from),
       )!;
     const hunt = searching({ t: "removeHollow", amount: 2 }, (world) => {
@@ -493,7 +494,7 @@ describe("exploring", () => {
   });
 
   test("the Lookout searches with a card from the discard pile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).slots[1] = { kind: "ability", id: "lookout" };
       const [card] = cityCards(world, "denver");
       (world.campaign.playerCards[card!] as { search: unknown[] }).search = [
@@ -503,9 +504,9 @@ describe("exploring", () => {
       game.playerDiscard.push(game.players[A]!.hand.pop()!);
       game.players[A]!.location = city("denver");
     });
-    act(actor, { a: "search", card: cityCards(worldOf(actor), "denver")[0]!, box: 0 });
-    showReveals(actor);
-    expect(gameOf(actor).searches).toBe(1);
+    act(session, { a: "search", card: cityCards(worldOf(session), "denver")[0]!, box: 0 });
+    showReveals(session);
+    expect(gameOf(session).searches).toBe(1);
   });
 
   test("recon needs different cities when the route says so, the Outrider saves a card, a scar adds one, and the Scout needs no supply center", () => {
@@ -594,25 +595,27 @@ describe("Hollow Men and forsaken cities", () => {
     });
 
   test("Broadcast moves Hollow Men next door, and three stacked in one haven do not complete the October objective", () => {
-    const actor = defectScene([]);
+    const session = defectScene([]);
     expect(
-      refuses(actor, { a: "broadcast", from: city("lagos"), to: city("haven-south-atlantic") }),
+      refuses(session, { a: "broadcast", from: city("lagos"), to: city("haven-south-atlantic") }),
     ).toContain("colour");
     for (let i = 0; i < 3; i++)
-      act(actor, { a: "broadcast", from: city("tripoli"), to: city("haven-mediterranean") });
-    expect(gameOf(actor).locations[city("haven-mediterranean")]!.hollow).toBe(3);
-    expect(gameOf(actor).progress.defect).toBe(1);
-    expect(gameOf(actor).outcome).toBeNull();
+      act(session, { a: "broadcast", from: city("tripoli"), to: city("haven-mediterranean") });
+    expect(gameOf(session).locations[city("haven-mediterranean")]!.hollow).toBe(3);
+    expect(gameOf(session).progress.defect).toBe(1);
+    expect(gameOf(session).outcome).toBeNull();
   });
 
   test("a Hollow Man in each of three different havens completes the October objective, and the game end opens door 17", () => {
-    const actor = defectScene(["haven-north-atlantic", "haven-south-atlantic"]);
-    act(actor, { a: "broadcast", from: city("tripoli"), to: city("haven-mediterranean") });
-    expect(gameOf(actor).outcome).toMatchObject({ won: true });
-    expect(worldOf(actor).campaign.opened).not.toContain("door:17");
-    send(actor, { type: "CONTINUE", player: "host" as PlayerId, done: true });
-    expect(worldOf(actor).campaign.opened).toEqual(expect.arrayContaining(["door:17", "door:58"]));
-    expect(worldOf(actor).campaign.turningPoints).not.toContain("defection");
+    const session = defectScene(["haven-north-atlantic", "haven-south-atlantic"]);
+    act(session, { a: "broadcast", from: city("tripoli"), to: city("haven-mediterranean") });
+    expect(gameOf(session).outcome).toMatchObject({ won: true });
+    expect(worldOf(session).campaign.opened).not.toContain("door:17");
+    send(session, { type: "CONTINUE", player: "host" as PlayerId, done: true });
+    expect(worldOf(session).campaign.opened).toEqual(
+      expect.arrayContaining(["door:17", "door:58"]),
+    );
+    expect(worldOf(session).campaign.turningPoints).not.toContain("defection");
   });
 
   test("June forces Europe when it was never reconned, and door 21 destroys Frankfurt with its cards and lines", () => {
@@ -643,13 +646,17 @@ describe("Hollow Men and forsaken cities", () => {
   });
 
   test("the Saboteur discards a card to remove a Hollow Man from a city of its colour", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).slots[1] = { kind: "ability", id: "saboteur" };
       give(world, A, cityCards(world, "tripoli"));
       game.locations[city("cairo")]!.hollow = 1;
     });
-    act(actor, { a: "sabotage", card: gameOf(actor).players[A]!.hand[0]!, city: city("cairo") });
-    expect(gameOf(actor).locations[city("cairo")]!.hollow).toBe(0);
+    act(session, {
+      a: "sabotage",
+      card: gameOf(session).players[A]!.hand[0]!,
+      city: city("cairo"),
+    });
+    expect(gameOf(session).locations[city("cairo")]!.hollow).toBe(0);
   });
 
   test("a fourth Hollow Man costs the city a point of population, and running out of figures loses", () => {
@@ -677,46 +684,46 @@ describe("Hollow Men and forsaken cities", () => {
   });
 
   test("each card that opens a game is flipped by its own command, and Events wait for the last", () => {
-    const actor = createGameActor({ seed: 5, save: campaignAt(12) }).start();
-    send(actor, {
+    const session = createGameSession({ seed: 5, save: campaignAt(12) });
+    send(session, {
       type: "START_GAME",
-      seating: Object.values(worldOf(actor).campaign.characters)
+      seating: Object.values(worldOf(session).campaign.characters)
         .slice(0, 2)
         .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
     });
-    send(actor, { type: "AUTO_SUPPLY" });
-    send(actor, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+    send(session, { type: "AUTO_SUPPLY" });
+    send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
     const flipped = () =>
-      gameOf(actor).log.filter((entry) => entry.t === "infect" && entry.effect !== "skipped")
+      gameOf(session).log.filter((entry) => entry.t === "infect" && entry.effect !== "skipped")
         .length;
     expect(flipped()).toBe(0);
     for (let card = 1; card <= 9; card++) {
-      expect(phase(actor)).toBe("setup.infect");
-      expect(reject(worldOf(actor), phase(actor), { type: "CONFIRM_EVENTS" })).not.toBeNull();
-      send(actor, { type: "INFECT" });
+      expect(phase(session)).toBe("setup.infect");
+      expect(reject(worldOf(session), { type: "CONFIRM_EVENTS" })).not.toBeNull();
+      send(session, { type: "INFECT" });
       expect(flipped()).toBe(card);
     }
-    expect(phase(actor)).toBe("setup.events");
+    expect(phase(session)).toBe("setup.events");
   });
 
   test("from September the last three setup infections place Hollow Men instead", () => {
-    const actor = createGameActor({ seed: 5, save: campaignAt(12) }).start();
-    send(actor, {
+    const session = createGameSession({ seed: 5, save: campaignAt(12) });
+    send(session, {
       type: "START_GAME",
-      seating: Object.values(worldOf(actor).campaign.characters)
+      seating: Object.values(worldOf(session).campaign.characters)
         .slice(0, 2)
         .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
     });
-    send(actor, { type: "AUTO_SUPPLY" });
-    send(actor, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
-    while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
-    const game = gameOf(actor);
+    send(session, { type: "AUTO_SUPPLY" });
+    send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+    while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
+    const game = gameOf(session);
     const hollow = Object.values(game.locations).reduce(
       (sum, location) => sum + location.hollow,
       0,
     );
     const cityDiscards = game.infectionDiscard.filter(
-      (id) => worldOf(actor).campaign.infectionCards[id]!.kind === "city",
+      (id) => worldOf(session).campaign.infectionCards[id]!.kind === "city",
     );
     expect(hollow).toBe(3);
     expect(cityDiscards).toHaveLength(9);
@@ -725,57 +732,57 @@ describe("Hollow Men and forsaken cities", () => {
   });
 
   test("a forsaken city is skipped by infection, allows only Drive or Ferry, and exposes whoever starts there", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.rules.push("forsaken");
       Object.assign(world.campaign.locations[city("cairo")]!, { population: 0, infested: true });
       stackInfection(world, ["cairo", "lagos"]);
       game.infectionsLeft = 1;
       game.players[B]!.location = city("cairo");
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    passTurn(actor);
-    expect(gameOf(actor).gameEndArea).toEqual(infectionCards(worldOf(actor), "cairo", 1));
-    expect(gameOf(actor).locations[city("lagos")]!.supplies).toBe(1);
-    expect(gameOf(actor).active).toBe(B);
-    expect(character(worldOf(actor), B).exposure).toBe(1);
-    expect(refuses(actor, { a: "makeSupplies" }, B)).toContain("forsaken");
-    act(actor, { a: "drive", to: city("istanbul") }, B);
+    send(session, { type: "INFECT" });
+    passTurn(session);
+    expect(gameOf(session).gameEndArea).toEqual(infectionCards(worldOf(session), "cairo", 1));
+    expect(gameOf(session).locations[city("lagos")]!.supplies).toBe(1);
+    expect(gameOf(session).active).toBe(B);
+    expect(character(worldOf(session), B).exposure).toBe(1);
+    expect(refuses(session, { a: "makeSupplies" }, B)).toContain("forsaken");
+    act(session, { a: "drive", to: city("istanbul") }, B);
   });
 
   test("a Vector Control Technician companion shrugs off an infested city", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[B]!.location = city("delhi");
       conjure(world, B, { kind: "companion", companion: "vectorControlTechnician" });
       stackInfection(world, ["lagos"]);
       game.infectionsLeft = 1;
     }, "playing.infect");
-    expect(worldOf(actor).campaign.locations[city("delhi")]!.infested).toBe(true);
-    send(actor, { type: "INFECT" });
-    passTurn(actor);
-    expect(gameOf(actor).active).toBe(B);
-    expect(character(worldOf(actor), B).exposure).toBe(0);
+    expect(worldOf(session).campaign.locations[city("delhi")]!.infested).toBe(true);
+    send(session, { type: "INFECT" });
+    passTurn(session);
+    expect(gameOf(session).active).toBe(B);
+    expect(character(worldOf(session), B).exposure).toBe(0);
   });
 });
 
 describe("storage and shields", () => {
   test("Inoculate stores a city card from either discard pile for free", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("cairo");
       game.playerDiscard.push(...cityCards(world, "cairo"));
       stackInfection(world, ["cairo"]);
       game.infectionDiscard = [game.infectionDeck.order.shift()!];
       game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
     });
-    const player = cityCards(worldOf(actor), "cairo")[0]!;
-    const infection = gameOf(actor).infectionDiscard[0]!;
-    act(actor, { a: "inoculate", card: player });
-    act(actor, { a: "inoculate", card: infection });
-    expect(worldOf(actor).campaign.stored).toEqual({ player: [player], infection: [infection] });
-    expect(gameOf(actor).actionsLeft).toBe(4);
+    const player = cityCards(worldOf(session), "cairo")[0]!;
+    const infection = gameOf(session).infectionDiscard[0]!;
+    act(session, { a: "inoculate", card: player });
+    act(session, { a: "inoculate", card: infection });
+    expect(worldOf(session).campaign.stored).toEqual({ player: [player], infection: [infection] });
+    expect(gameOf(session).actionsLeft).toBe(4);
   });
 
   test("from September an Epidemic strikes a stored Infection card before the bottom of the deck", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
       const epidemic = Object.values(world.campaign.playerCards).find(
         (card) => card.kind === "epidemic",
@@ -792,15 +799,17 @@ describe("storage and shields", () => {
       world.campaign.stored.infection = [stored!];
       game.drawsLeft = 2;
     }, "playing.draw");
-    const bottom = gameOf(actor).infectionDeck.order.at(-1)!;
-    send(actor, { type: "DRAW" });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).locations[city("lagos")]!.supplies).toBe(0);
-    expect(worldOf(actor).campaign.stored.infection).toEqual([]);
-    expect(gameOf(actor).infectionDeck.order.at(-1)).toBe(bottom);
-    expect(gameOf(actor).infectionDeck.order[0]).toBe(infectionCards(worldOf(actor), "lagos")[0]!);
+    const bottom = gameOf(session).infectionDeck.order.at(-1)!;
+    send(session, { type: "DRAW" });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).locations[city("lagos")]!.supplies).toBe(0);
+    expect(worldOf(session).campaign.stored.infection).toEqual([]);
+    expect(gameOf(session).infectionDeck.order.at(-1)).toBe(bottom);
+    expect(gameOf(session).infectionDeck.order[0]).toBe(
+      infectionCards(worldOf(session), "lagos")[0]!,
+    );
   });
 
   test("with the Topaz lab found, a matching card may be discarded to keep the cube", () => {
@@ -828,19 +837,19 @@ describe("storage and shields", () => {
 
 describe("jobs with free actions", () => {
   test("the Sanitation Officer trades two cards for one from the discard pile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).job = "sanitationOfficer";
       give(world, A, [...cityCards(world, "cairo"), ...cityCards(world, "london")]);
       game.playerDiscard.push(...cityCards(world, "tokyo"));
     });
-    const tokyo = cityCards(worldOf(actor), "tokyo")[0]!;
-    act(actor, { a: "salvage", discard: gameOf(actor).players[A]!.hand, take: tokyo });
-    expect(gameOf(actor).players[A]!.hand).toEqual([tokyo]);
-    expect(gameOf(actor).actionsLeft).toBe(4);
+    const tokyo = cityCards(worldOf(session), "tokyo")[0]!;
+    act(session, { a: "salvage", discard: gameOf(session).players[A]!.hand, take: tokyo });
+    expect(gameOf(session).players[A]!.hand).toEqual([tokyo]);
+    expect(gameOf(session).actionsLeft).toBe(4);
   });
 
   test("the Scientist destroys the city's discarded Infection card, once per turn", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).job = "scientist";
       game.players[A]!.location = city("cairo");
       const cards = infectionCards(world, "cairo", 2);
@@ -851,28 +860,28 @@ describe("jobs with free actions", () => {
         ...cards,
       ];
     });
-    const [first, second] = infectionCards(worldOf(actor), "cairo", 2);
-    act(actor, { a: "destroyInfection", card: first! });
-    expect(worldOf(actor).campaign.infectionCards[first!]).toBeUndefined();
-    expect(refuses(actor, { a: "destroyInfection", card: second! })).toBe("Once per turn");
+    const [first, second] = infectionCards(worldOf(session), "cairo", 2);
+    act(session, { a: "destroyInfection", card: first! });
+    expect(worldOf(session).campaign.infectionCards[first!]).toBeUndefined();
+    expect(refuses(session, { a: "destroyInfection", card: second! })).toBe("Once per turn");
   });
 
   test("the Broker swaps a card for one of the same colour from the discard pile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).slots[1] = { kind: "ability", id: "broker" };
       give(world, A, cityCards(world, "cairo"));
       game.playerDiscard.push(...cityCards(world, "tripoli"), ...cityCards(world, "london"));
     });
-    const tripoli = cityCards(worldOf(actor), "tripoli")[0]!;
+    const tripoli = cityCards(worldOf(session), "tripoli")[0]!;
     expect(
-      refuses(actor, {
+      refuses(session, {
         a: "broker",
-        card: gameOf(actor).players[A]!.hand[0]!,
-        take: cityCards(worldOf(actor), "london")[0]!,
+        card: gameOf(session).players[A]!.hand[0]!,
+        take: cityCards(worldOf(session), "london")[0]!,
       }),
     ).toContain("same colour");
-    act(actor, { a: "broker", card: gameOf(actor).players[A]!.hand[0]!, take: tripoli });
-    expect(gameOf(actor).players[A]!.hand).toEqual([tripoli]);
+    act(session, { a: "broker", card: gameOf(session).players[A]!.hand[0]!, take: tripoli });
+    expect(gameOf(session).players[A]!.hand).toEqual([tripoli]);
   });
 
   test("the Record Keeper holds one more card and an Insomniac scar one fewer", () => {
@@ -885,7 +894,7 @@ describe("jobs with free actions", () => {
 
 describe("exposure and the carrier", () => {
   test("an exposed haven worker drops their hand, loses actions, and chooses any haven on the grid", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       Object.assign(character(world, B), { worker: true, exposureTrack: [], job: null });
       game.players[B]!.location = city("cairo");
       game.locations[city("cairo")]!.plague = 1;
@@ -893,44 +902,46 @@ describe("exposure and the carrier", () => {
       stackInfection(world, ["lagos"]);
       game.infectionsLeft = 1;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    passTurn(actor);
-    expect(gameOf(actor).players[B]!.hand).toEqual([]);
-    expect(gameOf(actor).actionsLeft).toBe(0);
-    expect(gameOf(actor).pending).toEqual([{ t: "workerReturn", seat: B }]);
+    send(session, { type: "INFECT" });
+    passTurn(session);
+    expect(gameOf(session).players[B]!.hand).toEqual([]);
+    expect(gameOf(session).actionsLeft).toBe(0);
+    expect(gameOf(session).pending).toEqual([{ t: "workerReturn", seat: B }]);
+    expect(reject(worldOf(session), { type: "DECIDE", decide: { d: "skip" } })).not.toBeNull();
     expect(
-      reject(worldOf(actor), phase(actor), { type: "DECIDE", decide: { d: "skip" } }),
-    ).not.toBeNull();
-    expect(
-      reject(worldOf(actor), phase(actor), {
+      reject(worldOf(session), {
         type: "DECIDE",
         decide: { d: "workerReturn", to: city("london") },
       }),
     ).toContain("haven");
     const chosen = city("haven-south-atlantic");
-    send(actor, { type: "DECIDE", decide: { d: "workerReturn", to: chosen } });
-    expect(gameOf(actor).pending).toEqual([]);
-    expect(gameOf(actor).players[B]!.location).toBe(chosen);
+    send(session, { type: "DECIDE", decide: { d: "workerReturn", to: chosen } });
+    expect(gameOf(session).pending).toEqual([]);
+    expect(gameOf(session).players[B]!.location).toBe(chosen);
   });
 
   test("taking the sample scars the carrier, who then walks, pays to enter cities, and wins on arrival", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.edges.push({ a: city("utopia"), b: city("lake-baikal"), kind: "land" });
       openSeal(world, { t: "door", id: "22" }, false);
       character(world, A).exposureTrack = ["empty", "scar", "skull"];
       game.players[A]!.location = city("lake-baikal");
       give(world, A, cityCards(world, "tokyo"));
     });
-    act(actor, { a: "selfInject" });
-    expect(character(worldOf(actor), A)).toMatchObject({ carrier: true, exposure: 2, dead: false });
+    act(session, { a: "selfInject" });
+    expect(character(worldOf(session), A)).toMatchObject({
+      carrier: true,
+      exposure: 2,
+      dead: false,
+    });
     expect(
-      character(worldOf(actor), A).slots.filter((slot) => slot?.id === "carrier"),
+      character(worldOf(session), A).slots.filter((slot) => slot?.id === "carrier"),
     ).toHaveLength(2);
-    expect(refuses(actor, { a: "shuttle", to: city("shanghai") })).toContain("Drive or Ferry");
-    expect(refuses(actor, { a: "drive", to: city("utopia") })).toContain("colour");
-    act(actor, { a: "drive", to: city("utopia"), card: gameOf(actor).players[A]!.hand[0]! });
-    expect(gameOf(actor).players[A]!.location).toBe(city("utopia"));
-    expect(refuses(actor, { a: "administratorMove", pawn: A, to: B })).toContain("carrier");
+    expect(refuses(session, { a: "shuttle", to: city("shanghai") })).toContain("Drive or Ferry");
+    expect(refuses(session, { a: "drive", to: city("utopia") })).toContain("colour");
+    act(session, { a: "drive", to: city("utopia"), card: gameOf(session).players[A]!.hand[0]! });
+    expect(gameOf(session).players[A]!.location).toBe(city("utopia"));
+    expect(refuses(session, { a: "administratorMove", pawn: A, to: B })).toContain("carrier");
 
     const arriving = late((world, game) => {
       character(world, A).carrier = true;
@@ -1005,12 +1016,14 @@ describe("events and companions", () => {
     biodomePrototype: (before, after) =>
       expect(after.game!.pieces.shelter).toBe(before.game!.pieces.shelter - 1),
     decontaminationKit: (_, after) => expect(after.game!.locations[city("cairo")]!.plague).toBe(0),
-    strategicReserves: (before, after) => expect(after.game!.stockpile).toBe(before.game!.stockpile + 8),
+    strategicReserves: (before, after) =>
+      expect(after.game!.stockpile).toBe(before.game!.stockpile + 8),
     dataTransfer: (before, after) =>
       expect(after.game!.players[B]!.hand).not.toEqual(before.game!.players[B]!.hand),
     portableAntiviralLab: (_, after) => expect(after.game!.players[A]!.supplies).toBe(3),
     herbalist: (_, after) => expect(after.game!.locations[city("cairo")]!.plague).toBe(1),
-    containmentSpecialist: (_, after) => expect(after.game!.locations[city("cairo")]!.plague).toBe(0),
+    containmentSpecialist: (_, after) =>
+      expect(after.game!.locations[city("cairo")]!.plague).toBe(0),
     builder: (before, after) =>
       expect(after.game!.pieces.shelter).toBe(before.game!.pieces.shelter - 1),
     localResistance: (_, after) => expect(after.game!.locations[city("lagos")]!.hollow).toBe(0),
@@ -1084,7 +1097,7 @@ describe("events and companions", () => {
     let airliftCard = "" as CardId;
     let resilienceCard = "" as CardId;
     let relocationCard = "" as CardId;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       airliftCard = conjure(world, B, { kind: "event", event: "airlift" });
       resilienceCard = conjure(world, B, { kind: "event", event: "resilientPopulation" });
       relocationCard = conjure(world, B, { kind: "event", event: "relocation" });
@@ -1109,22 +1122,22 @@ describe("events and companions", () => {
       play: { e: "airlift", pawn: A, to: city("lagos") },
     });
     // Before drawing the first card, normal Events are legal.
-    expect(reject(worldOf(actor), phase(actor), airlift())).toBeNull();
+    expect(reject(worldOf(session), airlift())).toBeNull();
     // Draw card 1 (Epidemic): epidemicDrawn allows only TOPAZ Experimental Vaccine.
-    send(actor, { type: "DRAW" });
-    expect(gameOf(actor).pending).toEqual([{ t: "epidemicDrawn" }]);
-    expect(reject(worldOf(actor), phase(actor), airlift())).not.toBeNull();
+    send(session, { type: "DRAW" });
+    expect(gameOf(session).pending).toEqual([{ t: "epidemicDrawn" }]);
+    expect(reject(worldOf(session), airlift())).not.toBeNull();
     // After Step 1 (Increase): epidemicInfect allows no Events.
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).pending).toEqual([{ t: "epidemicInfect" }]);
-    expect(reject(worldOf(actor), phase(actor), airlift())).not.toBeNull();
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).pending).toEqual([{ t: "epidemicInfect" }]);
+    expect(reject(worldOf(session), airlift())).not.toBeNull();
     // After Step 2 (Infect): intensify blocks Airlift, allows Resilient Population / Inoculation Unit / Relocation.
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).pending).toEqual([{ t: "intensify" }]);
-    const struck = gameOf(actor).infectionDiscard.at(-1)!;
-    expect(reject(worldOf(actor), phase(actor), airlift())).not.toBeNull();
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).pending).toEqual([{ t: "intensify" }]);
+    const struck = gameOf(session).infectionDiscard.at(-1)!;
+    expect(reject(worldOf(session), airlift())).not.toBeNull();
     expect(
-      reject(worldOf(actor), phase(actor), {
+      reject(worldOf(session), {
         type: "PLAY",
         seat: B,
         card: resilienceCard,
@@ -1132,7 +1145,7 @@ describe("events and companions", () => {
       }),
     ).toBeNull();
     expect(
-      reject(worldOf(actor), phase(actor), {
+      reject(worldOf(session), {
         type: "PLAY",
         seat: B,
         card: relocationCard,
@@ -1140,28 +1153,28 @@ describe("events and companions", () => {
       }),
     ).toBeNull();
     // After Step 3 (Intensify): still between the 2 Player draws (drawsLeft === 1), so no Events allowed.
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).pending).toEqual([]);
-    expect(gameOf(actor).drawsLeft).toBe(1);
-    expect(reject(worldOf(actor), phase(actor), airlift())).toContain("second Player card");
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).pending).toEqual([]);
+    expect(gameOf(session).drawsLeft).toBe(1);
+    expect(reject(worldOf(session), airlift())).toContain("second Player card");
     // After drawing the second card, Events are legal again.
-    send(actor, { type: "DRAW" });
-    expect(reject(worldOf(actor), phase(actor), airlift())).toBeNull();
+    send(session, { type: "DRAW" });
+    expect(reject(worldOf(session), airlift())).toBeNull();
   });
 
   test("a turn stays with its player after the last Infection card until they end it", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       stackInfection(world, ["lagos"]);
       game.infectionsLeft = 1;
     }, "playing.infect");
-    expect(reject(worldOf(actor), phase(actor), { type: "END_TURN", seat: A })).not.toBeNull();
-    send(actor, { type: "INFECT" });
-    expect(phase(actor)).toBe("playing.infect");
-    expect(gameOf(actor).active).toBe(A);
-    expect(reject(worldOf(actor), phase(actor), { type: "END_TURN", seat: B })).not.toBeNull();
-    send(actor, { type: "END_TURN", seat: A });
-    expect(phase(actor)).toBe("playing.actions");
-    expect(gameOf(actor).active).toBe(B);
+    expect(reject(worldOf(session), { type: "END_TURN", seat: A })).not.toBeNull();
+    send(session, { type: "INFECT" });
+    expect(phase(session)).toBe("playing.infect");
+    expect(gameOf(session).active).toBe(A);
+    expect(reject(worldOf(session), { type: "END_TURN", seat: B })).not.toBeNull();
+    send(session, { type: "END_TURN", seat: A });
+    expect(phase(session)).toBe("playing.actions");
+    expect(gameOf(session).active).toBe(B);
   });
 
   test("with Opal found and door 13 open, making supplies at a haven or supply center takes 2 cubes, elsewhere 1", () => {
@@ -1180,67 +1193,67 @@ describe("events and companions", () => {
 
   test("Surplus is played by the active player after they Make Supplies that turn", () => {
     let card = "" as CardId;
-    const actor = late((world) => {
+    const session = late((world) => {
       card = conjure(world, A, { kind: "event", event: "portableAntiviralLab" });
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
     });
     const play = { type: "PLAY", seat: A, card, play: { e: "portableAntiviralLab" } } as const;
-    expect(reject(worldOf(actor), phase(actor), play)).toBe(
-      "Play it after you Make Supplies this turn",
-    );
-    act(actor, { a: "makeSupplies" });
-    send(actor, play);
-    expect(gameOf(actor).players[A]!.supplies).toBe(4);
+    expect(reject(worldOf(session), play)).toBe("Play it after you Make Supplies this turn");
+    act(session, { a: "makeSupplies" });
+    send(session, play);
+    expect(gameOf(session).players[A]!.supplies).toBe(4);
   });
 
   for (const event of pack.events) {
     test(`the ${event.name} event takes effect and goes to the discard pile`, () => {
-      const actor = late((world) => {
+      const session = late((world) => {
         scene(world);
         setup[event.id]?.(world);
         conjure(world, A, { kind: "event", event: event.id });
       });
-      const before = worldOf(actor);
-      const card = gameOf(actor).players[A]!.hand.at(-1)!;
-      const play = legalPlays(before, "playing.actions").find((option) => option.card === card);
+      const before = worldOf(session);
+      const card = gameOf(session).players[A]!.hand.at(-1)!;
+      const play = legalPlays(before).find((option) => option.card === card);
       expect(play).toBeDefined();
-      send(actor, { type: "PLAY", ...play! });
-      showReveals(actor);
-      checks[event.id as EventId]!(before, worldOf(actor));
-      expect(gameOf(actor).playerDiscard).toContain(card);
+      send(session, { type: "PLAY", ...play! });
+      showReveals(session);
+      checks[event.id as EventId]!(before, worldOf(session));
+      expect(gameOf(session).playerDiscard).toContain(card);
     });
   }
 
   for (const companion of pack.companions.filter((entry) => entry.spent)) {
     test(`the ${companion.name} companion takes effect and its City card goes to the discard pile, still carrying it`, () => {
-      const actor = late((world) => {
+      const session = late((world) => {
         scene(world);
         conjure(world, A, { kind: "companion", companion: companion.id });
       });
-      const before = worldOf(actor);
-      const card = gameOf(actor).players[A]!.hand.at(-1)!;
-      const play = legalPlays(before, "playing.actions").find((option) => option.card === card);
+      const before = worldOf(session);
+      const card = gameOf(session).players[A]!.hand.at(-1)!;
+      const play = legalPlays(before).find((option) => option.card === card);
       expect(play).toBeDefined();
-      send(actor, { type: "PLAY", ...play! });
-      checks[companion.id]!(before, worldOf(actor));
-      expect(gameOf(actor).playerDiscard).toContain(card);
-      expect(worldOf(actor).campaign.playerCards[card]).toMatchObject({ companion: companion.id });
+      send(session, { type: "PLAY", ...play! });
+      checks[companion.id]!(before, worldOf(session));
+      expect(gameOf(session).playerDiscard).toContain(card);
+      expect(worldOf(session).campaign.playerCards[card]).toMatchObject({
+        companion: companion.id,
+      });
     });
   }
 
   test("the Porter and the Trader work while their City card is held, and leave with it", () => {
-    const actor = late((world) => {
+    const session = late((world) => {
       conjure(world, A, { kind: "companion", companion: "messenger" });
       const here = world.game!.players[A]!.location;
       world.game!.locations[neighbours(world.campaign, here)[0]!]!.supplies = 2;
     });
-    const here = gameOf(actor).players[A]!.location;
-    const from = neighbours(worldOf(actor).campaign, here)[0]!;
-    const before = gameOf(actor).locations[here]!.supplies;
-    act(actor, { a: "carry", from, count: 2 });
-    expect(gameOf(actor).locations[here]!.supplies).toBe(before + 2);
-    expect(gameOf(actor).actionsLeft).toBe(4);
-    expect(refuses(actor, { a: "carry", from, count: 1 })).toBe(
+    const here = gameOf(session).players[A]!.location;
+    const from = neighbours(worldOf(session).campaign, here)[0]!;
+    const before = gameOf(session).locations[here]!.supplies;
+    act(session, { a: "carry", from, count: 2 });
+    expect(gameOf(session).locations[here]!.supplies).toBe(before + 2);
+    expect(gameOf(session).actionsLeft).toBe(4);
+    expect(refuses(session, { a: "carry", from, count: 1 })).toBe(
       "There are not that many cubes there",
     );
 
@@ -1263,13 +1276,13 @@ describe("events and companions", () => {
   });
 
   test("an Unrationed Event is destroyed after use, and companions lower costs while held", () => {
-    const actor = late((world) => {
+    const session = late((world) => {
       const id = conjure(world, A, { kind: "event", event: "strategicReserves" });
       (world.campaign.playerCards[id] as { mode: string }).mode = "unrationed";
     });
-    const card = gameOf(actor).players[A]!.hand[0]!;
-    send(actor, { type: "PLAY", seat: A, card, play: { e: "strategicReserves" } });
-    expect(worldOf(actor).campaign.playerCards[card]).toBeUndefined();
+    const card = gameOf(session).players[A]!.hand[0]!;
+    send(session, { type: "PLAY", seat: A, card, play: { e: "strategicReserves" } });
+    expect(worldOf(session).campaign.playerCards[card]).toBeUndefined();
 
     const cheap = late((world, game) => {
       conjure(world, A, { kind: "companion", companion: "technician" });
@@ -1284,21 +1297,21 @@ describe("events and companions", () => {
 
 describe("game end and the campaign", () => {
   const ended = (won: boolean, edit?: (world: World) => void) => {
-    const actor = late((world) => {
+    const session = late((world) => {
       world.campaign.month = 10;
       world.game!.outcome = { won, reason: "test" };
       edit?.(world);
     }, "over");
-    const players = tablePlayers(worldOf(actor).table);
+    const players = tablePlayers(worldOf(session).table);
     for (const player of players.length ? players : ["host" as PlayerId])
-      send(actor, { type: "CONTINUE", player, done: true });
-    return actor;
+      send(session, { type: "CONTINUE", player, done: true });
+    return session;
   };
 
   test("game end opens only once everyone at the table has voted to go on, and a vote can be taken back", () => {
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    const actor = late((world) => {
+    const session = late((world) => {
       world.campaign.month = 10;
       world.game!.outcome = { won: true, reason: "test" };
       world.table.seats = [
@@ -1307,29 +1320,29 @@ describe("game end and the campaign", () => {
       ];
     }, "over");
     const vote = (player: PlayerId, done: boolean) =>
-      send(actor, { type: "CONTINUE", player, done });
+      send(session, { type: "CONTINUE", player, done });
     expect(
-      reject(worldOf(actor), "over", { type: "CONTINUE", player: "cat" as PlayerId, done: true }),
+      reject(worldOf(session), { type: "CONTINUE", player: "cat" as PlayerId, done: true }),
     ).toBe("Sit down first");
     vote(ann, true);
-    expect(phase(actor)).toBe("over");
-    expect(gameOf(actor).ended).toEqual([ann]);
+    expect(phase(session)).toBe("over");
+    expect(gameOf(session).ended).toEqual([ann]);
     vote(ann, false);
     vote(ben, true);
-    expect(phase(actor)).toBe("over");
+    expect(phase(session)).toBe("over");
     vote(ann, true);
-    expect(phase(actor)).toBe("upkeep");
+    expect(phase(session)).toBe("upkeep");
   });
 
   test("a completed lost-haven objective leaves play, and a recon of a region carries into the second attempt", () => {
-    const actor = ended(false, (world) => {
+    const session = ended(false, (world) => {
       world.campaign.attempt = 1;
       world.campaign.objectives.push("lostHaven", "reconRegion");
       world.game!.completed.push("lostHaven", "reconRegion");
       world.game!.progress.reconRegion = 1;
     });
-    send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-    const { campaign } = worldOf(actor);
+    send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+    const { campaign } = worldOf(session);
     expect(campaign.objectives).not.toContain("lostHaven");
     expect(campaign.objectives).toContain("reconRegion");
     expect(campaign.carriedProgress.reconRegion).toBe(1);
@@ -1339,7 +1352,7 @@ describe("game end and the campaign", () => {
   });
 
   test("giving purchases back restores the units and the campaign as they were, and a restore waits for the population on it", () => {
-    const actor = ended(true, (world) => {
+    const session = ended(true, (world) => {
       world.game!.locations[city("tehran")]!.shelter = true;
       world.campaign.locations[city("frankfurt")]!.population = 0;
       world.campaign.freeAbilityUnits = 3;
@@ -1355,69 +1368,72 @@ describe("game end and the campaign", () => {
         (campaign[key] as string[]).sort();
       return { campaign, units: world.game!.upkeep!.units };
     };
-    const before = sorted(worldOf(actor));
-    const character = Object.values(worldOf(actor).campaign.characters)[0]!;
+    const before = sorted(worldOf(session));
+    const character = Object.values(worldOf(session).campaign.characters)[0]!;
     const purchases: Purchase[] = [
       {
         t: "ability",
-        ability: worldOf(actor).campaign.abilitiesForSale[0]!,
+        ability: worldOf(session).campaign.abilitiesForSale[0]!,
         character: character.id,
         slot: character.slots.indexOf(null),
       },
       {
         t: "cityImprovement",
         improvement: "double",
-        card: cityCards(worldOf(actor), "london")[0]!,
+        card: cityCards(worldOf(session), "london")[0]!,
       },
       { t: "restore", city: city("frankfurt") },
       { t: "population", city: city("frankfurt"), steps: 1 },
       { t: "permanent", structure: "shelter", city: city("tehran") },
     ];
-    for (const purchase of purchases) send(actor, { type: "PURCHASE", purchase });
-    expect(gameOf(actor).upkeep!.bought.map((entry) => entry.purchase)).toEqual(purchases);
-    expect(reject(worldOf(actor), "upkeep", { type: "REFUND", index: 2 })).toBe(
+    for (const purchase of purchases) send(session, { type: "PURCHASE", purchase });
+    expect(gameOf(session).upkeep!.bought.map((entry) => entry.purchase)).toEqual(purchases);
+    expect(reject(worldOf(session), { type: "REFUND", index: 2 })).toBe(
       "Give back Frankfurt's population first",
     );
-    send(actor, { type: "REFUND", index: 3 });
-    send(actor, { type: "REFUND", index: 2 });
-    while (gameOf(actor).upkeep!.bought.length) send(actor, { type: "REFUND", index: 0 });
-    expect(sorted(worldOf(actor))).toEqual(before);
+    send(session, { type: "REFUND", index: 3 });
+    send(session, { type: "REFUND", index: 2 });
+    while (gameOf(session).upkeep!.bought.length) send(session, { type: "REFUND", index: 0 });
+    expect(sorted(worldOf(session))).toEqual(before);
   });
 
   test("the game closes only once everyone at the table is done, and a purchase or refund calls the vote again", () => {
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    const actor = ended(true, (world) => {
+    const session = ended(true, (world) => {
       world.table.seats = [
         { seat: A, player: ann, name: "Ann" },
         { seat: B, player: ben, name: "Ben" },
       ];
     });
-    const done = (player: PlayerId) => send(actor, { type: "FINISH_UPKEEP", player, done: true });
+    const done = (player: PlayerId) => send(session, { type: "FINISH_UPKEEP", player, done: true });
     expect(
-      reject(worldOf(actor), "upkeep", {
+      reject(worldOf(session), {
         type: "FINISH_UPKEEP",
         player: "cat" as PlayerId,
         done: true,
       }),
     ).toBe("Sit down first");
     done(ann);
-    expect(gameOf(actor).upkeep!.done).toEqual([ann]);
-    send(actor, { type: "PURCHASE", purchase: { t: "population", city: city("lagos"), steps: 1 } });
-    expect(gameOf(actor).upkeep!.done).toEqual([]);
+    expect(gameOf(session).upkeep!.done).toEqual([ann]);
+    send(session, {
+      type: "PURCHASE",
+      purchase: { t: "population", city: city("lagos"), steps: 1 },
+    });
+    expect(gameOf(session).upkeep!.done).toEqual([]);
     done(ann);
-    send(actor, { type: "REFUND", index: 0 });
-    expect(gameOf(actor).upkeep!.done).toEqual([]);
+    send(session, { type: "REFUND", index: 0 });
+    expect(gameOf(session).upkeep!.done).toEqual([]);
     done(ann);
-    expect(phase(actor)).toBe("upkeep");
+    expect(phase(session)).toBe("upkeep");
     done(ben);
-    expect(phase(actor)).toBe("lobby");
+    expect(phase(session)).toBe("lobby");
   });
 
   test("characters can be drafted, created, renamed, and upgraded during upkeep without touching active claims", () => {
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    const actor = ended(true, (world) => {
+    const session = ended(true, (world) => {
       world.table.seats = [
         { seat: A, player: ann, name: "Ann" },
         { seat: B, player: ben, name: "Ben" },
@@ -1433,9 +1449,9 @@ describe("game end and the campaign", () => {
       }
     });
     const takenJobs = new Set(
-      Object.values(worldOf(actor).campaign.characters).map((character) => character.job),
+      Object.values(worldOf(session).campaign.characters).map((character) => character.job),
     );
-    const { jobsFound } = worldOf(actor).campaign;
+    const { jobsFound } = worldOf(session).campaign;
     const openJob = pack.jobs.find(
       (job) =>
         (job.starting || jobsFound.some((entry) => entry.job === job.id)) && !takenJobs.has(job.id),
@@ -1443,101 +1459,101 @@ describe("game end and the campaign", () => {
     const home =
       (!openJob.starting && jobsFound.find((entry) => entry.job === openJob.id)?.home) ||
       pack.cities.find((entry) => entry.kind === "haven" && !entry.lost)!.id;
-    const beforeClaim = Object.values(worldOf(actor).campaign.characters).find(
+    const beforeClaim = Object.values(worldOf(session).campaign.characters).find(
       (character) => character.player === ann,
     )?.id;
 
-    send(actor, { type: "FINISH_UPKEEP", player: ann, done: true });
-    expect(gameOf(actor).upkeep!.done).toEqual([ann]);
+    send(session, { type: "FINISH_UPKEEP", player: ann, done: true });
+    expect(gameOf(session).upkeep!.done).toEqual([ann]);
 
-    send(actor, { type: "DRAFT", set: { job: openJob.id, home, name: "Cora" } });
-    expect(worldOf(actor).table.draft.job).toBe(openJob.id);
+    send(session, { type: "DRAFT", set: { job: openJob.id, home, name: "Cora" } });
+    expect(worldOf(session).table.draft.job).toBe(openJob.id);
 
-    send(actor, { type: "CREATE_CHARACTER", name: "Cora", job: openJob.id, home, player: ann });
-    const cora = Object.values(worldOf(actor).campaign.characters).find(
+    send(session, { type: "CREATE_CHARACTER", name: "Cora", job: openJob.id, home, player: ann });
+    const cora = Object.values(worldOf(session).campaign.characters).find(
       (character) => character.name === "Cora",
     )!;
     expect(cora).toBeDefined();
-    expect(worldOf(actor).table.draft.job).toBeNull();
-    expect(gameOf(actor).upkeep!.done).toEqual([]);
+    expect(worldOf(session).table.draft.job).toBeNull();
+    expect(gameOf(session).upkeep!.done).toEqual([]);
     expect(cora.player).toBeNull();
-    if (beforeClaim) expect(worldOf(actor).campaign.characters[beforeClaim]!.player).toBe(ann);
+    if (beforeClaim) expect(worldOf(session).campaign.characters[beforeClaim]!.player).toBe(ann);
 
-    send(actor, { type: "RENAME_CHARACTER", character: cora.id, name: "Corinne" });
-    expect(worldOf(actor).campaign.characters[cora.id]!.name).toBe("Corinne");
+    send(session, { type: "RENAME_CHARACTER", character: cora.id, name: "Corinne" });
+    expect(worldOf(session).campaign.characters[cora.id]!.name).toBe("Corinne");
 
-    const ability = worldOf(actor).campaign.abilitiesForSale[0]!;
-    send(actor, {
+    const ability = worldOf(session).campaign.abilitiesForSale[0]!;
+    send(session, {
       type: "PURCHASE",
       purchase: { t: "ability", ability, character: cora.id, slot: 0 },
     });
-    expect(worldOf(actor).campaign.characters[cora.id]!.slots[0]).toEqual({
+    expect(worldOf(session).campaign.characters[cora.id]!.slots[0]).toEqual({
       kind: "ability",
       id: ability,
     });
   });
 
   test("every purchase applies, and permanent structures stand at the next setup", () => {
-    const actor = ended(false, (world) => {
+    const session = ended(false, (world) => {
       const game = world.game!;
       game.locations[city("lagos")]!.tower = true;
       game.locations[city("tehran")]!.shelter = true;
       game.locations[city("london")]!.center = true;
       world.campaign.locations[city("frankfurt")]!.population = 0;
     });
-    const { campaign } = worldOf(actor);
-    const units = gameOf(actor).upkeep!.units;
+    const { campaign } = worldOf(session);
+    const units = gameOf(session).upkeep!.units;
     const ada = Object.values(campaign.characters)[0]!.id;
     const purchases = [
       {
         t: "cityImprovement",
         improvement: "double",
-        card: cityCards(worldOf(actor), "london")[0]!,
+        card: cityCards(worldOf(session), "london")[0]!,
       },
       {
         t: "infectionImprovement",
         improvement: "wellStocked",
-        card: infectionCards(worldOf(actor), "cairo")[0]!,
+        card: infectionCards(worldOf(session), "cairo")[0]!,
       },
       { t: "population", city: city("lagos"), steps: 1 },
       { t: "restore", city: city("frankfurt") },
       { t: "permanent", structure: "shelter", city: city("tehran") },
     ] as const;
-    for (const purchase of purchases) send(actor, { type: "PURCHASE", purchase });
-    const after = worldOf(actor).campaign;
-    expect(gameOf(actor).upkeep!.units).toBe(units - 1 - 1 - 1 - 2 - 2);
+    for (const purchase of purchases) send(session, { type: "PURCHASE", purchase });
+    const after = worldOf(session).campaign;
+    expect(gameOf(session).upkeep!.units).toBe(units - 1 - 1 - 1 - 2 - 2);
     expect(after.locations[city("frankfurt")]!.population).toBe(1);
     expect(after.locations[city("lagos")]!.population).toBe(
       campaign.locations[city("lagos")]!.population + 1,
     );
-    send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-    expect(phase(actor)).toBe("lobby");
-    expect(worldOf(actor).campaign).toMatchObject({ month: 10, attempt: 2 });
-    send(actor, {
+    send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+    expect(phase(session)).toBe("lobby");
+    expect(worldOf(session).campaign).toMatchObject({ month: 10, attempt: 2 });
+    send(session, {
       type: "START_GAME",
       seating: [
         { seat: A, character: ada },
         { seat: B, character: Object.values(after.characters)[1]!.id },
       ],
     });
-    expect(gameOf(actor).locations[city("tehran")]!.shelter).toBe(true);
-    expect(gameOf(actor).pieces.shelter).toBe(pack.numbers.pieces.shelter - 1);
+    expect(gameOf(session).locations[city("tehran")]!.shelter).toBe(true);
+    expect(gameOf(session).pieces.shelter).toBe(pack.numbers.pieces.shelter - 1);
   });
 
   test("the first city to hit population 0 brings in the forsaken rules", () => {
-    const actor = ended(false, (world) => {
+    const session = ended(false, (world) => {
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "forsaken");
       world.campaign.locations[city("tehran")]!.population = 1;
       world.game!.locations[city("tehran")]!.plague = 1;
     });
-    const { campaign } = worldOf(actor);
+    const { campaign } = worldOf(session);
     expect(campaign.rules).toContain("forsaken");
     expect(campaign.locations[city("tehran")]).toMatchObject({ population: 0, infested: true });
     expect(campaign.turningPoints).not.toContain("firstForsaken");
   });
 
   test("four losses in a row move 10 reserve cubes into the stockpile in the next games", () => {
-    const actor = ended(false, (world) => {
+    const session = ended(false, (world) => {
       world.campaign.results = world.campaign.results.slice(0, -3).concat(
         [7, 8, 9].map((month) => ({
           month,
@@ -1550,19 +1566,19 @@ describe("game end and the campaign", () => {
         })),
       );
     });
-    expect(worldOf(actor).campaign.losingStreakBonusGames).toBe(3);
-    send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-    const characters = Object.values(worldOf(actor).campaign.characters);
-    send(actor, {
+    expect(worldOf(session).campaign.losingStreakBonusGames).toBe(3);
+    send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+    const characters = Object.values(worldOf(session).campaign.characters);
+    send(session, {
       type: "START_GAME",
       seating: [
         { seat: A, character: characters[0]!.id },
         { seat: B, character: characters[1]!.id },
       ],
     });
-    expect(gameOf(actor).stockpile).toBe(8 + 30 + 10);
+    expect(gameOf(session).stockpile).toBe(8 + 30 + 10);
     // The reserve holds what the supply track leaves out of the stockpile, less the 10 the turning point moves.
-    expect(gameOf(actor).reserve).toBe(36 - 8 - 10);
+    expect(gameOf(session).reserve).toBe(36 - 8 - 10);
   });
 
   test("a win moves to the next month and eases rationing, and December ends the campaign", () => {
@@ -1580,7 +1596,7 @@ describe("game end and the campaign", () => {
   });
 
   test("Well Stocked keeps a cube, Rebirth spares an emptied city, and Lockdown destroys its card from the discard pile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const [cairo] = infectionCards(world, "cairo");
       const [lagos] = infectionCards(world, "lagos");
       (world.campaign.infectionCards[cairo!] as { improvement: string }).improvement =
@@ -1594,37 +1610,37 @@ describe("game end and the campaign", () => {
       give(world, B, cityCards(world, "tokyo", 1));
       game.infectionsLeft = 3;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(2);
-    expect(gameOf(actor).locations[city("lagos")]).toMatchObject({ supplies: 0, plague: 0 });
-    const london = infectionCards(worldOf(actor), "london")[0]!;
-    send(actor, { type: "INFECT" });
-    const seat = gameOf(actor).seats.find(
-      (other) => gameOf(actor).players[other]!.hand.length > 0,
+    send(session, { type: "INFECT" });
+    send(session, { type: "INFECT" });
+    expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(2);
+    expect(gameOf(session).locations[city("lagos")]).toMatchObject({ supplies: 0, plague: 0 });
+    const london = infectionCards(worldOf(session), "london")[0]!;
+    send(session, { type: "INFECT" });
+    const seat = gameOf(session).seats.find(
+      (other) => gameOf(session).players[other]!.hand.length > 0,
     )!;
-    const pay = gameOf(actor).players[seat]!.hand[0]!;
-    expect(
-      reject(worldOf(actor), phase(actor), { type: "LOCKDOWN", card: london, seat, pay: london }),
-    ).toBe("Discard a Player card from that hand");
-    send(actor, { type: "LOCKDOWN", card: london, seat, pay });
-    expect(worldOf(actor).campaign.infectionCards[london]).toBeUndefined();
-    expect(gameOf(actor).playerDiscard).toContain(pay);
-    expect(gameOf(actor).infectionDiscard).not.toContain(london);
+    const pay = gameOf(session).players[seat]!.hand[0]!;
+    expect(reject(worldOf(session), { type: "LOCKDOWN", card: london, seat, pay: london })).toBe(
+      "Discard a Player card from that hand",
+    );
+    send(session, { type: "LOCKDOWN", card: london, seat, pay });
+    expect(worldOf(session).campaign.infectionCards[london]).toBeUndefined();
+    expect(gameOf(session).playerDiscard).toContain(pay);
+    expect(gameOf(session).infectionDiscard).not.toContain(london);
   });
 
   test("an empty Infection deck reshuffles its discards and raises the rate, and an empty Player deck loses", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       stackInfection(world, ["cairo"]);
       game.infectionDiscard = game.infectionDeck.order.splice(1);
       game.infectionDeck.strata = [[...game.infectionDeck.order]];
       game.infectionsLeft = 2;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    const rate = gameOf(actor).rateIndex;
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor).rateIndex).toBe(rate + 1);
-    expect(gameOf(actor).infectionDeck.order.length).toBeGreaterThan(10);
+    send(session, { type: "INFECT" });
+    const rate = gameOf(session).rateIndex;
+    send(session, { type: "INFECT" });
+    expect(gameOf(session).rateIndex).toBe(rate + 1);
+    expect(gameOf(session).infectionDeck.order.length).toBeGreaterThan(10);
 
     const drained = late((_, game) => {
       game.playerDeck.order = game.playerDeck.order.slice(0, 1);
@@ -1646,7 +1662,7 @@ describe("game end and the campaign", () => {
   });
 
   test("undoing an action that revealed information requires unanimous table consensus", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const [card] = cityCards(world, "denver");
       (world.campaign.playerCards[card!] as { search: unknown[] }).search = [
         { scope: "land", result: { t: "nothing" }, scratched: false },
@@ -1656,51 +1672,51 @@ describe("game end and the campaign", () => {
     });
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    send(actor, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
-    send(actor, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
-    const card = gameOf(actor).players[A]!.hand[0]!;
+    send(session, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
+    send(session, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
+    const card = gameOf(session).players[A]!.hand[0]!;
     const scratched = () => {
-      const held = worldOf(actor).campaign.playerCards[card]!;
+      const held = worldOf(session).campaign.playerCards[card]!;
       return held.kind === "city" && held.search[0]!.scratched;
     };
-    act(actor, { a: "makeSupplies" });
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
-    act(actor, { a: "search", card, box: 0 });
-    showReveals(actor);
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
+    act(session, { a: "makeSupplies" });
+    expect(publicState(session.state).canUndo).toBe(true);
+    act(session, { a: "search", card, box: 0 });
+    showReveals(session);
+    expect(publicState(session.state).canUndo).toBe(true);
     expect(scratched()).toBe(true);
 
     // Requesting undo opens a vote and blocks other actions until resolved.
-    send(actor, { type: "UNDO", by: ann });
-    expect(worldOf(actor).table.undoVote).toMatchObject({
+    send(session, { type: "UNDO", by: ann });
+    expect(worldOf(session).table.undoVote).toMatchObject({
       seat: A,
       subject: { kind: "action", action: "search" },
       by: ann,
       votes: {},
     });
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(false);
-    expect(reject(worldOf(actor), "playing.actions", { type: "END_ACTIONS", seat: A })).toBe(
+    expect(publicState(session.state).canUndo).toBe(false);
+    expect(reject(worldOf(session), { type: "END_ACTIONS", seat: A })).toBe(
       "Finish the undo vote first",
     );
 
     // A split vote denies the undo and keeps the action.
-    send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-    expect(worldOf(actor).table.undoVote?.votes).toEqual({ [ann]: "yes" });
-    send(actor, { type: "UNDO_VOTE", player: ben, vote: "no" });
-    expect(worldOf(actor).table.undoVote).toBeNull();
+    send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+    expect(worldOf(session).table.undoVote?.votes).toEqual({ [ann]: "yes" });
+    send(session, { type: "UNDO_VOTE", player: ben, vote: "no" });
+    expect(worldOf(session).table.undoVote).toBeNull();
     expect(scratched()).toBe(true);
 
     // Unanimous yes allows the undo and restores state before the revealing action.
-    send(actor, { type: "UNDO", by: ann });
-    send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-    send(actor, { type: "UNDO_VOTE", player: ben, vote: "yes" });
-    expect(worldOf(actor).table.undoVote).toBeNull();
+    send(session, { type: "UNDO", by: ann });
+    send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+    send(session, { type: "UNDO_VOTE", player: ben, vote: "yes" });
+    expect(worldOf(session).table.undoVote).toBeNull();
     expect(scratched()).toBe(false);
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
+    expect(publicState(session.state).canUndo).toBe(true);
   });
 
   test("playing a non-revealing event during actions keeps undo and restores the card and cubes immediately", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const stockUp = Object.values(world.campaign.playerCards).find(
         (card) => card.kind === "event" && card.event === "strategicReserves",
       )!.id;
@@ -1710,41 +1726,41 @@ describe("game end and the campaign", () => {
     });
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    send(actor, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
-    send(actor, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
-    const stockUp = gameOf(actor).players[A]!.hand[0]!;
-    const initialSupplies = gameOf(actor).players[A]!.supplies;
+    send(session, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
+    send(session, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
+    const stockUp = gameOf(session).players[A]!.hand[0]!;
+    const initialSupplies = gameOf(session).players[A]!.supplies;
 
-    act(actor, { a: "makeSupplies" });
+    act(session, { a: "makeSupplies" });
     const beforeEvent = {
-      stockpile: gameOf(actor).stockpile,
-      reserve: gameOf(actor).reserve,
-      supplies: gameOf(actor).players[A]!.supplies,
+      stockpile: gameOf(session).stockpile,
+      reserve: gameOf(session).reserve,
+      supplies: gameOf(session).players[A]!.supplies,
     };
 
-    send(actor, { type: "PLAY", seat: A, card: stockUp, play: { e: "strategicReserves" } });
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
-    expect(gameOf(actor).stockpile).toBe(beforeEvent.stockpile + 8);
-    expect(gameOf(actor).reserve).toBe(beforeEvent.reserve - 8);
-    expect(gameOf(actor).players[A]!.hand).not.toContain(stockUp);
+    send(session, { type: "PLAY", seat: A, card: stockUp, play: { e: "strategicReserves" } });
+    expect(publicState(session.state).canUndo).toBe(true);
+    expect(gameOf(session).stockpile).toBe(beforeEvent.stockpile + 8);
+    expect(gameOf(session).reserve).toBe(beforeEvent.reserve - 8);
+    expect(gameOf(session).players[A]!.hand).not.toContain(stockUp);
 
     // Undoing stockUp succeeds immediately without a vote and restores card + cubes.
-    send(actor, { type: "UNDO", by: ann });
-    expect(worldOf(actor).table.undoVote).toBeNull();
-    expect(gameOf(actor).stockpile).toBe(beforeEvent.stockpile);
-    expect(gameOf(actor).reserve).toBe(beforeEvent.reserve);
-    expect(gameOf(actor).players[A]!.hand).toContain(stockUp);
-    expect(worldOf(actor).campaign.playerCards[stockUp]).toBeDefined();
+    send(session, { type: "UNDO", by: ann });
+    expect(worldOf(session).table.undoVote).toBeNull();
+    expect(gameOf(session).stockpile).toBe(beforeEvent.stockpile);
+    expect(gameOf(session).reserve).toBe(beforeEvent.reserve);
+    expect(gameOf(session).players[A]!.hand).toContain(stockUp);
+    expect(worldOf(session).campaign.playerCards[stockUp]).toBeDefined();
 
     // Earlier action from the same turn is still undoable too.
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
-    send(actor, { type: "UNDO", by: ann });
-    expect(gameOf(actor).players[A]!.supplies).toBe(initialSupplies);
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(false);
+    expect(publicState(session.state).canUndo).toBe(true);
+    send(session, { type: "UNDO", by: ann });
+    expect(gameOf(session).players[A]!.supplies).toBe(initialSupplies);
+    expect(publicState(session.state).canUndo).toBe(false);
   });
 
   test("undoing a revealing event played during actions requires unanimous table consensus", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const forecast = Object.values(world.campaign.playerCards).find(
         (card) => card.kind === "event" && card.event === "extendedForecast",
       )!.id;
@@ -1754,24 +1770,24 @@ describe("game end and the campaign", () => {
     });
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    send(actor, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
-    send(actor, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
-    const forecast = gameOf(actor).players[A]!.hand[0]!;
-    const originalTop = gameOf(actor).infectionDeck.order.slice(0, 8);
+    send(session, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
+    send(session, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
+    const forecast = gameOf(session).players[A]!.hand[0]!;
+    const originalTop = gameOf(session).infectionDeck.order.slice(0, 8);
     const reversed = [...originalTop].reverse();
 
-    send(actor, {
+    send(session, {
       type: "PLAY",
       seat: A,
       card: forecast,
       play: { e: "extendedForecast", order: reversed },
     });
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
-    expect(gameOf(actor).infectionDeck.order.slice(0, 8)).toEqual(reversed);
+    expect(publicState(session.state).canUndo).toBe(true);
+    expect(gameOf(session).infectionDeck.order.slice(0, 8)).toEqual(reversed);
 
     // Requesting undo opens a consensus vote naming the forecast play.
-    send(actor, { type: "UNDO", by: ann });
-    expect(worldOf(actor).table.undoVote).toMatchObject({
+    send(session, { type: "UNDO", by: ann });
+    expect(worldOf(session).table.undoVote).toMatchObject({
       seat: A,
       subject: { kind: "play", play: "extendedForecast" },
       by: ann,
@@ -1779,22 +1795,22 @@ describe("game end and the campaign", () => {
     });
 
     // Split vote denies the undo.
-    send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-    send(actor, { type: "UNDO_VOTE", player: ben, vote: "no" });
-    expect(worldOf(actor).table.undoVote).toBeNull();
-    expect(gameOf(actor).infectionDeck.order.slice(0, 8)).toEqual(reversed);
+    send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+    send(session, { type: "UNDO_VOTE", player: ben, vote: "no" });
+    expect(worldOf(session).table.undoVote).toBeNull();
+    expect(gameOf(session).infectionDeck.order.slice(0, 8)).toEqual(reversed);
 
     // Unanimous yes undoes the forecast and restores the card and deck order.
-    send(actor, { type: "UNDO", by: ann });
-    send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-    send(actor, { type: "UNDO_VOTE", player: ben, vote: "yes" });
-    expect(worldOf(actor).table.undoVote).toBeNull();
-    expect(gameOf(actor).infectionDeck.order.slice(0, 8)).toEqual(originalTop);
-    expect(gameOf(actor).players[A]!.hand).toContain(forecast);
+    send(session, { type: "UNDO", by: ann });
+    send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+    send(session, { type: "UNDO_VOTE", player: ben, vote: "yes" });
+    expect(worldOf(session).table.undoVote).toBeNull();
+    expect(gameOf(session).infectionDeck.order.slice(0, 8)).toEqual(originalTop);
+    expect(gameOf(session).players[A]!.hand).toContain(forecast);
   });
 
   test("resolving a pending decision keeps the action undoable", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.frequenciesUsed = [];
       game.players[A]!.location = city("lagos");
       game.locations[city("lagos")]!.tower = true;
@@ -1808,54 +1824,56 @@ describe("game end and the campaign", () => {
     });
     const ann = "ann" as PlayerId;
     const ben = "ben" as PlayerId;
-    send(actor, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
-    send(actor, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
-    const handBefore = [...gameOf(actor).players[A]!.hand];
-    const deckBefore = [...gameOf(actor).playerDeck.order];
+    send(session, { type: "TAKE_SEAT", player: ann, name: "Ann", seat: A });
+    send(session, { type: "TAKE_SEAT", player: ben, name: "Ben", seat: B });
+    const handBefore = [...gameOf(session).players[A]!.hand];
+    const deckBefore = [...gameOf(session).playerDeck.order];
 
-    act(actor, { a: "monitor", frequency: 8 });
-    showReveals(actor);
-    expect(gameOf(actor).players[A]!.hand).toHaveLength(8);
-    send(actor, { type: "DECIDE", decide: { d: "discard", seat: A, cards: [handBefore[0]!] } });
-    expect(gameOf(actor).players[A]!.hand).toHaveLength(7);
-    expect(publicState(actor.getSnapshot()).canUndo).toBe(true);
+    act(session, { a: "monitor", frequency: 8 });
+    showReveals(session);
+    expect(gameOf(session).players[A]!.hand).toHaveLength(8);
+    send(session, { type: "DECIDE", decide: { d: "discard", seat: A, cards: [handBefore[0]!] } });
+    expect(gameOf(session).players[A]!.hand).toHaveLength(7);
+    expect(publicState(session.state).canUndo).toBe(true);
 
-    send(actor, { type: "UNDO", by: ann });
-    send(actor, { type: "UNDO_VOTE", player: ann, vote: "yes" });
-    send(actor, { type: "UNDO_VOTE", player: ben, vote: "yes" });
-    expect(gameOf(actor).players[A]!.hand).toEqual(handBefore);
-    expect(gameOf(actor).playerDeck.order).toEqual(deckBefore);
-    expect(worldOf(actor).campaign.frequenciesUsed).toEqual([]);
+    send(session, { type: "UNDO", by: ann });
+    send(session, { type: "UNDO_VOTE", player: ann, vote: "yes" });
+    send(session, { type: "UNDO_VOTE", player: ben, vote: "yes" });
+    expect(gameOf(session).players[A]!.hand).toEqual(handBefore);
+    expect(gameOf(session).playerDeck.order).toEqual(deckBefore);
+    expect(worldOf(session).campaign.frequenciesUsed).toEqual([]);
   });
 });
 
 test("Monitor turns over one card per command, and the cards reach a hand or the discard pile only once put away", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     world.campaign.frequenciesUsed = [];
     game.players[A]!.location = city("lagos");
     game.locations[city("lagos")]!.tower = true;
   });
-  const top = gameOf(actor).playerDeck.order.slice(0, 4);
-  const hand = gameOf(actor).players[A]!.hand.length;
-  const discards = gameOf(actor).playerDiscard.length;
-  act(actor, { a: "monitor", frequency: 4 });
+  const top = gameOf(session).playerDeck.order.slice(0, 4);
+  const hand = gameOf(session).players[A]!.hand.length;
+  const discards = gameOf(session).playerDiscard.length;
+  act(session, { a: "monitor", frequency: 4 });
   for (let turned = 1; turned <= 4; turned++) {
-    send(actor, { type: "DECIDE", decide: { d: "reveal" } });
-    expect(gameOf(actor).pending[0]).toMatchObject({ t: "reveal", cards: top.slice(0, turned) });
-    expect(gameOf(actor).players[A]!.hand.length + gameOf(actor).playerDiscard.length).toBe(
+    send(session, { type: "DECIDE", decide: { d: "reveal" } });
+    expect(gameOf(session).pending[0]).toMatchObject({ t: "reveal", cards: top.slice(0, turned) });
+    expect(gameOf(session).players[A]!.hand.length + gameOf(session).playerDiscard.length).toBe(
       hand + discards,
     );
   }
-  const eligible = top.filter((id) => worldOf(actor).campaign.playerCards[id]!.kind !== "epidemic");
-  send(actor, { type: "DECIDE", decide: { d: "reveal", keep: eligible.slice(0, 2) } });
-  expect(gameOf(actor).pending).toEqual([]);
-  expect(gameOf(actor).players[A]!.hand.length + gameOf(actor).playerDiscard.length).toBe(
+  const eligible = top.filter(
+    (id) => worldOf(session).campaign.playerCards[id]!.kind !== "epidemic",
+  );
+  send(session, { type: "DECIDE", decide: { d: "reveal", keep: eligible.slice(0, 2) } });
+  expect(gameOf(session).pending).toEqual([]);
+  expect(gameOf(session).players[A]!.hand.length + gameOf(session).playerDiscard.length).toBe(
     hand + discards + 4,
   );
 });
 
 test("Monitor white-square frequencies let the player choose which revealed non-Epidemic cards to keep", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     world.campaign.frequenciesUsed = [];
     game.players[A]!.location = city("lagos");
     game.locations[city("lagos")]!.tower = true;
@@ -1887,33 +1905,31 @@ test("Monitor white-square frequencies let the player choose which revealed non-
       },
     ];
   });
-  const [first, epidemic, second, third] = gameOf(actor).playerDeck.order.slice(0, 4) as [
+  const [first, epidemic, second, third] = gameOf(session).playerDeck.order.slice(0, 4) as [
     CardId,
     CardId,
     CardId,
     CardId,
   ];
-  act(actor, { a: "monitor", frequency: 4 });
+  act(session, { a: "monitor", frequency: 4 });
   expect(
-    reject(worldOf(actor), phase(actor), { type: "DECIDE", decide: { d: "reveal", keep: [first, second] } }),
+    reject(worldOf(session), { type: "DECIDE", decide: { d: "reveal", keep: [first, second] } }),
   ).toContain("Turn over");
-  for (let i = 0; i < 4; i++) send(actor, { type: "DECIDE", decide: { d: "reveal" } });
+  for (let i = 0; i < 4; i++) send(session, { type: "DECIDE", decide: { d: "reveal" } });
+  expect(reject(worldOf(session), { type: "DECIDE", decide: { d: "reveal" } })).toContain("Pick 2");
   expect(
-    reject(worldOf(actor), phase(actor), { type: "DECIDE", decide: { d: "reveal" } }),
-  ).toContain("Pick 2");
-  expect(
-    reject(worldOf(actor), phase(actor), {
+    reject(worldOf(session), {
       type: "DECIDE",
       decide: { d: "reveal", keep: [first, epidemic] },
     }),
   ).toContain("non-Epidemic");
-  send(actor, { type: "DECIDE", decide: { d: "reveal", keep: [first, second] } });
-  expect(gameOf(actor).players[A]!.hand).toEqual([first, second]);
-  expect(gameOf(actor).playerDiscard).toEqual(expect.arrayContaining([epidemic, third]));
+  send(session, { type: "DECIDE", decide: { d: "reveal", keep: [first, second] } });
+  expect(gameOf(session).players[A]!.hand).toEqual([first, second]);
+  expect(gameOf(session).playerDiscard).toEqual(expect.arrayContaining([epidemic, third]));
 });
 
 test("a Broken Link card lets any player discard to end the Infect step", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     const [cairo] = infectionCards(world, "cairo");
     (world.campaign.infectionCards[cairo!] as { improvement: string }).improvement = "brokenLink";
     world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
@@ -1921,51 +1937,51 @@ test("a Broken Link card lets any player discard to end the Infect step", () => 
     give(world, C, cityCards(world, "tokyo"));
     game.infectionsLeft = 2;
   }, "playing.infect");
-  send(actor, { type: "INFECT" });
-  expect(gameOf(actor).pending[0]).toEqual({ t: "brokenLink" });
-  send(actor, {
+  send(session, { type: "INFECT" });
+  expect(gameOf(session).pending[0]).toEqual({ t: "brokenLink" });
+  send(session, {
     type: "DECIDE",
-    decide: { d: "brokenLink", seat: C, card: gameOf(actor).players[C]!.hand[0]! },
+    decide: { d: "brokenLink", seat: C, card: gameOf(session).players[C]!.hand[0]! },
   });
-  expect(gameOf(actor).locations[city("lagos")]!.supplies).toBe(2);
-  expect(reject(worldOf(actor), phase(actor), { type: "INFECT" })).not.toBeNull();
-  passTurn(actor);
-  expect(gameOf(actor).active).toBe(B);
+  expect(gameOf(session).locations[city("lagos")]!.supplies).toBe(2);
+  expect(reject(worldOf(session), { type: "INFECT" })).not.toBeNull();
+  passTurn(session);
+  expect(gameOf(session).active).toBe(B);
 });
 
 test("a short stockpile fills the chosen locations first", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     give(world, A, produceCards(world).slice(0, 1));
     for (const id of ["haven-north-atlantic", "cairo", "shanghai"])
       game.locations[city(id)]!.supplies = 0;
     game.stockpile = 3;
   });
-  act(actor, {
+  act(session, {
     a: "produce",
-    card: gameOf(actor).players[A]!.hand[0]!,
+    card: gameOf(session).players[A]!.hand[0]!,
     mode: "system",
     first: [city("shanghai")],
   });
-  expect(gameOf(actor).locations[city("shanghai")]!.supplies).toBe(1);
-  expect(gameOf(actor).locations[city("haven-north-atlantic")]!.supplies).toBe(2);
-  expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(0);
+  expect(gameOf(session).locations[city("shanghai")]!.supplies).toBe(1);
+  expect(gameOf(session).locations[city("haven-north-atlantic")]!.supplies).toBe(2);
+  expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(0);
 });
 
 test("waiving an impossible objective lets the rest decide the game", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     world.campaign.objectives = ["buildCenters", "reconNewArea", "searches"];
     world.campaign.required = 3;
     game.completed = ["buildCenters", "searches"];
   });
-  send(actor, { type: "WAIVE_OBJECTIVE", objective: "reconNewArea" });
-  expect(gameOf(actor).outcome).toMatchObject({ won: true });
+  send(session, { type: "WAIVE_OBJECTIVE", objective: "reconNewArea" });
+  expect(gameOf(session).outcome).toMatchObject({ won: true });
 });
 
 test("a scar owed from a forced opening goes to the character everyone at the table votes for, who then chooses it", () => {
-  const actor = createGameActor({ seed: 4, save: campaignAt(12) }).start();
-  const world = JSON.parse(JSON.stringify(worldOf(actor))) as World;
+  const session = createGameSession({ seed: 4, save: campaignAt(12) });
+  const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
   world.campaign.owedScars = 1;
-  const owed = createGameActor({ seed: 4, save: { v: 1, phase: "lobby", world } }).start();
+  const owed = createGameSession({ seed: 4, save: toSave(stagePhase(world, "lobby")) });
   const characters = Object.values(world.campaign.characters);
   send(owed, {
     type: "START_GAME",
@@ -1982,13 +1998,13 @@ test("a scar owed from a forced opening goes to the character everyone at the ta
     { seat: A, player: ann, name: "Ann" },
     { seat: B, player: ben, name: "Ben" },
   ];
-  const table = createGameActor({
+  const table = createGameSession({
     seed: 4,
-    save: { v: 1, phase: phase(owed), world: seated },
-  }).start();
+    save: toSave(stagePhase(seated, phase(owed))),
+  });
   expect(gameOf(table).pending[0]).toEqual({ t: "scarVote", votes: {}, not: [] });
   expect(
-    reject(worldOf(table), phase(table), {
+    reject(worldOf(table), {
       type: "ACTION",
       seat: A,
       action: { a: "makeSupplies" },
@@ -2005,35 +2021,35 @@ test("a scar owed from a forced opening goes to the character everyone at the ta
 });
 
 describe("seats in the lobby are shared state", () => {
-  const lobby = () => createGameActor({ seed: 2, save: null }).start();
-  const seats = (actor: ReturnType<typeof lobby>) =>
-    tableSeating(worldOf(actor).campaign).map(
+  const lobby = () => createGameSession({ seed: 2, save: null });
+  const seats = (session: ReturnType<typeof lobby>) =>
+    tableSeating(worldOf(session).campaign).map(
       (entry) => `${entry.seat}:${entry.character ?? "worker"}`,
     );
 
   test("each new character takes the first empty seat", () => {
-    const actor = lobby();
+    const session = lobby();
     const home = city("haven-north-atlantic");
-    send(actor, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
-    send(actor, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
-    const [ada, bo] = Object.values(worldOf(actor).campaign.characters);
-    expect(seats(actor)).toEqual([`seat-1:${ada!.id}`, `seat-2:${bo!.id}`]);
+    send(session, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
+    send(session, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
+    const [ada, bo] = Object.values(worldOf(session).campaign.characters);
+    expect(seats(session)).toEqual([`seat-1:${ada!.id}`, `seat-2:${bo!.id}`]);
   });
 
   test("a seat can be changed, emptied or given to a haven worker, and a character sits in one seat only", () => {
-    const actor = lobby();
+    const session = lobby();
     const home = city("haven-north-atlantic");
-    send(actor, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
-    send(actor, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
-    const [ada, bo] = Object.values(worldOf(actor).campaign.characters);
-    send(actor, { type: "SEAT", seat: C, choice: ada!.id });
-    expect(seats(actor)).toEqual([`seat-2:${bo!.id}`, `seat-3:${ada!.id}`]);
-    send(actor, { type: "SEAT", seat: A, choice: "worker" });
-    send(actor, { type: "SEAT", seat: B, choice: null });
-    expect(seats(actor)).toEqual(["seat-1:worker", `seat-3:${ada!.id}`]);
-    expect(
-      reject(worldOf(actor), "lobby", { type: "SEAT", seat: A, choice: "nobody" as never }),
-    ).toBe("Pick a living character");
+    send(session, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
+    send(session, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
+    const [ada, bo] = Object.values(worldOf(session).campaign.characters);
+    send(session, { type: "SEAT", seat: C, choice: ada!.id });
+    expect(seats(session)).toEqual([`seat-2:${bo!.id}`, `seat-3:${ada!.id}`]);
+    send(session, { type: "SEAT", seat: A, choice: "worker" });
+    send(session, { type: "SEAT", seat: B, choice: null });
+    expect(seats(session)).toEqual(["seat-1:worker", `seat-3:${ada!.id}`]);
+    expect(reject(worldOf(session), { type: "SEAT", seat: A, choice: "nobody" as never })).toBe(
+      "Pick a living character",
+    );
   });
 
   test("a found job's character joins at once at the job's home, or waits for a free Character card", () => {
@@ -2053,13 +2069,13 @@ describe("seats in the lobby are shared state", () => {
       { job: "captain", home: city("haven-north-atlantic") },
     ]);
     full.campaign.characterCards = mutable(lobby()).campaign.characterCards;
-    const found = createGameActor({
+    const found = createGameSession({
       seed: 2,
-      save: { v: 1 as const, phase: "lobby" as const, world: full },
-    }).start();
+      save: toSave(stagePhase(full, "lobby")),
+    });
     const make = (home: string) =>
       ({ type: "CREATE_CHARACTER", name: "Cap", job: "captain", home: city(home) }) as const;
-    expect(reject(worldOf(found), "lobby", make("haven-mediterranean"))).toContain("lives at");
+    expect(reject(worldOf(found), make("haven-mediterranean"))).toContain("lives at");
     send(found, make("haven-north-atlantic"));
     expect(
       Object.values(worldOf(found).campaign.characters).some((entry) => entry.job === "captain"),
@@ -2067,14 +2083,14 @@ describe("seats in the lobby are shared state", () => {
   });
 
   test("the seats a game started with are still set in the next lobby", () => {
-    const actor = lobby();
+    const session = lobby();
     const home = city("haven-north-atlantic");
-    send(actor, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
-    send(actor, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
-    const before = seats(actor);
-    send(actor, { type: "START_GAME", seating: tableSeating(worldOf(actor).campaign) });
-    expect(phase(actor)).toBe("setup.supply");
-    expect(seats(actor)).toEqual(before);
+    send(session, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home });
+    send(session, { type: "CREATE_CHARACTER", name: "Bo", job: "farmer", home });
+    const before = seats(session);
+    send(session, { type: "START_GAME", seating: tableSeating(worldOf(session).campaign) });
+    expect(phase(session)).toBe("setup.supply");
+    expect(seats(session)).toEqual(before);
   });
 });
 
@@ -2086,78 +2102,86 @@ describe("the remaining abilities and the Jade lab", () => {
     });
 
   test("the Investigator discards any card for a City card from the discard pile, once per turn", () => {
-    const actor = withAbility("investigator", (world) => {
+    const session = withAbility("investigator", (world) => {
       give(world, A, cityCards(world, "cairo", 2));
       world.game!.playerDiscard.push(...cityCards(world, "london", 2));
     });
-    const [first, second] = cityCards(worldOf(actor), "london", 2);
-    const cairo = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "investigate", card: cairo, take: first! });
-    expect(gameOf(actor).players[A]!.hand).toContain(first);
-    expect(gameOf(actor).playerDiscard).toContain(cairo);
+    const [first, second] = cityCards(worldOf(session), "london", 2);
+    const cairo = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "investigate", card: cairo, take: first! });
+    expect(gameOf(session).players[A]!.hand).toContain(first);
+    expect(gameOf(session).playerDiscard).toContain(cairo);
     expect(
-      refuses(actor, { a: "investigate", card: gameOf(actor).players[A]!.hand[0]!, take: second! }),
+      refuses(session, {
+        a: "investigate",
+        card: gameOf(session).players[A]!.hand[0]!,
+        take: second!,
+      }),
     ).toBe("Once per turn");
   });
 
   test("the Supplier moves a stockpile cube to a city whose card they hold, once per turn", () => {
-    const actor = withAbility("supplier", (world) => give(world, A, cityCards(world, "tokyo")));
-    const { stockpile } = gameOf(actor);
-    const before = gameOf(actor).locations[city("tokyo")]!.supplies;
-    const card = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "supply", card });
-    expect(gameOf(actor).locations[city("tokyo")]!.supplies).toBe(before + 1);
-    expect(gameOf(actor).stockpile).toBe(stockpile - 1);
-    expect(gameOf(actor).players[A]!.hand).toEqual([card]);
-    expect(refuses(actor, { a: "supply", card })).toBe("Once per turn");
+    const session = withAbility("supplier", (world) => give(world, A, cityCards(world, "tokyo")));
+    const { stockpile } = gameOf(session);
+    const before = gameOf(session).locations[city("tokyo")]!.supplies;
+    const card = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "supply", card });
+    expect(gameOf(session).locations[city("tokyo")]!.supplies).toBe(before + 1);
+    expect(gameOf(session).stockpile).toBe(stockpile - 1);
+    expect(gameOf(session).players[A]!.hand).toEqual([card]);
+    expect(refuses(session, { a: "supply", card })).toBe("Once per turn");
   });
 
   test("the Smuggler discards a City card to put a reserve cube in that city", () => {
-    const actor = withAbility("smuggler", (world) => give(world, A, cityCards(world, "tokyo")));
-    const { reserve } = gameOf(actor);
-    const before = gameOf(actor).locations[city("tokyo")]!.supplies;
-    const card = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "smuggle", card });
-    expect(gameOf(actor).locations[city("tokyo")]!.supplies).toBe(before + 1);
-    expect(gameOf(actor).reserve).toBe(reserve - 1);
-    expect(gameOf(actor).players[A]!.hand).toEqual([]);
-    expect(gameOf(actor).playerDiscard).toContain(card);
+    const session = withAbility("smuggler", (world) => give(world, A, cityCards(world, "tokyo")));
+    const { reserve } = gameOf(session);
+    const before = gameOf(session).locations[city("tokyo")]!.supplies;
+    const card = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "smuggle", card });
+    expect(gameOf(session).locations[city("tokyo")]!.supplies).toBe(before + 1);
+    expect(gameOf(session).reserve).toBe(reserve - 1);
+    expect(gameOf(session).players[A]!.hand).toEqual([]);
+    expect(gameOf(session).playerDiscard).toContain(card);
   });
 
   test("the Coordinator pulls a pawn from an adjacent location for free", () => {
-    const actor = withAbility("coordinator", (world) => {
+    const session = withAbility("coordinator", (world) => {
       const here = world.game!.players[A]!.location;
       world.game!.players[B]!.location = neighbours(world.campaign, here)[0]!;
     });
-    const here = gameOf(actor).players[A]!.location;
-    const actions = gameOf(actor).actionsLeft;
-    act(actor, { a: "coordinate", pawn: B });
-    expect(gameOf(actor).players[B]!.location).toBe(here);
-    expect(gameOf(actor).actionsLeft).toBe(actions);
-    expect(refuses(actor, { a: "coordinate", pawn: B })).toBe(
+    const here = gameOf(session).players[A]!.location;
+    const actions = gameOf(session).actionsLeft;
+    act(session, { a: "coordinate", pawn: B });
+    expect(gameOf(session).players[B]!.location).toBe(here);
+    expect(gameOf(session).actionsLeft).toBe(actions);
+    expect(refuses(session, { a: "coordinate", pawn: B })).toBe(
       "Pick a pawn in an adjacent location",
     );
   });
 
   test("the Facilitator takes any card from a player in the same location", () => {
-    const actor = withAbility("facilitator", (world) => {
+    const session = withAbility("facilitator", (world) => {
       world.game!.players[B]!.location = world.game!.players[A]!.location;
       give(world, B, cityCards(world, "tokyo"));
       give(world, C, cityCards(world, "osaka"));
     });
-    const tokyo = cityCards(worldOf(actor), "tokyo")[0]!;
+    const tokyo = cityCards(worldOf(session), "tokyo")[0]!;
     expect(
-      refuses(actor, { a: "facilitate", with: C, card: cityCards(worldOf(actor), "osaka")[0]! }),
+      refuses(session, {
+        a: "facilitate",
+        with: C,
+        card: cityCards(worldOf(session), "osaka")[0]!,
+      }),
     ).toContain("same location");
-    act(actor, { a: "facilitate", with: B, card: tokyo });
-    expect(gameOf(actor).players[A]!.hand).toEqual([tokyo]);
+    act(session, { a: "facilitate", with: B, card: tokyo });
+    expect(gameOf(session).players[A]!.hand).toEqual([tokyo]);
   });
 
   test("the Runner discards a City card to go anywhere on the grid from a haven or supply center", () => {
-    const actor = withAbility("runner", (world) => give(world, A, cityCards(world, "cairo")));
-    const card = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "run", card, to: city("denver") });
-    expect(gameOf(actor).players[A]!.location).toBe(city("denver"));
+    const session = withAbility("runner", (world) => give(world, A, cityCards(world, "cairo")));
+    const card = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "run", card, to: city("denver") });
+    expect(gameOf(session).players[A]!.location).toBe(city("denver"));
     const stranded = withAbility("runner", (world) => {
       world.game!.players[A]!.location = city("denver");
       give(world, A, cityCards(world, "cairo"));
@@ -2175,14 +2199,14 @@ describe("the remaining abilities and the Jade lab", () => {
           !hasEdge(world.campaign, edge.a, edge.b) &&
           checkEdge(world.campaign, edge.a, edge.b, "land") === null,
       )!;
-    const actor = withAbility("foreman", (world) => {
+    const session = withAbility("foreman", (world) => {
       world.game!.players[A]!.location = find(world).a;
       world.game!.players[A]!.supplies = 1;
     });
-    const edge = find(worldOf(actor));
-    act(actor, { a: "establishLine", to: edge.b });
-    expect(hasEdge(worldOf(actor).campaign, edge.a, edge.b)).toBe(true);
-    expect(gameOf(actor).players[A]!.supplies).toBe(0);
+    const edge = find(worldOf(session));
+    act(session, { a: "establishLine", to: edge.b });
+    expect(hasEdge(worldOf(session).campaign, edge.a, edge.b)).toBe(true);
+    expect(gameOf(session).players[A]!.supplies).toBe(0);
   });
 
   test("the Soldier leaving Hollow Men picks which card of the colour to discard, or keeps them and is exposed, and moves on either way", () => {
@@ -2196,7 +2220,7 @@ describe("the remaining abilities and the Jade lab", () => {
           cards.flatMap((name) => cityCards(world, name)),
         );
       });
-    const at = (actor: Parameters<typeof worldOf>[0]) => gameOf(actor).players[A]!.location;
+    const at = (session: Parameters<typeof worldOf>[0]) => gameOf(session).players[A]!.location;
 
     const guarded = leaving(["baghdad", "riyadh", "london"]);
     act(guarded, { a: "drive", to: city("tripoli") });
@@ -2256,33 +2280,33 @@ describe("the remaining abilities and the Jade lab", () => {
   });
 
   test("the Misinformation Specialist leads a Hollow Man to a neighbouring city holding 2 or fewer", () => {
-    const actor = withAbility("misinformationSpecialist", (world) => {
+    const session = withAbility("misinformationSpecialist", (world) => {
       world.game!.players[A]!.location = city("cairo");
       world.game!.locations[city("cairo")]!.hollow = 2;
       world.game!.locations[city("tripoli")]!.hollow = 3;
     });
-    expect(refuses(actor, { a: "misinform", to: city("tripoli") })).toBe(
+    expect(refuses(session, { a: "misinform", to: city("tripoli") })).toBe(
       "That city already holds 3 Hollow Men",
     );
-    const before = gameOf(actor).locations[city("baghdad")]!.hollow;
-    act(actor, { a: "misinform", to: city("baghdad") });
-    expect(gameOf(actor).locations[city("cairo")]!.hollow).toBe(1);
-    expect(gameOf(actor).locations[city("baghdad")]!.hollow).toBe(before + 1);
+    const before = gameOf(session).locations[city("baghdad")]!.hollow;
+    act(session, { a: "misinform", to: city("baghdad") });
+    expect(gameOf(session).locations[city("cairo")]!.hollow).toBe(1);
+    expect(gameOf(session).locations[city("baghdad")]!.hollow).toBe(before + 1);
   });
 
   test("the Rehab Nurse discards 2 cards to take a stored City card into hand", () => {
-    const actor = withAbility("rehabNurse", (world) => {
+    const session = withAbility("rehabNurse", (world) => {
       give(world, A, cityCards(world, "cairo", 2));
       world.campaign.stored.player.push(cityCards(world, "london")[0]!);
     });
-    const stored = cityCards(worldOf(actor), "london")[0]!;
-    act(actor, { a: "rehab", discard: cityCards(worldOf(actor), "cairo", 2), take: stored });
-    expect(gameOf(actor).players[A]!.hand).toContain(stored);
-    expect(worldOf(actor).campaign.stored.player).not.toContain(stored);
+    const stored = cityCards(worldOf(session), "london")[0]!;
+    act(session, { a: "rehab", discard: cityCards(worldOf(session), "cairo", 2), take: stored });
+    expect(gameOf(session).players[A]!.hand).toContain(stored);
+    expect(worldOf(session).campaign.stored.player).not.toContain(stored);
   });
 
   test("with the Jade lab found, an Epidemic removes 1 cube from the struck city instead of all", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "epidemicFromStorage");
       const epidemic = Object.values(world.campaign.playerCards).find(
         (card) => card.kind === "epidemic",
@@ -2299,16 +2323,16 @@ describe("the remaining abilities and the Jade lab", () => {
       game.locations[bottom.city]!.supplies = 3;
       game.drawsLeft = 2;
     }, "playing.draw");
-    expect(breakthrough(worldOf(actor).campaign, "jade")).toBe(true);
+    expect(breakthrough(worldOf(session).campaign, "jade")).toBe(true);
     const struck = (
-      worldOf(actor).campaign.infectionCards[
-        gameOf(actor).infectionDeck.order.at(-1)!
+      worldOf(session).campaign.infectionCards[
+        gameOf(session).infectionDeck.order.at(-1)!
       ] as unknown as { city: CityId }
     ).city;
-    send(actor, { type: "DRAW" });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).locations[struck]!.supplies).toBe(2);
+    send(session, { type: "DRAW" });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).locations[struck]!.supplies).toBe(2);
   });
 
   test("every ability the game defines is in the box from the start or unlocked by a Legacy card, package or door", () => {
@@ -2335,51 +2359,51 @@ const inInfectStep = (edit?: (world: World) => void) =>
 
 test("One Quiet Night played before the first flip skips the Infect step it is played in", () => {
   let card = "" as CardId;
-  const actor = inInfectStep(
+  const session = inInfectStep(
     (world) => (card = conjure(world, B, { kind: "event", event: "oneQuietNight" })),
   );
-  const cubes = gameOf(actor).locations[city("cairo")]!.supplies;
-  send(actor, { type: "PLAY", seat: B, card, play: { e: "oneQuietNight" } });
-  expect(reject(worldOf(actor), phase(actor), { type: "INFECT" })).not.toBeNull();
-  passTurn(actor);
-  expect(phase(actor)).toBe("playing.actions");
-  expect(gameOf(actor).active).toBe(B);
-  expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(cubes);
-  expect(gameOf(actor).skipInfection).toBe(false);
+  const cubes = gameOf(session).locations[city("cairo")]!.supplies;
+  send(session, { type: "PLAY", seat: B, card, play: { e: "oneQuietNight" } });
+  expect(reject(worldOf(session), { type: "INFECT" })).not.toBeNull();
+  passTurn(session);
+  expect(phase(session)).toBe("playing.actions");
+  expect(gameOf(session).active).toBe(B);
+  expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(cubes);
+  expect(gameOf(session).skipInfection).toBe(false);
 });
 
 test("One Quiet Night played after a flip leaves this step alone and skips the next one", () => {
   let card = "" as CardId;
-  const actor = inInfectStep(
+  const session = inInfectStep(
     (world) => (card = conjure(world, B, { kind: "event", event: "oneQuietNight" })),
   );
-  send(actor, { type: "INFECT" });
-  const left = gameOf(actor).infectionsLeft;
-  send(actor, { type: "PLAY", seat: B, card, play: { e: "oneQuietNight" } });
-  expect(phase(actor)).toBe("playing.infect");
-  expect(gameOf(actor).infectionsLeft).toBe(left);
-  expect(gameOf(actor).skipInfection).toBe(true);
+  send(session, { type: "INFECT" });
+  const left = gameOf(session).infectionsLeft;
+  send(session, { type: "PLAY", seat: B, card, play: { e: "oneQuietNight" } });
+  expect(phase(session)).toBe("playing.infect");
+  expect(gameOf(session).infectionsLeft).toBe(left);
+  expect(gameOf(session).skipInfection).toBe(true);
 });
 
 test("Extended Time is refused once the action step is over, and the card stays in hand", () => {
   for (const at of ["playing.draw", "playing.infect"] as const) {
     let card = "" as CardId;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.actionsLeft = 0;
       game.drawsLeft = at === "playing.draw" ? 2 : 0;
       game.infectionsLeft = at === "playing.infect" ? 2 : 0;
       card = conjure(world, A, { kind: "event", event: "extendedTime" });
     }, at);
     const command = { type: "PLAY", seat: A, card, play: { e: "extendedTime" } } as const;
-    expect(reject(worldOf(actor), phase(actor), command)).toContain("action step");
-    actor.send(command);
-    expect(gameOf(actor).players[A]!.hand).toContain(card);
-    expect(gameOf(actor).actionsLeft).toBe(0);
+    expect(reject(worldOf(session), command)).toContain("action step");
+    session.dispatch(command);
+    expect(gameOf(session).players[A]!.hand).toContain(card);
+    expect(gameOf(session).actionsLeft).toBe(0);
   }
 });
 
-const mutable = (actor: ReturnType<typeof late>) =>
-  JSON.parse(JSON.stringify(worldOf(actor))) as World;
+const mutable = (session: ReturnType<typeof late>) =>
+  JSON.parse(JSON.stringify(worldOf(session))) as World;
 
 test("Lake Baikal can only be joined to the grid from Utopia", () => {
   const partners = pack.candidateEdges
@@ -2435,7 +2459,7 @@ test("the March perimeter report scratches its first box only while door 67 is s
 });
 
 test("the first pawn at the eastern Pacific haven opens Package 6: 15 new cubes, one Lab card in hand and two in the discard pile", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     world.campaign.opened = world.campaign.opened.filter((key) => key !== "package:6");
     world.campaign.playerCards = Object.fromEntries(
       Object.entries(world.campaign.playerCards).filter(
@@ -2446,22 +2470,22 @@ test("the first pawn at the eastern Pacific haven opens Package 6: 15 new cubes,
     world.campaign.edges.push({ a: city("lima"), b: city("haven-eastern-pacific"), kind: "sea" });
     world.campaign.locations[city("haven-eastern-pacific")]!.revealed = true;
   });
-  const before = gameOf(actor);
-  act(actor, { a: "drive", to: city("haven-eastern-pacific") });
+  const before = gameOf(session);
+  act(session, { a: "drive", to: city("haven-eastern-pacific") });
   const labs = (ids: CardId[]) =>
     ids.filter((id) => {
-      const card = worldOf(actor).campaign.playerCards[id];
+      const card = worldOf(session).campaign.playerCards[id];
       return card?.kind === "event" && card.event === "portableAntiviralLab";
     });
-  expect(worldOf(actor).campaign.opened).toContain("package:6");
-  expect(gameOf(actor).stockpile).toBe(before.stockpile + 15);
-  expect(labs(gameOf(actor).players[A]!.hand)).toHaveLength(1);
-  expect(labs(gameOf(actor).playerDiscard)).toHaveLength(2);
+  expect(worldOf(session).campaign.opened).toContain("package:6");
+  expect(gameOf(session).stockpile).toBe(before.stockpile + 15);
+  expect(labs(gameOf(session).players[A]!.hand)).toHaveLength(1);
+  expect(labs(gameOf(session).playerDiscard)).toHaveLength(2);
 });
 
 test("the Pearl lab (door 22) opens on the first arrival at Lake Baikal only once Package 8 is open", () => {
   const reach = (package8: boolean) => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.opened = world.campaign.opened.filter(
         (key) => key !== "door:22" && (package8 || key !== "package:8"),
       );
@@ -2472,9 +2496,9 @@ test("the Pearl lab (door 22) opens on the first arrival at Lake Baikal only onc
       world.campaign.locations[city("lake-baikal")]!.revealed = true;
       world.campaign.edges.push({ a: city("seoul"), b: city("lake-baikal"), kind: "land" });
     });
-    act(actor, { a: "drive", to: city("lake-baikal") });
-    expect(gameOf(actor).players[A]!.location).toBe(city("lake-baikal"));
-    return worldOf(actor).campaign.opened.includes("door:22");
+    act(session, { a: "drive", to: city("lake-baikal") });
+    expect(gameOf(session).players[A]!.location).toBe(city("lake-baikal"));
+    return worldOf(session).campaign.opened.includes("door:22");
   };
   expect(reach(false)).toBe(false);
   expect(reach(true)).toBe(true);
@@ -2483,22 +2507,22 @@ test("the Pearl lab (door 22) opens on the first arrival at Lake Baikal only onc
 test("the canonical save loads in this build, at the September lobby with no invariant broken", () => {
   expect(violations(canonicalRaw.world as unknown as World, new Map())).toEqual([]);
   const save = canonicalSave();
-  expect(save.phase).toBe("lobby");
+  expect(phaseOf(save.world)).toBe("lobby");
   expect(save.world.campaign.month).toBe(9);
   expect(violations(save.world, new Map())).toEqual([]);
 });
 
 test("reconning East Asia from the canonical save places Jakarta's Player card in discard and Infection card at Game End", () => {
-  const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
-  send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
-  send(actor, { type: "AUTO_SUPPLY" });
-  for (const player of tablePlayers(worldOf(actor).table))
-    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
-  while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
-  send(actor, { type: "CONFIRM_EVENTS" });
-  expect(phase(actor)).toBe("playing.actions");
+  const session = createGameSession({ seed: 7, save: canonicalSave() });
+  send(session, { type: "START_GAME", seating: worldOf(session).campaign.seating });
+  send(session, { type: "AUTO_SUPPLY" });
+  for (const player of tablePlayers(worldOf(session).table))
+    send(session, { type: "CONFIRM_SUPPLY", player, done: true });
+  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
+  send(session, { type: "CONFIRM_EVENTS" });
+  expect(phase(session)).toBe("playing.actions");
 
-  const save = structuredClone({ v: 1 as const, phase: phase(actor), world: worldOf(actor) });
+  const save = structuredClone(toSave(session));
   const game = save.world.game!;
   // Seat 3 (Anki) has neither Outrider nor Xenophobia, so East Asia's Recon costs the printed 5 unique black cards.
   const seat = C;
@@ -2523,7 +2547,7 @@ test("reconning East Asia from the canonical save places Jakarta's Player card i
   // Keep playerDeck piles consistent with order after moving five cards to hand.
   game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 0 }];
 
-  const live = createGameActor({ seed: 7, save }).start();
+  const live = createGameSession({ seed: 7, save });
   send(live, {
     type: "ACTION",
     seat,
@@ -2548,16 +2572,16 @@ test("reconning East Asia from the canonical save places Jakarta's Player card i
 });
 
 test("parseSave repairs cities whose printed cards were omitted without resurrecting destroyed Infection cards or Door 21's Frankfurt", () => {
-  const actor = createGameActor({ seed: 7, save: canonicalSave() }).start();
-  send(actor, { type: "START_GAME", seating: worldOf(actor).campaign.seating });
-  send(actor, { type: "AUTO_SUPPLY" });
-  for (const player of tablePlayers(worldOf(actor).table))
-    send(actor, { type: "CONFIRM_SUPPLY", player, done: true });
-  while (phase(actor) === "setup.infect") send(actor, { type: "INFECT" });
-  send(actor, { type: "CONFIRM_EVENTS" });
+  const session = createGameSession({ seed: 7, save: canonicalSave() });
+  send(session, { type: "START_GAME", seating: worldOf(session).campaign.seating });
+  send(session, { type: "AUTO_SUPPLY" });
+  for (const player of tablePlayers(worldOf(session).table))
+    send(session, { type: "CONFIRM_SUPPLY", player, done: true });
+  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
+  send(session, { type: "CONFIRM_EVENTS" });
 
   // Simulate a live campaign branched from the broken canonical save after reconning East Asia.
-  const broken = structuredClone({ v: 1 as const, phase: phase(actor), world: worldOf(actor) });
+  const broken = structuredClone(toSave(session));
   const omitted = new Set(
     pack.cities
       .filter((entry) => entry.region === "east-asia" || entry.id === city("utopia"))
@@ -2585,7 +2609,9 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
     companion: "builder",
   });
 
-  for (const entry of pack.cities.filter((c) => c.region === "east-asia" && c.id !== city("jakarta"))) {
+  for (const entry of pack.cities.filter(
+    (c) => c.region === "east-asia" && c.id !== city("jakarta"),
+  )) {
     const p = cityCards(repaired.world, entry.id);
     const i = infectionCards(repaired.world, entry.id);
     expect(p).toHaveLength(1);
@@ -2605,7 +2631,7 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
   next.world.game!.pending = [];
   next.world.game!.players[seat]!.location = city("jakarta");
   next.world.game!.players[seat]!.supplies = 4;
-  const connected = createGameActor({ seed: 7, save: next }).start();
+  const connected = createGameSession({ seed: 7, save: next });
   send(connected, { type: "ACTION", seat, action: { a: "chartLane", to: city("bangkok") } });
   const bangkokPlayer = cityCards(worldOf(connected), "bangkok")[0]!;
   const bangkokInfection = infectionCards(worldOf(connected), "bangkok")[0]!;
@@ -2622,14 +2648,12 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
   for (const [id, card] of Object.entries(setupBroken.world.campaign.infectionCards))
     if (card.kind === "city" && omitted.has(card.city))
       delete setupBroken.world.campaign.infectionCards[id as CardId];
-  const setupActor = createGameActor({ seed: 7, save: setupBroken }).start();
-  send(setupActor, { type: "START_GAME", seating: worldOf(setupActor).campaign.seating });
-  const repairedSetup = parseSave(
-    structuredClone({ v: 1 as const, phase: phase(setupActor), world: worldOf(setupActor) }),
-  );
+  const setupSession = createGameSession({ seed: 7, save: setupBroken });
+  send(setupSession, { type: "START_GAME", seating: worldOf(setupSession).campaign.seating });
+  const repairedSetup = parseSave(structuredClone(toSave(setupSession)));
   expect(repairedSetup.world.game!.playerDiscard).toEqual([]);
   expect(repairedSetup.world.game!.gameEndArea).toEqual([]);
-  const resumedSetup = createGameActor({ seed: 7, save: repairedSetup }).start();
+  const resumedSetup = createGameSession({ seed: 7, save: repairedSetup });
   send(resumedSetup, { type: "AUTO_SUPPLY" });
   for (const player of tablePlayers(worldOf(resumedSetup).table))
     send(resumedSetup, { type: "CONFIRM_SUPPLY", player, done: true });
@@ -2713,22 +2737,28 @@ test("the December finale cards wait until after Step 4 spending and the second 
 });
 
 test("finishing December Step 4 spending includes December's result and final population purchases in the score", () => {
-  const actor = createGameActor({
+  const session = createGameSession({
     seed: 1,
-    save: finishedCampaign({ delivered: true, earlyWins: 8, lateWins: 2, forsaken: 2, atUpkeep: true }),
-  }).start();
-  expect(phase(actor)).toBe("upkeep");
-  const before = score(worldOf(actor).campaign);
+    save: finishedCampaign({
+      delivered: true,
+      earlyWins: 8,
+      lateWins: 2,
+      forsaken: 2,
+      atUpkeep: true,
+    }),
+  });
+  expect(phase(session)).toBe("upkeep");
+  const before = score(worldOf(session).campaign);
   const forsakenCity = pack.cities.find(
     (entry) =>
       entry.kind === "city" &&
-      grid(worldOf(actor).campaign).has(entry.id) &&
-      worldOf(actor).campaign.locations[entry.id]!.population === 0,
+      grid(worldOf(session).campaign).has(entry.id) &&
+      worldOf(session).campaign.locations[entry.id]!.population === 0,
   )!;
-  send(actor, { type: "PURCHASE", purchase: { t: "restore", city: forsakenCity.id } });
-  send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-  expect(phase(actor)).toBe("finished");
-  const after = worldOf(actor).campaign;
+  send(session, { type: "PURCHASE", purchase: { t: "restore", city: forsakenCity.id } });
+  send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+  expect(phase(session)).toBe("finished");
+  const after = worldOf(session).campaign;
   expect(after.legacyIndex).toBe(pack.legacyDeck.length);
   expect(after.briefing).toEqual([]);
   // Restoring a forsaken city (+1 pop, +5 penalty removed = +6) plus December's result.
@@ -2752,32 +2782,32 @@ test("free ability units are spent at setup on abilities only, and what is left 
   const save = campaignAt(10);
   save.world.campaign.freeAbilityUnits = 2;
   save.world.campaign.abilitiesForSale = ["scout"];
-  const actor = createGameActor({ seed: 3, save }).start();
-  const cast = Object.values(worldOf(actor).campaign.characters).slice(0, 3);
-  actor.send({
+  const session = createGameSession({ seed: 3, save });
+  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
+  session.dispatch({
     type: "START_GAME",
     seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
   });
-  expect(phase(actor)).toBe("setup.supply");
-  const onGrid = [...grid(worldOf(actor).campaign)];
+  expect(phase(session)).toBe("setup.supply");
+  const onGrid = [...grid(worldOf(session).campaign)];
   expect(
-    reject(worldOf(actor), phase(actor), {
+    reject(worldOf(session), {
       type: "PURCHASE",
       purchase: { t: "population", city: onGrid[5]!, steps: 1 },
     }),
   ).toBe("Not in the spending step");
-  send(actor, {
+  send(session, {
     type: "PURCHASE",
     purchase: { t: "ability", ability: "scout", character: cast[2]!.id, slot: 3 },
   });
-  expect(worldOf(actor).campaign.characters[cast[2]!.id]!.slots[3]).toEqual({
+  expect(worldOf(session).campaign.characters[cast[2]!.id]!.slots[3]).toEqual({
     kind: "ability",
     id: "scout",
   });
-  expect(worldOf(actor).campaign.freeAbilityUnits).toBe(0);
+  expect(worldOf(session).campaign.freeAbilityUnits).toBe(0);
 
-  const unspent = createGameActor({ seed: 3, save: { ...save, world: { ...save.world } } }).start();
-  unspent.send({
+  const unspent = createGameSession({ seed: 3, save: { ...save, world: { ...save.world } } });
+  unspent.dispatch({
     type: "START_GAME",
     seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
   });
@@ -2866,15 +2896,15 @@ test("a recon objective for a region already reconned counts as complete", () =>
   campaign.objectives = ["buildCenters", "reconRegion"];
   campaign.required = 2;
   expect(campaign.opened).toContain("package:1");
-  const actor = createGameActor({ seed: 3, save }).start();
-  const cast = Object.values(worldOf(actor).campaign.characters).slice(0, 3);
-  actor.send({
+  const session = createGameSession({ seed: 3, save });
+  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
+  session.dispatch({
     type: "START_GAME",
     seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
   });
-  expect(gameOf(actor).waived).toEqual([]);
-  expect(gameOf(actor).completed).toEqual(["reconRegion"]);
-  const world = JSON.parse(JSON.stringify(worldOf(actor))) as World;
+  expect(gameOf(session).waived).toEqual([]);
+  expect(gameOf(session).completed).toEqual(["reconRegion"]);
+  const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
   world.campaign.objectives = ["buildCenters", "reconRegion"];
   world.game!.progress.buildCenters = 2;
   bump(world, "buildCenters");
@@ -2882,20 +2912,18 @@ test("a recon objective for a region already reconned counts as complete", () =>
 });
 
 test("Data Transfer offers every pair of cards, not only the first in each hand", () => {
-  const actor = late((world) => {
+  const session = late((world) => {
     give(world, A, cityCards(world, "cairo", 2));
     give(world, B, [...cityCards(world, "lagos", 2), ...cityCards(world, "london")]);
     conjure(world, A, { kind: "event", event: "dataTransfer" });
   });
-  const swaps = legalPlays(worldOf(actor), "playing.actions").filter(
-    (option) => option.play.e === "dataTransfer",
-  );
+  const swaps = legalPlays(worldOf(session)).filter((option) => option.play.e === "dataTransfer");
   expect(swaps).toHaveLength(2 * 3);
 });
 
 test("an Epidemic waits for a Resilient Population holder before the discard pile is reshuffled", () => {
   let card = "" as CardId;
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     card = conjure(world, B, { kind: "event", event: "resilientPopulation" });
     const epidemic = Object.values(world.campaign.playerCards).find(
       (entry) => entry.kind === "epidemic",
@@ -2906,40 +2934,45 @@ test("an Epidemic waits for a Resilient Population holder before the discard pil
     game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 1 }];
     game.drawsLeft = 2;
   }, "playing.draw");
-  send(actor, { type: "DRAW" });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  const struck = gameOf(actor).infectionDiscard.at(-1)!;
-  expect(gameOf(actor).pending[0]).toEqual({ t: "intensify" });
-  expect(reject(worldOf(actor), phase(actor), { type: "DRAW" })).not.toBeNull();
-  send(actor, { type: "PLAY", seat: B, card, play: { e: "resilientPopulation", cards: [struck] } });
-  expect(gameOf(actor).pending).toEqual([]);
-  expect(gameOf(actor).infectionDiscard).toEqual([]);
-  expect(gameOf(actor).gameEndArea).toContain(struck);
-  expect(gameOf(actor).infectionDeck.order).not.toContain(struck);
+  send(session, { type: "DRAW" });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  const struck = gameOf(session).infectionDiscard.at(-1)!;
+  expect(gameOf(session).pending[0]).toEqual({ t: "intensify" });
+  expect(reject(worldOf(session), { type: "DRAW" })).not.toBeNull();
+  send(session, {
+    type: "PLAY",
+    seat: B,
+    card,
+    play: { e: "resilientPopulation", cards: [struck] },
+  });
+  expect(gameOf(session).pending).toEqual([]);
+  expect(gameOf(session).infectionDiscard).toEqual([]);
+  expect(gameOf(session).gameEndArea).toContain(struck);
+  expect(gameOf(session).infectionDeck.order).not.toContain(struck);
 });
 
 test("passing on that pause reshuffles the discard pile onto the deck", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     conjure(world, B, { kind: "event", event: "resilientPopulation" });
     game.infectionDiscard = game.infectionDeck.order.splice(0, 3);
     game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
     game.pending = [{ t: "intensify" }];
   });
-  const waiting = [...gameOf(actor).infectionDiscard];
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  expect(gameOf(actor).infectionDiscard).toEqual([]);
-  expect(gameOf(actor).infectionDeck.order.slice(0, 3).toSorted()).toEqual(waiting.toSorted());
+  const waiting = [...gameOf(session).infectionDiscard];
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  expect(gameOf(session).infectionDiscard).toEqual([]);
+  expect(gameOf(session).infectionDeck.order.slice(0, 3).toSorted()).toEqual(waiting.toSorted());
 });
 
 test("cubes can be delivered, picked up and transferred in any number, not only one or all", () => {
-  const actor = late((_, game) => {
+  const session = late((_, game) => {
     game.players[A]!.supplies = 3;
     game.players[B]!.supplies = 2;
     game.players[B]!.location = game.players[A]!.location;
     game.locations[game.players[A]!.location]!.supplies = 3;
   });
-  const offered = legalActions(worldOf(actor), A);
+  const offered = legalActions(worldOf(session), A);
   const counts = (pick: (action: Action) => number | null) =>
     offered.flatMap((action) => pick(action) ?? []).toSorted();
   expect(counts((action) => (action.a === "deliver" && !action.to ? action.count : null))).toEqual([
@@ -2959,18 +2992,18 @@ test("cubes can be delivered, picked up and transferred in any number, not only 
 });
 
 test("deliveries in a row to one place are one action, and any other action between them starts another", () => {
-  const actor = late((_, game) => void (game.players[A]!.supplies = 4));
-  const before = gameOf(actor).actionsLeft;
-  act(actor, { a: "deliver", count: 1 });
-  act(actor, { a: "deliver", count: 2 });
-  expect(gameOf(actor).actionsLeft).toBe(before - 1);
-  act(actor, { a: "pickUp", count: 1 });
-  act(actor, { a: "deliver", count: 1 });
-  expect(gameOf(actor).actionsLeft).toBe(before - 2);
+  const session = late((_, game) => void (game.players[A]!.supplies = 4));
+  const before = gameOf(session).actionsLeft;
+  act(session, { a: "deliver", count: 1 });
+  act(session, { a: "deliver", count: 2 });
+  expect(gameOf(session).actionsLeft).toBe(before - 1);
+  act(session, { a: "pickUp", count: 1 });
+  act(session, { a: "deliver", count: 1 });
+  expect(gameOf(session).actionsLeft).toBe(before - 2);
 });
 
 test("a supply center build offers each set of cards that wastes none, so the player picks what to keep", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     game.players[A]!.location = city("cairo");
     game.locations[city("cairo")]!.center = false;
     give(world, A, [
@@ -2979,71 +3012,71 @@ test("a supply center build offers each set of cards that wastes none, so the pl
       ...cityCards(world, "istanbul", 2),
     ]);
   });
-  const builds = legalActions(worldOf(actor), A).filter((action) => action.a === "buildCenter");
+  const builds = legalActions(worldOf(session), A).filter((action) => action.a === "buildCenter");
   const kept = builds.map((action) => {
     const paid = new Set(action.a === "buildCenter" ? action.cards : []);
-    const left = gameOf(actor).players[A]!.hand.find((card) => !paid.has(card))!;
-    const card = worldOf(actor).campaign.playerCards[left]!;
+    const left = gameOf(session).players[A]!.hand.find((card) => !paid.has(card))!;
+    const card = worldOf(session).campaign.playerCards[left]!;
     return card.kind === "city" ? card.city : "";
   });
   expect(kept.toSorted() as string[]).toEqual(["cairo", "istanbul", "tripoli"]);
-  for (const build of builds) expect(refuses(actor, build)).toBeNull();
+  for (const build of builds) expect(refuses(session, build)).toBeNull();
 });
 
 test("Resilient Population can set aside two discarded Infection cards of one city", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     conjure(world, A, { kind: "event", event: "resilientPopulation" });
     const wanted = infectionCards(world, "cairo", 2);
     game.infectionDeck.order = game.infectionDeck.order.filter((card) => !wanted.includes(card));
     game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
     game.infectionDiscard = [...wanted, ...infectionCards(world, "lagos", 1)];
   });
-  const world = worldOf(actor);
+  const world = worldOf(session);
   const cairo = infectionCards(world, "cairo", 2);
-  const pairs = legalPlays(world, "playing.actions").filter(
+  const pairs = legalPlays(world).filter(
     (option) => option.play.e === "resilientPopulation" && option.play.cards.length === 2,
   );
-  expect(pairs.map((option) => (option.play.e === "resilientPopulation" ? option.play.cards : []))).toEqual([
-    cairo,
-  ]);
-  send(actor, { type: "PLAY", ...pairs[0]! });
-  expect(gameOf(actor).gameEndArea).toEqual(expect.arrayContaining(cairo));
-  expect(gameOf(actor).infectionDiscard).toHaveLength(1);
+  expect(
+    pairs.map((option) => (option.play.e === "resilientPopulation" ? option.play.cards : [])),
+  ).toEqual([cairo]);
+  send(session, { type: "PLAY", ...pairs[0]! });
+  expect(gameOf(session).gameEndArea).toEqual(expect.arrayContaining(cairo));
+  expect(gameOf(session).infectionDiscard).toHaveLength(1);
 });
 
 test("setup says how many cubes are left when a placement asks for more", () => {
   const save = campaignAt(10);
-  const actor = createGameActor({ seed: 3, save }).start();
-  const cast = Object.values(worldOf(actor).campaign.characters).slice(0, 3);
-  actor.send({
+  const session = createGameSession({ seed: 3, save });
+  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
+  session.dispatch({
     type: "START_GAME",
     seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
   });
-  const left = gameOf(actor).stockpile;
-  const target = [...grid(worldOf(actor).campaign)][3]!;
-  expect(
-    reject(worldOf(actor), phase(actor), { type: "PLACE_SUPPLY", city: target, count: left + 1 }),
-  ).toBe(`Only ${left} cubes are left to place`);
+  const left = gameOf(session).stockpile;
+  const target = [...grid(worldOf(session).campaign)][3]!;
+  expect(reject(worldOf(session), { type: "PLACE_SUPPLY", city: target, count: left + 1 })).toBe(
+    `Only ${left} cubes are left to place`,
+  );
 });
 
 test("infection odds leave out forsaken cities, whose cards are set aside and replaced", () => {
-  const actor = late((world) => {
+  const session = late((world) => {
     if (!world.campaign.rules.includes("forsaken")) world.campaign.rules.push("forsaken");
     world.campaign.locations[city("cairo")]!.population = 0;
     stackInfection(world, ["cairo", "lagos", "london"]);
   });
-  const odds = insights(worldOf(actor))!.infection.odds;
+  const odds = insights(worldOf(session))!.infection.odds;
   expect(odds[city("cairo")]).toBeUndefined();
   expect(odds[city("lagos")]).toBe(1);
   expect(odds[city("london")]).toBe(1);
 });
 
 test("a Courier may deliver any number of cubes to a neighbouring city", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     character(world, A).slots[1] = { kind: "ability", id: "courier" };
     game.players[A]!.supplies = 3;
   });
-  const next = legalActions(worldOf(actor), A).flatMap((action) =>
+  const next = legalActions(worldOf(session), A).flatMap((action) =>
     action.a === "deliver" && action.to ? [action] : [],
   );
   const first = next[0]!.to;
@@ -3057,7 +3090,7 @@ test("a Courier may deliver any number of cubes to a neighbouring city", () => {
 
 test("Open Waters charts a free lane from the active player's port, each port offered once", () => {
   let card = "" as CardId;
-  const actor = late((world) => {
+  const session = late((world) => {
     card = conjure(world, B, { kind: "event", event: "expeditionaryVoyage" });
     const port = pack.candidateEdges.find(
       (edge) =>
@@ -3065,18 +3098,23 @@ test("Open Waters charts a free lane from the active player's port, each port of
     )!;
     world.game!.players[A]!.location = port.a;
   });
-  const here = gameOf(actor).players[A]!.location;
-  const targets = legalPlays(worldOf(actor), "playing.actions").flatMap((option) =>
+  const here = gameOf(session).players[A]!.location;
+  const targets = legalPlays(worldOf(session)).flatMap((option) =>
     option.play.e === "expeditionaryVoyage" ? [option.play.to] : [],
   );
   expect(targets.length).toBeGreaterThan(0);
   expect(new Set(targets).size).toBe(targets.length);
-  send(actor, { type: "PLAY", seat: B, card, play: { e: "expeditionaryVoyage", to: targets[0]! } });
-  expect(hasEdge(worldOf(actor).campaign, here, targets[0]!)).toBe(true);
+  send(session, {
+    type: "PLAY",
+    seat: B,
+    card,
+    play: { e: "expeditionaryVoyage", to: targets[0]! },
+  });
+  expect(hasEdge(worldOf(session).campaign, here, targets[0]!)).toBe(true);
 });
 
 test("the Sanitation Officer may discard any two cards to salvage, not only the first two", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     character(world, A).job = "sanitationOfficer";
     give(world, A, [
       ...cityCards(world, "cairo", 1),
@@ -3089,20 +3127,20 @@ test("the Sanitation Officer may discard any two cards to salvage, not only the 
     );
     game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 0 }];
   });
-  const pairs = legalActions(worldOf(actor), A).flatMap((action) =>
+  const pairs = legalActions(worldOf(session), A).flatMap((action) =>
     action.a === "salvage" ? [action.discard.toSorted().join("+")] : [],
   );
   expect(new Set(pairs).size).toBe(3);
 });
 
 test("the Captain and the Runner may discard any City card, not only the first in hand", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     character(world, A).job = "captain";
     character(world, A).slots[1] = { kind: "ability", id: "runner" };
     give(world, A, [...cityCards(world, "cairo", 1), ...cityCards(world, "lagos", 1)]);
     game.players[A]!.location = city("haven-mediterranean");
   });
-  const offered = legalActions(worldOf(actor), A);
+  const offered = legalActions(worldOf(session), A);
   const cards = (kind: "captainSail" | "run") =>
     new Set(offered.flatMap((action) => (action.a === kind ? [action.card] : []))).size;
   expect(cards("captainSail")).toBe(2);
@@ -3311,19 +3349,19 @@ describe("drawing connections: what a line may not cross", () => {
 });
 
 test("a character cannot take a scar it already carries", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     world.campaign.scars = ["insomniac", "xenophobia"];
     character(world, A).slots[0] = { kind: "scar", id: "insomniac" };
     game.pending = [{ t: "scar", seat: A, at: null }];
   });
   expect(
-    reject(worldOf(actor), phase(actor), {
+    reject(worldOf(session), {
       type: "DECIDE",
       decide: { d: "scar", scar: "insomniac", target: 1 },
     }),
   ).toBe("This character already carries that scar");
-  send(actor, { type: "DECIDE", decide: { d: "scar", scar: "xenophobia", target: 1 } });
-  expect(character(worldOf(actor), A).slots[1]).toEqual({ kind: "scar", id: "xenophobia" });
+  send(session, { type: "DECIDE", decide: { d: "scar", scar: "xenophobia", target: 1 } });
+  expect(character(worldOf(session), A).slots[1]).toEqual({ kind: "scar", id: "xenophobia" });
 });
 
 const epidemicOnTop = (world: World, game: World["game"] & object) => {
@@ -3346,73 +3384,77 @@ const onBottom = (game: World["game"] & object, card: CardId) => {
 };
 
 test("a draw that cannot be made loses the game", () => {
-  const actor = late((_, game) => {
+  const session = late((_, game) => {
     game.playerDeck.order = game.playerDeck.order.slice(0, 1);
     game.playerDeck.piles = [{ size: 1, epidemics: 0 }];
     game.drawsLeft = 2;
   }, "playing.draw");
-  send(actor, { type: "DRAW" });
-  actor.send({ type: "DRAW" });
-  expect(gameOf(actor).outcome).toEqual({ won: false, reason: "The Player deck ran out" });
+  send(session, { type: "DRAW" });
+  session.dispatch({ type: "DRAW" });
+  expect(gameOf(session).outcome).toEqual({ won: false, reason: "The Player deck ran out" });
 });
 
 test("Cautious Approach and Monitor need 4 Player cards left to reveal", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     conjure(world, A, { kind: "event", event: "cautiousApproach" });
     game.locations[game.players[A]!.location]!.tower = true;
     game.playerDeck.order = game.playerDeck.order.slice(0, 3);
     game.playerDeck.piles = [{ size: 3, epidemics: 0 }];
   });
-  expect(
-    legalPlays(worldOf(actor), "playing.actions").some((option) => option.play.e === "cautiousApproach"),
-  ).toBe(false);
-  expect(refuses(actor, { a: "monitor", frequency: 0 })).toBe("Fewer than 4 Player cards are left");
+  expect(legalPlays(worldOf(session)).some((option) => option.play.e === "cautiousApproach")).toBe(
+    false,
+  );
+  expect(refuses(session, { a: "monitor", frequency: 0 })).toBe(
+    "Fewer than 4 Player cards are left",
+  );
 });
 
 test("an Epidemic respects the improvement on the card it strikes with", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     epidemicOnTop(world, game);
     onBottom(game, improve(world, "cairo", "wellStocked"));
     game.locations[city("cairo")]!.supplies = 3;
   }, "playing.draw");
-  send(actor, { type: "DRAW" });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  expect(gameOf(actor).locations[city("cairo")]!.supplies).toBe(3);
+  send(session, { type: "DRAW" });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  expect(gameOf(session).locations[city("cairo")]!.supplies).toBe(3);
 });
 
 test("an Epidemic waits before the reshuffle when a Lockdown card is in the discard pile", () => {
   let card = "" as CardId;
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     epidemicOnTop(world, game);
     card = improve(world, "cairo", "lockdown");
     onBottom(game, card);
     give(world, B, cityCards(world, "tokyo", 1));
   }, "playing.draw");
-  send(actor, { type: "DRAW" });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  expect(gameOf(actor).pending[0]).toEqual({ t: "intensify" });
-  const seat = gameOf(actor).seats.find((other) => gameOf(actor).players[other]!.hand.length > 0)!;
-  send(actor, { type: "LOCKDOWN", card, seat, pay: gameOf(actor).players[seat]!.hand[0]! });
-  expect(worldOf(actor).campaign.infectionCards[card]).toBeUndefined();
-  send(actor, { type: "DECIDE", decide: { d: "skip" } });
-  expect(gameOf(actor).pending).toEqual([]);
+  send(session, { type: "DRAW" });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  expect(gameOf(session).pending[0]).toEqual({ t: "intensify" });
+  const seat = gameOf(session).seats.find(
+    (other) => gameOf(session).players[other]!.hand.length > 0,
+  )!;
+  send(session, { type: "LOCKDOWN", card, seat, pay: gameOf(session).players[seat]!.hand[0]! });
+  expect(worldOf(session).campaign.infectionCards[card]).toBeUndefined();
+  send(session, { type: "DECIDE", decide: { d: "skip" } });
+  expect(gameOf(session).pending).toEqual([]);
 });
 
 test("no other Event may be played while a drawn card is still being resolved", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     conjure(world, A, { kind: "event", event: "strategicReserves" });
     game.pending = [{ t: "shield", city: city("cairo"), color: "black" }];
   });
-  const card = gameOf(actor).players[A]!.hand.at(-1)!;
+  const card = gameOf(session).players[A]!.hand.at(-1)!;
   expect(
-    reject(worldOf(actor), phase(actor), { type: "PLAY", seat: A, card, play: { e: "strategicReserves" } }),
+    reject(worldOf(session), { type: "PLAY", seat: A, card, play: { e: "strategicReserves" } }),
   ).toBe("Resolve the card that was just drawn first");
 });
 
 test("the Carrier scar covers another scar only when no empty slot or ability is left", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     if (!world.campaign.rules.includes("carrier")) world.campaign.rules.push("carrier");
     world.campaign.locations[pack.sampleFrom]!.revealed = true;
     game.players[A]!.location = pack.sampleFrom;
@@ -3424,8 +3466,8 @@ test("the Carrier scar covers another scar only when no empty slot or ability is
       null,
     ];
   });
-  act(actor, { a: "selfInject" });
-  const slots = character(worldOf(actor), A).slots;
+  act(session, { a: "selfInject" });
+  const slots = character(worldOf(session), A).slots;
   expect(slots[3]).toEqual({ kind: "scar", id: "carrier" });
   expect(slots.filter((slot) => slot?.id === "carrier")).toHaveLength(2);
   expect(slots.filter((slot) => slot?.kind === "scar" && slot.id !== "carrier")).toHaveLength(2);
@@ -3441,7 +3483,7 @@ test("a city emptied by a fourth Hollow Man is infested at once", () => {
 });
 
 test("Monitor keeps only cards it revealed, never an older discard", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     game.locations[game.players[A]!.location]!.tower = true;
     const old = cityCards(world, "london", 1);
     give(world, B, old);
@@ -3457,14 +3499,14 @@ test("Monitor keeps only cards it revealed, never an older discard", () => {
     game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 4 }];
   });
   const frequency = pack.frequencies.findIndex((reward) => reward && "take" in reward);
-  act(actor, { a: "monitor", frequency });
-  showReveals(actor);
-  expect(gameOf(actor).players[A]!.hand).toEqual([]);
-  expect(gameOf(actor).playerDiscard).toContain(cityCards(worldOf(actor), "london", 1)[0]!);
+  act(session, { a: "monitor", frequency });
+  showReveals(session);
+  expect(gameOf(session).players[A]!.hand).toEqual([]);
+  expect(gameOf(session).playerDiscard).toContain(cityCards(worldOf(session), "london", 1)[0]!);
 });
 
 test("the hand limit waits until both cards of the draw are in hand", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     give(world, A, [
       ...cityCards(world, "cairo", 2),
       ...cityCards(world, "lagos", 2),
@@ -3473,9 +3515,9 @@ test("the hand limit waits until both cards of the draw are in hand", () => {
     ]);
     game.drawsLeft = 1;
   }, "playing.draw");
-  const card = gameOf(actor).players[A]!.hand[0]!;
+  const card = gameOf(session).players[A]!.hand[0]!;
   expect(
-    reject(worldOf(actor), phase(actor), {
+    reject(worldOf(session), {
       type: "DECIDE",
       decide: { d: "discard", seat: A, cards: [card] },
     }),
@@ -3484,12 +3526,12 @@ test("the hand limit waits until both cards of the draw are in hand", () => {
 
 test("a game needs 2 to 4 seats, and a haven worker only when no living character is free", () => {
   const save = campaignAt(10);
-  const actor = createGameActor({ seed: 3, save }).start();
-  const cast = Object.values(worldOf(actor).campaign.characters).filter(
+  const session = createGameSession({ seed: 3, save });
+  const cast = Object.values(worldOf(session).campaign.characters).filter(
     (entry) => !entry.dead && !entry.worker,
   );
   const start = (seating: { seat: typeof A; character: (typeof cast)[number]["id"] | null }[]) =>
-    reject(worldOf(actor), phase(actor), { type: "START_GAME", seating });
+    reject(worldOf(session), { type: "START_GAME", seating });
   expect(start([{ seat: A, character: cast[0]!.id }])).toBe("Seat 2 to 4 players");
   expect(
     start([
@@ -3506,7 +3548,7 @@ test("a game needs 2 to 4 seats, and a haven worker only when no living characte
 });
 
 test("population is bought in whole steps", () => {
-  const actor = late((_, game) => {
+  const session = late((_, game) => {
     game.outcome = { won: false, reason: "test" };
     game.upkeep = {
       units: 5,
@@ -3517,11 +3559,11 @@ test("population is bought in whole steps", () => {
       done: [],
     };
   }, "upkeep");
-  const target = [...grid(worldOf(actor).campaign)].find(
-    (id) => worldOf(actor).campaign.locations[id]!.population < 6,
+  const target = [...grid(worldOf(session).campaign)].find(
+    (id) => worldOf(session).campaign.locations[id]!.population < 6,
   )!;
   expect(
-    reject(worldOf(actor), phase(actor), {
+    reject(worldOf(session), {
       type: "PURCHASE",
       purchase: { t: "population", city: target, steps: 1.5 },
     }),
@@ -3554,12 +3596,12 @@ const atSample = (slots: Character["slots"], track: Character["exposureTrack"]) 
   });
 
 test("the Carrier scar covers empty slots before it covers an ability", () => {
-  const actor = atSample(
+  const session = atSample(
     [{ kind: "ability", id: "helmsman" }, null, { kind: "ability", id: "foreman" }, null],
     ["scar", "empty", "empty", "empty", "empty", "empty", "skull"],
   );
-  act(actor, { a: "selfInject" });
-  expect(character(worldOf(actor), A).slots).toEqual([
+  act(session, { a: "selfInject" });
+  expect(character(worldOf(session), A).slots).toEqual([
     { kind: "ability", id: "helmsman" },
     { kind: "scar", id: "carrier" },
     { kind: "ability", id: "foreman" },
@@ -3568,36 +3610,36 @@ test("the Carrier scar covers empty slots before it covers an ability", () => {
 });
 
 test("taking the sample scratches exposure boxes until a scar appears", () => {
-  const actor = atSample(
+  const session = atSample(
     [null, null, null, null],
     ["empty", "empty", "scar", "empty", "empty", "empty", "skull"],
   );
-  act(actor, { a: "selfInject" });
-  expect(character(worldOf(actor), A)).toMatchObject({ exposure: 3, carrier: true });
+  act(session, { a: "selfInject" });
+  expect(character(worldOf(session), A)).toMatchObject({ exposure: 3, carrier: true });
 });
 
 test("the carrier may pay to enter a city with any card of its colour", () => {
-  const actor = late((world, game) => {
+  const session = late((world, game) => {
     character(world, A).carrier = true;
     game.players[A]!.location = city("tripoli");
     give(world, A, [...cityCards(world, "tripoli", 1), ...cityCards(world, "istanbul", 1)]);
   });
-  const drives = legalActions(worldOf(actor), A).flatMap((action) =>
+  const drives = legalActions(worldOf(session), A).flatMap((action) =>
     action.a === "drive" && action.to === city("cairo") ? [action.card] : [],
   );
-  expect(drives.toSorted()).toEqual([...gameOf(actor).players[A]!.hand].toSorted());
+  expect(drives.toSorted()).toEqual([...gameOf(session).players[A]!.hand].toSorted());
 });
 
 describe("counting aids", () => {
   test("a city's player cards are counted where they are: deck, hands or discard", () => {
     let held = 0;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       const cards = cityCards(world, "cairo", 9);
       give(world, A, cards);
       held = cards.length - 1;
       game.playerDiscard.push(game.players[A]!.hand.pop()!);
     });
-    const cards = insights(worldOf(actor))!.playerDeck.cities;
+    const cards = insights(worldOf(session))!.playerDeck.cities;
     expect(held).toBeGreaterThan(0);
     expect(cards[city("cairo")]).toEqual({ inDeck: 0, inHands: held, discarded: 1 });
   });
@@ -3607,23 +3649,26 @@ describe("counting aids", () => {
 function january(
   edit?: (world: World, game: Game) => void,
   phase: Phase = "playing.actions",
-): GameActor {
-  const actor = createGameActor({ seed: 42 }).start();
+): GameSession {
+  const session = createGameSession({ seed: 42 });
   const havens = pack.cities.filter((candidate) => candidate.kind === "haven" && !candidate.lost);
-  actor.send({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
-  actor.send({ type: "CREATE_CHARACTER", name: "Bo", job: "instructor", home: havens[0]!.id });
-  actor.send({ type: "BEGIN_CAMPAIGN" });
-  actor.send({
-    type: "START_GAME",
-    seating: Object.values(actor.getSnapshot().context.world.campaign.characters).map(
-      (character, index) => ({
-        seat: [A, B][index]!,
-        character: character.id,
-      }),
-    ),
+  session.dispatch({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
+  session.dispatch({
+    type: "CREATE_CHARACTER",
+    name: "Bo",
+    job: "instructor",
+    home: havens[0]!.id,
   });
-  setUp(actor);
-  const world = structuredClone(actor.getSnapshot().context.world);
+  session.dispatch({ type: "BEGIN_CAMPAIGN" });
+  session.dispatch({
+    type: "START_GAME",
+    seating: Object.values(session.state.world.campaign.characters).map((character, index) => ({
+      seat: [A, B][index]!,
+      character: character.id,
+    })),
+  });
+  setUp(session);
+  const world = structuredClone(session.state.world);
   const game = world.game!;
   game.active = A;
   game.actionsLeft = 4;
@@ -3632,30 +3677,30 @@ function january(
     Object.assign(location, { supplies: 2, plague: 0 });
   game.incidents = 0;
   edit?.(world, game);
-  return createGameActor({ seed: 1, save: { v: 1, phase, world } }).start();
+  return createGameSession({ seed: 1, save: toSave(stagePhase(world, phase)) });
 }
 
 describe("infection", () => {
   test("a supplied city loses a cube, an empty one takes a plague cube and an incident", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       stackInfection(world, ["cairo", "lagos"]);
       game.locations[city("lagos")]!.supplies = 0;
       game.infectionsLeft = 2;
     }, "playing.infect");
-    const stockpile = gameOf(actor).stockpile;
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor).locations[city("cairo")]).toMatchObject({ supplies: 1, plague: 0 });
-    expect(gameOf(actor).stockpile).toBe(stockpile + 1);
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor).locations[city("lagos")]).toMatchObject({ supplies: 0, plague: 1 });
-    expect(gameOf(actor).incidents).toBe(1);
-    passTurn(actor);
-    expect(phaseOf(actor.getSnapshot())).toBe("playing.actions");
-    expect(gameOf(actor).active).toBe(B);
+    const stockpile = gameOf(session).stockpile;
+    send(session, { type: "INFECT" });
+    expect(gameOf(session).locations[city("cairo")]).toMatchObject({ supplies: 1, plague: 0 });
+    expect(gameOf(session).stockpile).toBe(stockpile + 1);
+    send(session, { type: "INFECT" });
+    expect(gameOf(session).locations[city("lagos")]).toMatchObject({ supplies: 0, plague: 1 });
+    expect(gameOf(session).incidents).toBe(1);
+    passTurn(session);
+    expect(phaseOf(session.state.world)).toBe("playing.actions");
+    expect(gameOf(session).active).toBe(B);
   });
 
   test("a city at 3 plague cubes outbreaks into every neighbour, havens included, and chains", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       stackInfection(world, ["tripoli"]);
       Object.assign(game.locations[city("tripoli")]!, { supplies: 0, plague: 3 });
       Object.assign(game.locations[city("cairo")]!, { supplies: 0, plague: 3 });
@@ -3663,29 +3708,29 @@ describe("infection", () => {
       game.locations[city("istanbul")]!.supplies = 1;
       game.infectionsLeft = 1;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    const at = (id: string) => gameOf(actor).locations[city(id)]!;
+    send(session, { type: "INFECT" });
+    const at = (id: string) => gameOf(session).locations[city(id)]!;
     expect(at("tripoli").plague).toBe(3);
     expect(at("haven-mediterranean").plague).toBe(1);
     expect(at("cairo").plague).toBe(3);
     expect(at("istanbul")).toMatchObject({ supplies: 0, plague: 0 });
-    expect(gameOf(actor).incidents).toBe(1);
+    expect(gameOf(session).incidents).toBe(1);
   });
 
   test("the eighth incident loses the game at once", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       stackInfection(world, ["lagos"]);
       game.locations[city("lagos")]!.supplies = 0;
       game.incidents = 7;
       game.infectionsLeft = 2;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    expect(phaseOf(actor.getSnapshot())).toBe("over");
-    expect(gameOf(actor).outcome).toMatchObject({ won: false });
+    send(session, { type: "INFECT" });
+    expect(phaseOf(session.state.world)).toBe("over");
+    expect(gameOf(session).outcome).toMatchObject({ won: false });
   });
 
   test("an epidemic raises the rate, strips the bottom city without a plague cube, and restacks the discards on top", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       const epidemic = Object.values(world.campaign.playerCards).find(
         (card) => card.kind === "epidemic",
       )!.id;
@@ -3702,15 +3747,17 @@ describe("infection", () => {
       game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
       game.drawsLeft = 2;
     }, "playing.draw");
-    const before = gameOf(actor);
+    const before = gameOf(session);
     const bottomCity = (
-      worldOf(actor).campaign.infectionCards[before.infectionDeck.order.at(-1)!] as { city: CityId }
+      worldOf(session).campaign.infectionCards[before.infectionDeck.order.at(-1)!] as {
+        city: CityId;
+      }
     ).city;
-    send(actor, { type: "DRAW" });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    const after = gameOf(actor);
+    send(session, { type: "DRAW" });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    const after = gameOf(session);
     expect(after.rateIndex).toBe(before.rateIndex + 1);
     expect(after.locations[bottomCity]).toMatchObject({ supplies: 0, plague: 0 });
     expect(after.infectionDiscard).toEqual([]);
@@ -3722,7 +3769,7 @@ describe("infection", () => {
 
   test("a Hollow Men card is a flip of its own that leaves no Event window and puts a figure on the next city flipped instead of infecting it, and leaving them costs an exposure", () => {
     let quiet = "" as CardId;
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       const id = "gather#900" as CardId;
       world.campaign.infectionCards[id] = { id, kind: "gather" };
       stackInfection(world, ["cairo"]);
@@ -3732,14 +3779,14 @@ describe("infection", () => {
       quiet = conjure(world, B, { kind: "event", event: "oneQuietNight" });
     }, "playing.infect");
     const play = { type: "PLAY", seat: B, card: quiet, play: { e: "oneQuietNight" } } as const;
-    expect(reject(worldOf(actor), "playing.infect", play)).toBeNull();
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor)).toMatchObject({ gathering: true, infectionsLeft: 1 });
-    expect(gameOf(actor).locations[city("cairo")]).toMatchObject({ supplies: 2, hollow: 0 });
-    expect(reject(worldOf(actor), "playing.infect", play)).not.toBeNull();
-    send(actor, { type: "INFECT" });
-    expect(gameOf(actor)).toMatchObject({ gathering: false, infectionsLeft: 0 });
-    expect(gameOf(actor).locations[city("cairo")]).toMatchObject({ supplies: 2, hollow: 1 });
+    expect(reject(worldOf(session), play)).toBeNull();
+    send(session, { type: "INFECT" });
+    expect(gameOf(session)).toMatchObject({ gathering: true, infectionsLeft: 1 });
+    expect(gameOf(session).locations[city("cairo")]).toMatchObject({ supplies: 2, hollow: 0 });
+    expect(reject(worldOf(session), play)).not.toBeNull();
+    send(session, { type: "INFECT" });
+    expect(gameOf(session)).toMatchObject({ gathering: false, infectionsLeft: 0 });
+    expect(gameOf(session).locations[city("cairo")]).toMatchObject({ supplies: 2, hollow: 1 });
 
     const leaving = january((world, game) => {
       game.players[A]!.location = city("cairo");
@@ -3756,36 +3803,36 @@ describe("infection", () => {
 
 describe("actions", () => {
   test("movement obeys adjacency, sea routes, and card costs", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.players[A]!.location = city("new-york");
       give(world, A, [...cityCards(world, "cairo", 1), ...cityCards(world, "new-york", 1)]);
     });
-    expect(refuses(actor, { a: "drive", to: city("cairo") })).toBe("Not adjacent");
-    act(actor, { a: "sail", card: cityCards(worldOf(actor), "cairo", 1)[0]! });
-    expect(gameOf(actor).players[A]!.location).toBe(city("cairo"));
+    expect(refuses(session, { a: "drive", to: city("cairo") })).toBe("Not adjacent");
+    act(session, { a: "sail", card: cityCards(worldOf(session), "cairo", 1)[0]! });
+    expect(gameOf(session).players[A]!.location).toBe(city("cairo"));
     expect(
-      refuses(actor, {
+      refuses(session, {
         a: "charter",
-        card: cityCards(worldOf(actor), "new-york", 1)[0]!,
+        card: cityCards(worldOf(session), "new-york", 1)[0]!,
         to: city("london"),
       }),
     ).toContain("card of the city");
-    act(actor, { a: "drive", to: city("tripoli") });
-    expect(gameOf(actor).actionsLeft).toBe(2);
+    act(session, { a: "drive", to: city("tripoli") });
+    expect(gameOf(session).actionsLeft).toBe(2);
   });
 
   test("the farmer delivers for free right after making supplies, once per turn", () => {
-    const actor = january((_, game) => void (game.stockpile = 5));
-    act(actor, { a: "makeSupplies" });
-    act(actor, { a: "deliver", count: 1 });
-    expect(gameOf(actor).actionsLeft).toBe(3);
-    act(actor, { a: "makeSupplies" });
-    act(actor, { a: "deliver", count: 1 });
-    expect(gameOf(actor).actionsLeft).toBe(1);
+    const session = january((_, game) => void (game.stockpile = 5));
+    act(session, { a: "makeSupplies" });
+    act(session, { a: "deliver", count: 1 });
+    expect(gameOf(session).actionsLeft).toBe(3);
+    act(session, { a: "makeSupplies" });
+    act(session, { a: "deliver", count: 1 });
+    expect(gameOf(session).actionsLeft).toBe(1);
   });
 
   test("five cards of the colour build a supply center, and undo takes the action back", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.players[A]!.location = city("cairo");
       emptyHand(world, A);
       give(world, A, [
@@ -3795,35 +3842,35 @@ describe("actions", () => {
       ]);
     });
     const cards = [
-      ...cityCards(worldOf(actor), "cairo", 3),
-      ...cityCards(worldOf(actor), "tripoli", 2),
+      ...cityCards(worldOf(session), "cairo", 3),
+      ...cityCards(worldOf(session), "tripoli", 2),
     ];
     expect(
-      refuses(actor, {
+      refuses(session, {
         a: "buildCenter",
-        cards: [...cards.slice(0, 4), cityCards(worldOf(actor), "london", 1)[0]!],
+        cards: [...cards.slice(0, 4), cityCards(worldOf(session), "london", 1)[0]!],
       }),
     ).toContain("black");
-    act(actor, { a: "buildCenter", cards });
-    expect(gameOf(actor).locations[city("cairo")]!.center).toBe(true);
-    expect(gameOf(actor).progress.buildCenters).toBe(1);
-    send(actor, { type: "UNDO" });
-    expect(gameOf(actor).locations[city("cairo")]!.center).toBe(false);
-    expect(gameOf(actor).players[A]!.hand).toEqual(expect.arrayContaining(cards));
+    act(session, { a: "buildCenter", cards });
+    expect(gameOf(session).locations[city("cairo")]!.center).toBe(true);
+    expect(gameOf(session).progress.buildCenters).toBe(1);
+    send(session, { type: "UNDO" });
+    expect(gameOf(session).locations[city("cairo")]!.center).toBe(false);
+    expect(gameOf(session).players[A]!.hand).toEqual(expect.arrayContaining(cards));
   });
 
   test("recon opens the region, connects its printed city, unlocks its actions, and rewards the explorer", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.players[A]!.location = city("washington");
       game.locations[city("washington")]!.center = true;
       give(world, A, [...cityCards(world, "washington", 2), ...cityCards(world, "london", 1)]);
     });
     const cards = [
-      ...cityCards(worldOf(actor), "washington", 2),
-      ...cityCards(worldOf(actor), "london", 1),
+      ...cityCards(worldOf(session), "washington", 2),
+      ...cityCards(worldOf(session), "london", 1),
     ];
-    act(actor, { a: "recon", route: "north-america", cards });
-    const { campaign } = worldOf(actor);
+    act(session, { a: "recon", route: "north-america", cards });
+    const { campaign } = worldOf(session);
     expect(campaign.locations[city("denver")]!.revealed).toBe(true);
     expect(grid(campaign).has(city("chicago"))).toBe(true);
     expect(grid(campaign).has(city("denver"))).toBe(false);
@@ -3833,14 +3880,14 @@ describe("actions", () => {
         (card) => card.kind === "event" && card.mode === "unrationed",
       ),
     ).toBe(true);
-    expect(gameOf(actor).completed).toContain("reconRegion");
-    expect(gameOf(actor).playerDiscard).toEqual(
-      expect.arrayContaining(cityCards(worldOf(actor), "chicago", 2)),
+    expect(gameOf(session).completed).toContain("reconRegion");
+    expect(gameOf(session).playerDiscard).toEqual(
+      expect.arrayContaining(cityCards(worldOf(session), "chicago", 2)),
     );
   });
 
   test("recon Unrationed Event rewards let the table choose any player to receive the card, while Portable Antiviral Lab goes straight to the opener and forced openings grant no reward", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.players[A]!.location = city("washington");
       game.locations[city("washington")]!.center = true;
       give(world, A, [...cityCards(world, "washington", 2), ...cityCards(world, "london", 1)]);
@@ -3853,27 +3900,25 @@ describe("actions", () => {
       ]);
     });
     const cards = [
-      ...cityCards(worldOf(actor), "washington", 2),
-      ...cityCards(worldOf(actor), "london", 1),
+      ...cityCards(worldOf(session), "washington", 2),
+      ...cityCards(worldOf(session), "london", 1),
     ];
-    act(actor, { a: "recon", route: "north-america", cards });
-    const reward = Object.values(worldOf(actor).campaign.playerCards).find(
+    act(session, { a: "recon", route: "north-america", cards });
+    const reward = Object.values(worldOf(session).campaign.playerCards).find(
       (card) => card.kind === "event" && card.event === "decontaminationKit",
     )!.id;
-    expect(gameOf(actor).pending[0]).toEqual({ t: "awardCard", seat: A, card: reward });
-    expect(gameOf(actor).players[A]!.hand).not.toContain(reward);
-    expect(reject(worldOf(actor), phase(actor), { type: "DECIDE", decide: { d: "skip" } })).toContain(
+    expect(gameOf(session).pending[0]).toEqual({ t: "awardCard", seat: A, card: reward });
+    expect(gameOf(session).players[A]!.hand).not.toContain(reward);
+    expect(reject(worldOf(session), { type: "DECIDE", decide: { d: "skip" } })).toContain(
       "cannot be skipped",
     );
-    expect(reject(worldOf(actor), phase(actor), { type: "END_ACTIONS", seat: A })).toContain(
-      "pending choice",
-    );
-    send(actor, { type: "DECIDE", decide: { d: "awardCard", to: B } });
-    expect(gameOf(actor).pending).toEqual([]);
-    expect(gameOf(actor).players[B]!.hand).toContain(reward);
-    expect(gameOf(actor).players[A]!.hand).not.toContain(reward);
+    expect(reject(worldOf(session), { type: "END_ACTIONS", seat: A })).toContain("pending choice");
+    send(session, { type: "DECIDE", decide: { d: "awardCard", to: B } });
+    expect(gameOf(session).pending).toEqual([]);
+    expect(gameOf(session).players[B]!.hand).toContain(reward);
+    expect(gameOf(session).players[A]!.hand).not.toContain(reward);
     expect(
-      legalDecides(worldOf(actor)).some((decide) => decide.d === "discard" && decide.seat === B),
+      legalDecides(worldOf(session)).some((decide) => decide.d === "discard" && decide.seat === B),
     ).toBe(true);
 
     const direct = late((world, game) => {
@@ -3901,26 +3946,26 @@ describe("actions", () => {
   });
 
   test("completing the required objectives wins immediately", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.progress = { buildCenters: 2 };
       game.completed = ["reconRegion"];
       game.players[A]!.location = city("lagos");
       emptyHand(world, A);
       give(world, A, [...cityCards(world, "lagos", 3), ...cityCards(world, "sao-paulo", 2)]);
     });
-    act(actor, {
+    act(session, {
       a: "buildCenter",
       cards: [
-        ...cityCards(worldOf(actor), "lagos", 3),
-        ...cityCards(worldOf(actor), "sao-paulo", 2),
+        ...cityCards(worldOf(session), "lagos", 3),
+        ...cityCards(worldOf(session), "sao-paulo", 2),
       ],
     });
-    expect(phaseOf(actor.getSnapshot())).toBe("over");
-    expect(gameOf(actor).outcome).toMatchObject({ won: true });
+    expect(phaseOf(session.state.world)).toBe("over");
+    expect(gameOf(session).outcome).toMatchObject({ won: true });
   });
 
   test("a supply line needs cubes, a land route, and no crossing, and brings a new city onto the grid", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       const { campaign } = world;
       campaign.actions.push("establishLine");
       campaign.regions.push("north-america" as never);
@@ -3931,8 +3976,8 @@ describe("actions", () => {
       game.players[A]!.location = city("chicago");
       game.players[A]!.supplies = 1;
     });
-    expect(refuses(actor, { a: "establishLine", to: city("denver") })).toContain("cubes");
-    expect(refuses(actor, { a: "establishLine", to: city("london") })).toContain(
+    expect(refuses(session, { a: "establishLine", to: city("denver") })).toContain("cubes");
+    expect(refuses(session, { a: "establishLine", to: city("london") })).toContain(
       "No land route between them",
     );
     const funded = january((world, game) => {
@@ -3956,7 +4001,7 @@ describe("actions", () => {
 
 describe("turn flow", () => {
   test("a hand over the limit blocks the turn until the player discards", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       give(
         world,
         A,
@@ -3966,21 +4011,19 @@ describe("turn flow", () => {
       );
       game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 5 }];
     });
-    expect(gameOf(actor).players[A]!.hand.length).toBeGreaterThan(7);
-    expect(reject(worldOf(actor), "playing.actions", { type: "END_ACTIONS", seat: A })).toContain(
-      "pending",
-    );
-    while (gameOf(actor).players[A]!.hand.length > 7)
-      send(actor, {
+    expect(gameOf(session).players[A]!.hand.length).toBeGreaterThan(7);
+    expect(reject(worldOf(session), { type: "END_ACTIONS", seat: A })).toContain("pending");
+    while (gameOf(session).players[A]!.hand.length > 7)
+      send(session, {
         type: "DECIDE",
-        decide: { d: "discard", seat: A, cards: [gameOf(actor).players[A]!.hand[0]!] },
+        decide: { d: "discard", seat: A, cards: [gameOf(session).players[A]!.hand[0]!] },
       });
-    send(actor, { type: "END_ACTIONS", seat: A });
-    expect(phaseOf(actor.getSnapshot())).toBe("playing.draw");
+    send(session, { type: "END_ACTIONS", seat: A });
+    expect(phaseOf(session.state.world)).toBe("playing.draw");
   });
 
   test("starting a turn on a plague cube scratches an exposure box, and a skull kills", () => {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       const bo = Object.values(world.campaign.characters).find(
         (character) => character.name === "Bo",
       )!;
@@ -3991,70 +4034,73 @@ describe("turn flow", () => {
       stackInfection(world, ["lagos"]);
       game.infectionsLeft = 1;
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    passTurn(actor);
-    expect(gameOf(actor).active).toBe(B);
-    const bo = Object.values(worldOf(actor).campaign.characters).find(
+    send(session, { type: "INFECT" });
+    passTurn(session);
+    expect(gameOf(session).active).toBe(B);
+    const bo = Object.values(worldOf(session).campaign.characters).find(
       (character) => character.name === "Bo",
     )!;
     expect(bo).toMatchObject({ dead: true, diedAt: city("cairo") });
-    expect(gameOf(actor).players[B]).toMatchObject({ hand: [], supplies: 0 });
-    expect(gameOf(actor).actionsLeft).toBe(0);
-    send(actor, { type: "DECIDE", decide: { d: "replace", character: null } });
-    expect(worldOf(actor).campaign.characters[gameOf(actor).players[B]!.character]!.worker).toBe(
-      true,
-    );
+    expect(gameOf(session).players[B]).toMatchObject({ hand: [], supplies: 0 });
+    expect(gameOf(session).actionsLeft).toBe(0);
+    send(session, { type: "DECIDE", decide: { d: "replace", character: null } });
+    expect(
+      worldOf(session).campaign.characters[gameOf(session).players[B]!.character]!.worker,
+    ).toBe(true);
   });
 });
 
 describe("between games", () => {
   function lost(edit?: (world: World, game: Game) => void) {
-    const actor = january((world, game) => {
+    const session = january((world, game) => {
       game.outcome = { won: false, reason: "test" };
       edit?.(world, game);
     }, "over");
-    send(actor, { type: "CONTINUE", player: "host" as PlayerId, done: true });
-    return actor;
+    send(session, { type: "CONTINUE", player: "host" as PlayerId, done: true });
+    return session;
   }
 
   test("plague costs population, a supply center adds it, and the two cancel", () => {
-    const actor = lost((_, game) => {
+    const session = lost((_, game) => {
       game.locations[city("cairo")]!.plague = 2;
       game.locations[city("lagos")]!.center = true;
       Object.assign(game.locations[city("london")]!, { plague: 1, center: true });
     });
-    const population = (id: string) => worldOf(actor).campaign.locations[city(id)]!.population;
+    const population = (id: string) => worldOf(session).campaign.locations[city(id)]!.population;
     expect([population("cairo"), population("lagos"), population("london")]).toEqual([2, 4, 3]);
-    expect(gameOf(actor).upkeep!.units).toBe(3);
+    expect(gameOf(session).upkeep!.units).toBe(3);
   });
 
   test("a loss replays the month with more rationing, and a second loss moves on", () => {
-    const actor = lost();
-    send(actor, { type: "PURCHASE", purchase: { t: "population", city: city("cairo"), steps: 2 } });
+    const session = lost();
+    send(session, {
+      type: "PURCHASE",
+      purchase: { t: "population", city: city("cairo"), steps: 2 },
+    });
     expect(
-      reject(worldOf(actor), "upkeep", {
+      reject(worldOf(session), {
         type: "PURCHASE",
         purchase: { t: "population", city: city("cairo"), steps: 2 },
       }),
     ).toContain("units");
-    send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-    expect(worldOf(actor).campaign).toMatchObject({ month: 1, attempt: 2, rationing: 6 });
-    expect(worldOf(actor).campaign.locations[city("cairo")]!.population).toBe(5);
-    expect(worldOf(actor).game).toBeNull();
+    send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+    expect(worldOf(session).campaign).toMatchObject({ month: 1, attempt: 2, rationing: 6 });
+    expect(worldOf(session).campaign.locations[city("cairo")]!.population).toBe(5);
+    expect(worldOf(session).game).toBeNull();
   });
 
   test("February forces North America open with no explorer reward when it was never reconned", () => {
-    const actor = lost();
-    send(actor, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
-    const seating = Object.values(worldOf(actor).campaign.characters).map((character, index) => ({
+    const session = lost();
+    send(session, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
+    const seating = Object.values(worldOf(session).campaign.characters).map((character, index) => ({
       seat: [A, B][index]!,
       character: character.id,
     }));
-    send(actor, { type: "START_GAME", seating });
-    setUp(actor);
-    const second = structuredClone(worldOf(actor));
+    send(session, { type: "START_GAME", seating });
+    setUp(session);
+    const second = structuredClone(worldOf(session));
     second.game!.outcome = { won: false, reason: "test" };
-    const next = createGameActor({ seed: 1, save: { v: 1, phase: "over", world: second } }).start();
+    const next = createGameSession({ seed: 1, save: toSave(stagePhase(second, "over")) });
     send(next, { type: "CONTINUE", player: "host" as PlayerId, done: true });
     send(next, { type: "FINISH_UPKEEP", player: "host" as PlayerId, done: true });
     expect(worldOf(next).campaign.month).toBe(2);
@@ -4071,8 +4117,8 @@ describe("between games", () => {
   });
 
   test("the score adds wins, population, labs and the sample, and charges for forsaken cities", () => {
-    const actor = january();
-    const campaign = structuredClone(worldOf(actor).campaign);
+    const session = january();
+    const campaign = structuredClone(worldOf(session).campaign);
     campaign.results = [
       {
         month: 1,
@@ -4118,25 +4164,30 @@ describe("between games", () => {
 });
 
 test("a prologue game leaves no permanent mark on the campaign", () => {
-  const actor = createGameActor({ seed: 7 }).start();
+  const session = createGameSession({ seed: 7 });
   const havens = pack.cities.filter((candidate) => candidate.kind === "haven" && !candidate.lost);
-  actor.send({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
-  actor.send({ type: "CREATE_CHARACTER", name: "Bo", job: "instructor", home: havens[0]!.id });
-  const before = structuredClone(worldOf(actor).campaign);
-  send(actor, {
+  session.dispatch({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
+  session.dispatch({
+    type: "CREATE_CHARACTER",
+    name: "Bo",
+    job: "instructor",
+    home: havens[0]!.id,
+  });
+  const before = structuredClone(worldOf(session).campaign);
+  send(session, {
     type: "START_GAME",
     seating: Object.values(before.characters).map((character, index) => ({
       seat: [A, B][index]!,
       character: character.id,
     })),
   });
-  setUp(actor);
+  setUp(session);
   // A JSON round trip, as a save does: structuredClone would keep the restore copy aliased to the live campaign.
-  const world = JSON.parse(JSON.stringify(worldOf(actor))) as World;
+  const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
   world.game!.locations[city("london")]!.plague = 2;
   world.game!.outcome = { won: false, reason: "test" };
   Object.values(world.campaign.characters)[0]!.exposure = 3;
-  const ended = createGameActor({ seed: 1, save: { v: 1, phase: "over", world } }).start();
+  const ended = createGameSession({ seed: 1, save: toSave(stagePhase(world, "over")) });
   send(ended, { type: "CONTINUE", player: "host" as PlayerId, done: true });
   expect(gameOf(ended).upkeep).toEqual({
     units: 0,
@@ -4155,28 +4206,33 @@ test("a prologue game leaves no permanent mark on the campaign", () => {
 });
 
 test("Resilient Population refuses the same card twice", () => {
-  const actor = january((world, game) => {
+  const session = january((world, game) => {
     const id = "resilience#901" as CardId;
-    world.campaign.playerCards[id] = { id, kind: "event", event: "resilientPopulation", mode: "rationed" };
+    world.campaign.playerCards[id] = {
+      id,
+      kind: "event",
+      event: "resilientPopulation",
+      mode: "rationed",
+    };
     game.players[A]!.hand.push(id);
     game.infectionDiscard = game.infectionDeck.order.splice(0, 2);
     game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
   });
-  const target = gameOf(actor).infectionDiscard[0]!;
+  const target = gameOf(session).infectionDiscard[0]!;
   const play = (cards: CardId[]): Command => ({
     type: "PLAY",
     seat: A,
     card: "resilience#901" as CardId,
     play: { e: "resilientPopulation", cards },
   });
-  expect(reject(worldOf(actor), "playing.actions", play([target, target]))).not.toBeNull();
-  send(actor, play([target]));
-  expect(gameOf(actor).infectionDiscard).toHaveLength(1);
-  expect(gameOf(actor).gameEndArea).toEqual([target]);
+  expect(reject(worldOf(session), play([target, target]))).not.toBeNull();
+  send(session, play([target]));
+  expect(gameOf(session).infectionDiscard).toHaveLength(1);
+  expect(gameOf(session).gameEndArea).toEqual([target]);
 });
 
 test("both cards are drawn before the hand limit applies", () => {
-  const actor = january((world, game) => {
+  const session = january((world, game) => {
     const cards = game.playerDeck.order.filter(
       (card) => world.campaign.playerCards[card]!.kind === "city",
     );
@@ -4188,12 +4244,12 @@ test("both cards are drawn before the hand limit applies", () => {
     game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 5 }];
     game.drawsLeft = 2;
   }, "playing.draw");
-  expect(gameOf(actor).players[A]!.hand).toHaveLength(7);
-  send(actor, { type: "DRAW" });
-  send(actor, { type: "DRAW" });
-  expect(gameOf(actor).players[A]!.hand).toHaveLength(9);
-  expect(phaseOf(actor.getSnapshot())).toBe("playing.draw");
-  expect(reject(worldOf(actor), "playing.draw", { type: "INFECT" })).not.toBeNull();
+  expect(gameOf(session).players[A]!.hand).toHaveLength(7);
+  send(session, { type: "DRAW" });
+  send(session, { type: "DRAW" });
+  expect(gameOf(session).players[A]!.hand).toHaveLength(9);
+  expect(phaseOf(session.state.world)).toBe("playing.draw");
+  expect(reject(worldOf(session), { type: "INFECT" })).not.toBeNull();
 });
 
 test("an objective completed in a lost early attempt starts the late attempt complete, and partial progress does not carry", () => {
@@ -4202,14 +4258,14 @@ test("an objective completed in a lost early attempt starts the late attempt com
     const save = campaignAt(10);
     save.world.campaign.attempt = 2;
     save.world.campaign.carriedProgress = carried;
-    const actor = createGameActor({ seed: 3, save }).start();
-    actor.send({
+    const session = createGameSession({ seed: 3, save });
+    session.dispatch({
       type: "START_GAME",
-      seating: Object.values(worldOf(actor).campaign.characters)
+      seating: Object.values(worldOf(session).campaign.characters)
         .slice(0, 3)
         .map((entry, index) => ({ seat: seats[index]!, character: entry.id })),
     });
-    return actor;
+    return session;
   };
   expect(worldOf(start({})).campaign.objectives).toContain("defect");
   expect(gameOf(start({ defect: 3 })).completed).toEqual(["defect"]);
@@ -4217,45 +4273,36 @@ test("an objective completed in a lost early attempt starts the late attempt com
 });
 
 test("a scar placed over the job switches the job off and still applies", () => {
-  const actor = january((world, game) => {
+  const session = january((world, game) => {
     world.campaign.scars = ["insomniac"];
     game.pending = [{ t: "scar", seat: A, at: null }];
     game.stockpile = 4;
   });
-  send(actor, { type: "DECIDE", decide: { d: "scar", scar: "insomniac", target: "job" } });
-  expect(handLimit(worldOf(actor), A)).toBe(6);
-  act(actor, { a: "makeSupplies" });
-  act(actor, { a: "deliver", count: 1 });
-  expect(gameOf(actor).actionsLeft).toBe(2);
+  send(session, { type: "DECIDE", decide: { d: "scar", scar: "insomniac", target: "job" } });
+  expect(handLimit(worldOf(session), A)).toBe(6);
+  act(session, { a: "makeSupplies" });
+  act(session, { a: "deliver", count: 1 });
+  expect(gameOf(session).actionsLeft).toBe(2);
 });
 
 test("a plain save resumes mid-game in the same phase and keeps playing identically", () => {
-  const original = createGameActor({ seed: 11 }).start();
+  const original = createGameSession({ seed: 11 });
   const rng = { seed: 5 };
-  for (let i = 0; i < 60; i++)
-    original.send(
-      botCommand(original.getSnapshot().context.world, phaseOf(original.getSnapshot()), rng),
-    );
-  const state = publicState(original.getSnapshot());
+  for (let i = 0; i < 60; i++) original.dispatch(botCommand(original.state.world, rng));
+  const state = publicState(original.state);
   expect(state.phase.startsWith("playing")).toBe(true);
 
-  const save: Save = parseSave(
-    JSON.parse(JSON.stringify({ v: 1, phase: state.phase, world: state.world })),
-  );
-  const resumed = createGameActor({ seed: 999, save }).start();
-  expect(phaseOf(resumed.getSnapshot())).toBe(state.phase);
+  const save: Save = parseSave(JSON.parse(JSON.stringify(toSave(state.world))));
+  const resumed = createGameSession({ seed: 999, save });
+  expect(phaseOf(resumed.state.world)).toBe(state.phase);
 
   const rngA = { seed: 77 };
   const rngB = { seed: 77 };
   for (let i = 0; i < 80; i++) {
-    original.send(
-      botCommand(original.getSnapshot().context.world, phaseOf(original.getSnapshot()), rngA),
-    );
-    resumed.send(
-      botCommand(resumed.getSnapshot().context.world, phaseOf(resumed.getSnapshot()), rngB),
-    );
+    original.dispatch(botCommand(original.state.world, rngA));
+    resumed.dispatch(botCommand(resumed.state.world, rngB));
   }
-  expect(resumed.getSnapshot().context.world).toEqual(original.getSnapshot().context.world);
+  expect(resumed.state.world).toEqual(original.state.world);
   expect(() => parseSave({ phase: "lobby" })).toThrow();
   const older = structuredClone(save) as { world: { table: Partial<World["table"]> } };
   delete older.world.table.start;
@@ -4267,23 +4314,23 @@ describe("scars and the sticker pool", () => {
     void (character(world, seat).slots[3] = { kind: "scar", id });
   /** The turn of seat A ends with one Infection card, so seat B begins a turn. */
   const nextTurn = (edit: (world: World, game: Game) => void) => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       stackInfection(world, ["lagos"]);
       game.infectionsLeft = 1;
       edit(world, game);
     }, "playing.infect");
-    send(actor, { type: "INFECT" });
-    passTurn(actor);
-    return actor;
+    send(session, { type: "INFECT" });
+    passTurn(session);
+    return session;
   };
 
   test("a scar a character takes leaves the pool, and a sticker that is bought leaves the shop", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       world.campaign.scars = ["insomniac", "weak"];
       game.pending = [{ t: "scar", seat: A, at: null }];
     });
-    send(actor, { type: "DECIDE", decide: { d: "scar", scar: "insomniac", target: 1 } });
-    expect(worldOf(actor).campaign.scars).toEqual(["weak"]);
+    send(session, { type: "DECIDE", decide: { d: "scar", scar: "insomniac", target: 1 } });
+    expect(worldOf(session).campaign.scars).toEqual(["weak"]);
 
     const shop = late((world) => {
       world.campaign.month = 10;
@@ -4297,7 +4344,7 @@ describe("scars and the sticker pool", () => {
     expect(worldOf(shop).campaign.abilitiesForSale).toEqual(["scout"]);
     const second = Object.values(worldOf(shop).campaign.characters)[1]!.id;
     expect(
-      reject(worldOf(shop), "upkeep", {
+      reject(worldOf(shop), {
         type: "PURCHASE",
         purchase: { ...purchase, character: second },
       }),
@@ -4305,37 +4352,37 @@ describe("scars and the sticker pool", () => {
   });
 
   test("Embezzler: Make Supplies also moves a cube from the stockpile to the reserve", () => {
-    const actor = late((world) => {
+    const session = late((world) => {
       scarred(world, A, "embezzler");
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
     });
-    const before = gameOf(actor);
-    act(actor, { a: "makeSupplies" });
-    expect(gameOf(actor).stockpile).toBe(before.stockpile - 2);
-    expect(gameOf(actor).reserve).toBe(before.reserve + 1);
+    const before = gameOf(session);
+    act(session, { a: "makeSupplies" });
+    expect(gameOf(session).stockpile).toBe(before.stockpile - 2);
+    expect(gameOf(session).reserve).toBe(before.reserve + 1);
   });
 
   test("Missing the Sea and Bacillophobic each cost an action at the start of a turn", () => {
-    const actor = nextTurn((world, game) => {
+    const session = nextTurn((world, game) => {
       scarred(world, B, "missingTheSea");
       character(world, B).slots[2] = { kind: "scar", id: "bacillophobic" };
       game.players[B]!.location = city("chicago");
       game.locations[city("chicago")]!.plague = 1;
     });
-    expect(gameOf(actor).active).toBe(B);
-    expect(gameOf(actor).actionsLeft).toBe(pack.numbers.actionsPerTurn - 2);
+    expect(gameOf(session).active).toBe(B);
+    expect(gameOf(session).actionsLeft).toBe(pack.numbers.actionsPerTurn - 2);
   });
 
   test("Obsessed: a turn that ends on an even hand costs a card", () => {
-    const actor = nextTurn((world) => {
+    const session = nextTurn((world) => {
       scarred(world, A, "obsessed");
       give(world, A, cityCards(world, "london", 2));
     });
-    expect(gameOf(actor).pending).toContainEqual({ t: "discard", seat: A, count: 1 });
+    expect(gameOf(session).pending).toContainEqual({ t: "discard", seat: A, count: 1 });
   });
 
   test("Demoralized: an Epidemic sends the cubes a character carries back to the stockpile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, B, "demoralized");
       game.players[B]!.supplies = 3;
       const epidemic = Object.values(world.campaign.playerCards).find(
@@ -4348,77 +4395,77 @@ describe("scars and the sticker pool", () => {
       };
       game.drawsLeft = 2;
     }, "playing.draw");
-    send(actor, { type: "DRAW" });
-    send(actor, { type: "DECIDE", decide: { d: "skip" } });
-    expect(gameOf(actor).players[B]!.supplies).toBe(0);
+    send(session, { type: "DRAW" });
+    send(session, { type: "DECIDE", decide: { d: "skip" } });
+    expect(gameOf(session).players[B]!.supplies).toBe(0);
   });
 
   test("Weak: a character carries at most 3 cubes, and the rest go back to the stockpile", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "weak");
       game.players[A]!.supplies = 3;
     });
-    const stockpile = gameOf(actor).stockpile;
-    act(actor, { a: "makeSupplies" });
-    expect(gameOf(actor).players[A]!.supplies).toBe(3);
-    expect(gameOf(actor).stockpile).toBe(stockpile);
+    const stockpile = gameOf(session).stockpile;
+    act(session, { a: "makeSupplies" });
+    expect(gameOf(session).players[A]!.supplies).toBe(3);
+    expect(gameOf(session).stockpile).toBe(stockpile);
   });
 
   test("Regretful: leaving a city that holds no cubes costs a card", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "regretful");
       game.players[A]!.location = city("new-york");
       game.locations[city("new-york")]!.supplies = 0;
       give(world, A, cityCards(world, "london", 1));
     });
-    act(actor, { a: "drive", to: city("washington") });
-    expect(gameOf(actor).pending).toEqual([{ t: "discard", seat: A, count: 1 }]);
+    act(session, { a: "drive", to: city("washington") });
+    expect(gameOf(session).pending).toEqual([{ t: "discard", seat: A, count: 1 }]);
   });
 
   test("Hoarder: the last 2 cubes a character carries cannot be delivered", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "hoarder");
       game.players[A]!.supplies = 3;
     });
-    expect(refuses(actor, { a: "deliver", count: 2 })).toContain("last 2");
-    expect(refuses(actor, { a: "deliver", count: 1 })).toBeNull();
+    expect(refuses(session, { a: "deliver", count: 2 })).toContain("last 2");
+    expect(refuses(session, { a: "deliver", count: 1 })).toBeNull();
   });
 
   test("Fastidious: a supply center needs 1 more card", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "fastidious");
       game.players[A]!.location = city("chicago");
       give(world, A, [...cityCards(world, "new-york", 4), ...cityCards(world, "washington", 2)]);
     });
-    const hand = gameOf(actor).players[A]!.hand;
-    expect(refuses(actor, { a: "buildCenter", cards: hand.slice(0, 5) })).toContain("Needs 6");
-    expect(refuses(actor, { a: "buildCenter", cards: hand })).toBeNull();
+    const hand = gameOf(session).players[A]!.hand;
+    expect(refuses(session, { a: "buildCenter", cards: hand.slice(0, 5) })).toContain("Needs 6");
+    expect(refuses(session, { a: "buildCenter", cards: hand })).toBeNull();
   });
 
   test("Overcautious: a character carrying cubes will not leave a haven that holds none", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "overcautious");
       const haven = city("haven-north-atlantic");
       game.players[A]!.location = haven;
       game.players[A]!.supplies = 1;
       game.locations[haven]!.supplies = 0;
     });
-    expect(refuses(actor, { a: "drive", to: city("new-york") })).toContain("haven");
-    act(actor, { a: "deliver", count: 1 });
-    expect(refuses(actor, { a: "drive", to: city("new-york") })).toBeNull();
+    expect(refuses(session, { a: "drive", to: city("new-york") })).toContain("haven");
+    act(session, { a: "deliver", count: 1 });
+    expect(refuses(session, { a: "drive", to: city("new-york") })).toBeNull();
   });
 
   test("Impatient: the City card that was searched is discarded", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       scarred(world, A, "impatient");
       game.players[A]!.location = city("chicago");
       give(world, A, cityCards(world, "chicago", 1));
     });
-    const card = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "search", card, box: 0 });
-    showReveals(actor);
-    expect(gameOf(actor).players[A]!.hand).not.toContain(card);
-    expect(gameOf(actor).playerDiscard).toContain(card);
+    const card = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "search", card, box: 0 });
+    showReveals(session);
+    expect(gameOf(session).players[A]!.hand).not.toContain(card);
+    expect(gameOf(session).playerDiscard).toContain(card);
   });
 });
 
@@ -4438,13 +4485,13 @@ describe("card states, improvements and companion audit", () => {
     const searchCopy = denverCards.find((card) => card.kind === "city" && card.search.length > 0)!;
     const plainCopy = denverCards.find((card) => card.kind === "city" && card.search.length === 0)!;
     expect(
-      reject(world, "upkeep", {
+      reject(world, {
         type: "PURCHASE",
         purchase: { t: "cityImprovement", improvement: "double", card: searchCopy.id },
       }),
     ).toBe("Search cards have no improvement slot");
     expect(
-      reject(world, "upkeep", {
+      reject(world, {
         type: "PURCHASE",
         purchase: { t: "cityImprovement", improvement: "double", card: plainCopy.id },
       }),
@@ -4453,7 +4500,7 @@ describe("card states, improvements and companion audit", () => {
       (card) => card.kind === "city" && card.city === city("utopia"),
     )!;
     expect(
-      reject(world, "upkeep", {
+      reject(world, {
         type: "PURCHASE",
         purchase: { t: "cityImprovement", improvement: "double", card: utopia.id },
       }),
@@ -4461,12 +4508,12 @@ describe("card states, improvements and companion audit", () => {
   });
 
   test("Fastidious exposes the 6-card buildCenter option in legalActions", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).slots[3] = { kind: "scar", id: "fastidious" };
       game.players[A]!.location = city("chicago");
       give(world, A, [...cityCards(world, "new-york", 4), ...cityCards(world, "washington", 2)]);
     });
-    const builds = legalActions(worldOf(actor), A).filter((action) => action.a === "buildCenter");
+    const builds = legalActions(worldOf(session), A).filter((action) => action.a === "buildCenter");
     expect(builds.length).toBeGreaterThan(0);
     expect(builds[0]!.a === "buildCenter" && builds[0]!.cards.length).toBe(6);
   });
@@ -4475,7 +4522,7 @@ describe("card states, improvements and companion audit", () => {
     let eventCard = "" as CardId;
     let keptCity = "" as CardId;
     let discardedEvent = "" as CardId;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       emptyHand(world, A);
       eventCard = conjure(world, B, { kind: "event", event: "cautiousApproach" });
       keptCity = cityCards(world, "london", 1)[0]!;
@@ -4491,11 +4538,11 @@ describe("card states, improvements and companion audit", () => {
       ];
       game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 0 }];
     });
-    send(actor, { type: "PLAY", seat: B, card: eventCard, play: { e: "cautiousApproach" } });
-    showReveals(actor);
-    expect(gameOf(actor).players[A]!.hand).toContain(keptCity);
-    expect(gameOf(actor).players[B]!.hand).not.toContain(keptCity);
-    expect(gameOf(actor).playerDiscard).toContain(discardedEvent);
+    send(session, { type: "PLAY", seat: B, card: eventCard, play: { e: "cautiousApproach" } });
+    showReveals(session);
+    expect(gameOf(session).players[A]!.hand).toContain(keptCity);
+    expect(gameOf(session).players[B]!.hand).not.toContain(keptCity);
+    expect(gameOf(session).playerDiscard).toContain(discardedEvent);
   });
 
   test("Portable Antiviral Lab only plays in actions and lets the Immunologist draw from reserve first", () => {
@@ -4506,7 +4553,7 @@ describe("card states, improvements and companion audit", () => {
       game.drawsLeft = 2;
     }, "playing.draw");
     expect(
-      reject(worldOf(inDraw), "playing.draw", {
+      reject(worldOf(inDraw), {
         type: "PLAY",
         seat: A,
         card: surplusCard,
@@ -4531,23 +4578,23 @@ describe("card states, improvements and companion audit", () => {
   });
 
   test("Impatient searching Moscow as the last card in hand clears the empty giveCard decision", () => {
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       character(world, A).slots[3] = { kind: "scar", id: "impatient" };
       game.players[A]!.location = city("moscow");
       give(world, A, cityCards(world, "moscow", 1));
     });
-    const moscow = gameOf(actor).players[A]!.hand[0]!;
-    act(actor, { a: "search", card: moscow, box: 0 });
-    showReveals(actor);
-    expect(gameOf(actor).players[A]!.hand).toEqual([]);
-    expect(gameOf(actor).pending).toEqual([]);
+    const moscow = gameOf(session).players[A]!.hand[0]!;
+    act(session, { a: "search", card: moscow, box: 0 });
+    showReveals(session);
+    expect(gameOf(session).players[A]!.hand).toEqual([]);
+    expect(gameOf(session).pending).toEqual([]);
   });
 
   test("Decontamination Kit, Containment Specialist, and Local Resistance refuse cities off the grid", () => {
     let purgeCard = "" as CardId;
     let purifierCard = "" as CardId;
     let marksmanCard = "" as CardId;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       purgeCard = conjure(world, A, { kind: "event", event: "decontaminationKit" });
       purifierCard = conjure(world, A, { kind: "companion", companion: "containmentSpecialist" });
       marksmanCard = conjure(world, A, { kind: "companion", companion: "localResistance" });
@@ -4558,7 +4605,7 @@ describe("card states, improvements and companion audit", () => {
       game.locations[city("santiago")]!.hollow = 1;
     });
     expect(
-      reject(worldOf(actor), "playing.actions", {
+      reject(worldOf(session), {
         type: "PLAY",
         seat: A,
         card: purgeCard,
@@ -4566,7 +4613,7 @@ describe("card states, improvements and companion audit", () => {
       }),
     ).toBe("Pick a location on the grid with Plague cubes");
     expect(
-      reject(worldOf(actor), "playing.actions", {
+      reject(worldOf(session), {
         type: "PLAY",
         seat: A,
         card: purifierCard,
@@ -4574,7 +4621,7 @@ describe("card states, improvements and companion audit", () => {
       }),
     ).toBe("Pick a location on the grid with Plague cubes");
     expect(
-      reject(worldOf(actor), "playing.actions", {
+      reject(worldOf(session), {
         type: "PLAY",
         seat: A,
         card: marksmanCard,
@@ -4586,7 +4633,7 @@ describe("card states, improvements and companion audit", () => {
   test("playable companions discard for reuse across the campaign while unrationed events are permanently destroyed", () => {
     let healer = "" as CardId;
     let unrationed = "" as CardId;
-    const actor = late((world, game) => {
+    const session = late((world, game) => {
       game.players[A]!.location = city("london");
       game.locations[city("london")]!.plague = 2;
       healer = conjure(world, A, { kind: "companion", companion: "herbalist" });
@@ -4594,38 +4641,38 @@ describe("card states, improvements and companion audit", () => {
       const eventCard = world.campaign.playerCards[unrationed];
       if (eventCard?.kind === "event") eventCard.mode = "unrationed";
     });
-    send(actor, { type: "PLAY", seat: A, card: healer, play: { e: "herbalist" } });
-    expect(gameOf(actor).playerDiscard).toContain(healer);
-    expect(worldOf(actor).campaign.playerCards[healer]).toBeDefined();
+    send(session, { type: "PLAY", seat: A, card: healer, play: { e: "herbalist" } });
+    expect(gameOf(session).playerDiscard).toContain(healer);
+    expect(worldOf(session).campaign.playerCards[healer]).toBeDefined();
 
-    send(actor, {
+    send(session, {
       type: "PLAY",
       seat: A,
       card: unrationed,
       play: { e: "decontaminationKit", city: city("london") },
     });
-    expect(gameOf(actor).playerDiscard).not.toContain(unrationed);
-    expect(worldOf(actor).campaign.playerCards[unrationed]).toBeUndefined();
+    expect(gameOf(session).playerDiscard).not.toContain(unrationed);
+    expect(worldOf(session).campaign.playerCards[unrationed]).toBeUndefined();
   });
 
   test("characters can be renamed in the lobby or while a briefing is open, never mid-game without one", () => {
-    const actor = createGameActor({ seed: 7 }).start();
+    const session = createGameSession({ seed: 7 });
     const haven = pack.cities.find((entry) => entry.kind === "haven" && !entry.lost)!.id;
-    send(actor, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home: haven });
-    send(actor, { type: "CREATE_CHARACTER", name: "Ben", job: "farmer", home: haven });
-    const [ada, ben] = Object.values(worldOf(actor).campaign.characters);
+    send(session, { type: "CREATE_CHARACTER", name: "Ada", job: "administrator", home: haven });
+    send(session, { type: "CREATE_CHARACTER", name: "Ben", job: "farmer", home: haven });
+    const [ada, ben] = Object.values(worldOf(session).campaign.characters);
 
-    send(actor, { type: "RENAME_CHARACTER", character: ada!.id, name: "  Mara  " });
-    expect(worldOf(actor).campaign.characters[ada!.id]!.name).toBe("Mara");
+    send(session, { type: "RENAME_CHARACTER", character: ada!.id, name: "  Mara  " });
+    expect(worldOf(session).campaign.characters[ada!.id]!.name).toBe("Mara");
     expect(
-      reject(worldOf(actor), phase(actor), {
+      reject(worldOf(session), {
         type: "RENAME_CHARACTER",
         character: ada!.id,
         name: "   ",
       }),
     ).toBe("Names run from 1 to 24 characters");
 
-    send(actor, {
+    send(session, {
       type: "START_GAME",
       seating: [
         { seat: A, character: ada!.id },
@@ -4633,7 +4680,7 @@ describe("card states, improvements and companion audit", () => {
       ],
     });
     expect(
-      reject(worldOf(actor), phase(actor), {
+      reject(worldOf(session), {
         type: "RENAME_CHARACTER",
         character: ada!.id,
         name: "Nope",
@@ -4684,8 +4731,7 @@ describe("card states, improvements and companion audit", () => {
         cards: gameOf(withCompanionOnly).players[A]!.hand.filter((id) => {
           const card = worldOf(withCompanionOnly).campaign.playerCards[id];
           return (
-            card?.kind === "city" &&
-            (card.city === city("jakarta") || card.city === city("tokyo"))
+            card?.kind === "city" && (card.city === city("jakarta") || card.city === city("tokyo"))
           );
         }),
       }),

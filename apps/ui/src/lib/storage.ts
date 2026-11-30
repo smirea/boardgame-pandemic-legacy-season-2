@@ -11,8 +11,13 @@ export const {
   passphrase: string;
   /** The mode to resume after a reload, cleared when the player leaves. */
   mode: Mode | null;
-  /** The host's campaign save: plain `{ phase, world }` JSON. */
+  /** The host's campaign save: plain `{ v, world }` JSON. */
   save: unknown;
+  /**
+   * The save as the build before the Effect Stack wrote it (`{ v: 1, phase, world }`), kept when this browser
+   * upgrades it, so a bad upgrade can be undone by hand.
+   */
+  saveV1: unknown;
   /** The host's current-turn undo stack, kept alongside `save` so a reload does not drop Undo. */
   undo: unknown[];
   debugSnapshot: unknown;
@@ -38,6 +43,7 @@ export const {
     passphrase: "",
     mode: null,
     save: null,
+    saveV1: null,
     undo: [],
     debugSnapshot: null,
     checkpoints: [],
