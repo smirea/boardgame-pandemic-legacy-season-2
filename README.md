@@ -19,7 +19,7 @@ To try several players in one browser, give each tab its own identity with `?DEB
 
 ## Layout
 
-- `packages/game`: the rules. An XState machine owns the phases, pure functions own the rules, and `content/` holds the map, cards and the Legacy deck. No browser APIs.
+- `packages/game`: the rules. The Effect Stack engine in `engine.ts` owns the phases, pure functions own the rules, and `content/` holds the map, cards and the Legacy deck. No browser APIs.
 - `apps/signal`: the Cloudflare Worker used only to connect players. The networking itself is [`@stefan.inc/game-networking`](https://github.com/smirea/game-networking): a host, peers, a reliable lane for the game and a lossy lane for cursors.
 - `apps/playtest`: the playtest lab, where AI players run the campaign in real browser tabs.
 - `apps/ui`: the SvelteKit SPA. `lib/board` is the 3D board, `lib/hud` the screen around it, `lib/session` the bridge between the actor and the network.
@@ -27,7 +27,7 @@ To try several players in one browser, give each tab its own identity with `?DEB
 
 ## Things to know
 
-- **Saves.** The host's browser stores the campaign as plain `{ phase, world }` JSON. Every player holds the full state, so anyone can export a backup from the menu. Only the host can import one.
+- **Saves.** The host's browser stores the campaign as plain `{ v, world }` JSON. Every player holds the full state, so anyone can export a backup from the menu. Only the host can import one.
 - **Changing the map.** Edit `packages/game/src/content/world.ts`, then run `apps/ui/scripts/gen-geometry.ts`. It regenerates board positions and the city pairs players may join with a supply line or sea lane.
 - **Checking the rules.** `bun test` runs the rule tests and plays a full campaign with a random bot, checking that every command is legal and every invariant holds after it. `CAMPAIGNS=200 bun test packages/game/src/bot.test.ts` plays more seeds.
 - **Cards.** City cards have no hand-made art. `apps/ui/src/lib/cards/mapArt.ts` draws each one from the map data: a crop around the city with a pin on it. `/debug/cards` shows every generated Player and Infection card.

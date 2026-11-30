@@ -4,7 +4,15 @@ import type { Action } from "./actions";
 import { botCommand } from "./bot";
 import { pack } from "./content/pack";
 import type { EventId, ScarId, SearchResult } from "./content/types";
-import { createGameSession, newWorld, parseSave, reject, stagePhase, toSave } from "./engine";
+import {
+  createGameSession,
+  newWorld,
+  parseSave,
+  parseUndo,
+  reject,
+  stagePhase,
+  toSave,
+} from "./engine";
 import type { Command, GameSession, Save } from "./engine";
 import { beginTurn, bump, epidemicCount, placeHollow, setupInfection } from "./flow";
 import {
@@ -4307,6 +4315,43 @@ test("a plain save resumes mid-game in the same phase and keeps playing identica
   const older = structuredClone(save) as { world: { table: Partial<World["table"]> } };
   delete older.world.table.start;
   expect(() => parseSave(older)).toThrow("not a campaign save from this build");
+});
+
+test("a save and its undo history from before the Effect Stack load where the game stood, with the stack of the phase they named", () => {
+  const session = createGameSession({ seed: 11 });
+  const rng = { seed: 5 };
+  const bare = (world: World) => {
+    const old: Partial<World> = { ...world };
+    delete old.stack;
+    return old;
+  };
+  const seen = new Set<Phase>();
+  let undone = false;
+  for (let step = 0; step < 200; step++) {
+    const { world, undo } = session.state;
+    const phase = phaseOf(world);
+    if (!seen.has(phase) || (undo.length > 0 && !undone)) {
+      seen.add(phase);
+      undone ||= undo.length > 0;
+      const old = JSON.parse(JSON.stringify({ v: 1, phase, world: bare(world) }));
+      expect(parseSave(old)).toEqual(toSave(world));
+      const oldUndo = undo.map((entry) => ({ ...entry, world: bare(entry.world) }));
+      expect(parseUndo(JSON.parse(JSON.stringify(oldUndo)))).toEqual(undo);
+    }
+    session.dispatch(botCommand(world, rng));
+  }
+  expect(undone).toBe(true);
+  expect([...seen].toSorted()).toEqual([
+    "lobby",
+    "over",
+    "playing.actions",
+    "playing.draw",
+    "playing.infect",
+    "setup.events",
+    "setup.infect",
+    "setup.supply",
+    "upkeep",
+  ]);
 });
 
 describe("scars and the sticker pool", () => {

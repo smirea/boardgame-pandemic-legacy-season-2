@@ -313,7 +313,7 @@ export function reject(world: World, command: Command): string | null {
       if (world.table.undoVote) return "Finish the undo vote first";
       return (
         inPhase("playing.actions", "playing.draw", "playing.infect") ??
-        checkPlay(world, command.seat, command.card, command.play, phase)
+        checkPlay(world, command.seat, command.card, command.play)
       );
     case "SCAR_VOTE": {
       const vote = game?.pending[0];
@@ -610,7 +610,6 @@ function applyCommand(draft: EngineState, command: Command) {
     draft.undo = undo.slice(0, -1);
   };
   const remember = (seat: SeatId, subject: UndoSubject, reveals: boolean) => {
-    autoResolve(world);
     // Only a move of the action step can be taken back: anything played later ends the chance.
     if (phase === "playing.actions") draft.undo.push({ world: before, seat, subject, reveals });
     else if (draft.undo.length > 0) draft.undo = [];
@@ -861,12 +860,14 @@ function applyCommand(draft: EngineState, command: Command) {
           t: "note",
           text: `Lockdown destroyed an Infection card of ${cityDef(destroyed.city).name} for good`,
         });
+      autoResolve(world);
       remember(seat, { kind: "lockdown" }, false);
       return;
     }
     case "WAIVE_OBJECTIVE":
       world.game!.waived.push(command.objective);
       checkWin(world);
+      autoResolve(world);
       remember(before.game!.active, { kind: "waive" }, false);
       return;
     case "DRAW":

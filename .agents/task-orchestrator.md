@@ -12,7 +12,7 @@ Repo config for the global `task-orchestrator` skill (`~/code/ai-files/skills/ta
 - `AGENTS.md` holds the architecture and product rules. The decision docs are `docs/mechanics/` (the rules of the game, with `coverage.md` and `open-questions.md`) and `docs/playtest/` (what real play has reached, `tour.md` above all).
 - Most tasks arrive from the game's Feedback editor (Alt+Cmd+click, or Menu › Give feedback, then Share › ProcrastiMate) with an annotated image and `feedback.json`. The JSON names each tagged component's `file:line`, and its `Game` context gives the phase, month, attempt, turn, active player, and pending decisions. `procrastimate images` downloads both.
 - Natural areas:
-  - the rules and content: `packages/game` (the XState machine, `reject`, content, saves, recordings). A rule change also touches `docs/mechanics/` and often `apps/playtest`.
+  - the rules and content: `packages/game` (the engine, `reject`, content, saves, recordings). A rule change also touches `docs/mechanics/` and often `apps/playtest`.
   - the board: `apps/ui/src/lib/board` (Threlte scene, chart, fog, city markers, pieces).
   - the HUD: `apps/ui/src/lib/hud` (`Game.svelte`, seats, dock, top bar, choosers, lobby, briefing).
   - cards: `apps/ui/src/lib/cards`, checked at `/debug/cards`.
@@ -21,7 +21,7 @@ Repo config for the global `task-orchestrator` skill (`~/code/ai-files/skills/ta
   - the playtest lab: `apps/playtest`.
 - `Game.svelte` is the one screen. Tasks that restructure its layout go in one job; a fix inside one HUD component is its own job.
 - Clients a job can cover: the browser on a laptop only. There is no mobile layout.
-- Usual shared work: a new field in the game state, a change to `content/world.ts` (rerun `apps/ui/scripts/gen-geometry.ts`), a new command in the machine that the UI and the bot both use.
+- Usual shared work: a new field in the game state, a change to `content/world.ts` (rerun `apps/ui/scripts/gen-geometry.ts`), a new command in the engine that the UI and the bot both use.
 - Human-only tasks: a real game between several browsers on different machines, and a judgement on how the game feels to play.
 - Known shared failures: none yet.
 

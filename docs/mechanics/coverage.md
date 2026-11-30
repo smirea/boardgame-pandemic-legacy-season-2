@@ -4,7 +4,7 @@ How `packages/game` covers the 170 interactions in [interactions.md](interaction
 
 ## How it is checked
 
-- `packages/game/src/machine.test.ts` drives the real machine. Every action, job, ability, scar, event, companion, card improvement, purchase, objective, and campaign rule has at least one test.
+- `packages/game/src/engine.test.ts` drives the real engine. Every action, job, ability, scar, event, companion, card improvement, purchase, objective, and campaign rule has at least one test.
 - `packages/game/src/bot.test.ts` plays a full campaign with a random bot (`CAMPAIGNS=200` plays more seeds) and checks invariants after every command: no card in two places, cube totals conserved, piece counts never negative, deck bookkeeping in step. The bot never wins, so it proves the game cannot get stuck or corrupt its state. It does not prove a rule is right.
 - In November 2026 three AI players played the whole year, then four staged tour games for the branches that campaign did not take, and one whole game by clicks alone. Counted from those recordings, all 227 mechanics the lab tracked then had happened in play. The recordings and their write-ups have since been deleted, and the catalogue has grown to 383 keys, so no count stands today: `./apps/playtest/lab coverage <run>...` counts again once a campaign is recorded.
 - An independent review and a three-player playtest each found rule or UI bugs after earlier passes. Those are fixed and have regression tests. Expect more of that kind.
@@ -40,7 +40,7 @@ Nothing from the catalogue is left unbuilt. Every ability, job, scar, companion,
 
 ## Campaign review
 
-A month-by-month review of the content pack against the research (November 2026) found sixteen differences. Twelve are fixed and tested in `machine.test.ts`. The last two fixed were the sea route from Lima to the eastern Pacific haven, which now arrives with South America, and August's free ability units, which the game screen now offers during setup.
+A month-by-month review of the content pack against the research (November 2026) found sixteen differences. Twelve are fixed and tested in `engine.test.ts`. The last two fixed were the sea route from Lima to the eastern Pacific haven, which now arrives with South America, and August's free ability units, which the game screen now offers during setup.
 
 One of the sixteen was not a difference in play: the losing-streak turning point would count prologue losses, but the prologue never records a result.
 

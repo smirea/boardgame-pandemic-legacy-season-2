@@ -10,7 +10,7 @@
     {
       href: "/debug/game",
       name: "Game",
-      text: "The real machine and screen with every seat on this client and no networking, on this browser’s campaign. window.DEBUG reads and replaces the state.",
+      text: "The real engine and screen with every seat on this client and no networking, on this browser’s campaign. window.DEBUG reads and replaces the state.",
     },
     {
       href: "/debug/legacy",

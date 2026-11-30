@@ -8,7 +8,6 @@
   },
   "dependencies": {
     "@stefan.inc/boardgame-engine": "^0.2.1",
-    "immer": "^11.2.10",
-    "xstate": "^5.33.4"
+    "immer": "^11.2.10"
   }
 }

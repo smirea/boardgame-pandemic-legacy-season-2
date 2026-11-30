@@ -50,6 +50,23 @@ describe("game recordings", () => {
     }
   });
 
+  test("a recording from before the Effect Stack plays back with the stack of the phase each state names", () => {
+    const bare = (state: PublicState) => {
+      const world: Partial<PublicState["world"]> = { ...state.world };
+      delete world.stack;
+      return { ...state, world } as PublicState;
+    };
+    const played = states[0]!;
+    const old = startRecord(bare(played[0]!), 0);
+    for (let step = 1; step < played.length; step++)
+      recordStep(old, bare(played[step - 1]!), bare(played[step]!), {
+        at: step,
+        by: "bot",
+        command: null,
+      });
+    expect(framesOf(parseRecord(JSON.parse(JSON.stringify(old))))).toEqual(played);
+  });
+
   test("patches cover sets, deletions, growth and shrinkage without touching the original", () => {
     const before = {
       a: 1,

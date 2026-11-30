@@ -46,7 +46,7 @@ const isPingTargets = (value: unknown) =>
 
 /**
  * Wire boundary. Friends are trusted not to forge states, but a malformed frame must not reach the
- * actor, so each message is checked for its tag and the fields the handlers read.
+ * engine, so each message is checked for its tag and the fields the handlers read.
  */
 export function parseMsg(raw: unknown): Msg {
   if (!isRecord(raw)) throw new TypeError("message is not an object");

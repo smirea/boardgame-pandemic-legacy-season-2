@@ -108,7 +108,7 @@ const grids = new WeakMap<Campaign["edges"], ReadonlySet<CityId>>();
 /**
  * Every location with a path of supply lines and sea lanes back to a starting haven. The answer depends only on the
  * lines drawn, and listing a turn's options asks for it dozens of times, so it is kept for a list of lines that can no
- * longer change: the frozen one of a state the machine produced. A draft or a campaign still being built is searched
+ * longer change: the frozen one of a state the engine produced. A draft or a campaign still being built is searched
  * every time.
  */
 export function grid(campaign: Campaign): ReadonlySet<CityId> {

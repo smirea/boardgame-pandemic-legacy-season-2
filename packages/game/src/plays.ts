@@ -34,7 +34,7 @@ import {
 import type { CardId, CharacterId, CityId, SeatId } from "./ids";
 import { createCharacter } from "./legacy";
 import { revealDone, revealPick, startReveal, stepReveal } from "./reveal";
-import type { Decision, Game, Phase, World } from "./state";
+import type { Decision, Game, World } from "./state";
 
 const isGridCity = (onGrid: ReadonlySet<CityId>, city: CityId) =>
   onGrid.has(city) && cityDef(city).kind === "city";
@@ -142,15 +142,10 @@ function removePlague(game: Game, city: CityId, amount: number) {
   location.plague -= Math.min(amount, location.plague);
 }
 
-/** `phase` is the step of the turn the card would be played in, which a few events depend on. */
-export function checkPlay(
-  world: World,
-  seat: SeatId,
-  card: CardId,
-  play: Play,
-  phase: Phase = phaseOf(world),
-): string | null {
+export function checkPlay(world: World, seat: SeatId, card: CardId, play: Play): string | null {
   const { campaign, game } = world;
+  // The step of the turn the card would be played in, which a few events depend on.
+  const phase = phaseOf(world);
   if (!game || game.outcome) return "No game in progress";
   const held = campaign.playerCards[card];
   const owner = game.players[seat];
@@ -260,7 +255,6 @@ export function checkPlay(
             seat,
             play.card,
             play.played,
-            phase,
           )
         : "Pick another Rationed Event from the Player discard pile";
     }
