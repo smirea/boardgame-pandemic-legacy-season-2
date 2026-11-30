@@ -1,7 +1,7 @@
 import { pack } from "@repo/game";
 import type { CityId, InfectionCard, LogEntry, Phase, World } from "@repo/game";
 import type { FxKind } from "#lib/board/types.ts";
-import { entriesSince } from "./logWatch.ts";
+import { entriesSince } from "@stefan.inc/boardgame-engine";
 
 type Piece = "supplies" | "plague" | "hollow";
 type Pieces = Record<Piece, number>;

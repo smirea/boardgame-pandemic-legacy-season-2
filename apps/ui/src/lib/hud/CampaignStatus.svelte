@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { feedback } from "@stefan.inc/feedback-engine/svelte";
+  import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
   import type { TurningPointId, World } from "@repo/game";
   import RichText from "./RichText.svelte";
-  import TopTip from "./TopTip.svelte";
 
   type Props = {
     world: World;
@@ -42,15 +41,16 @@
     testid="campaign-status"
     dest="campaignStatus"
     ping="hud:campaign-status"
+    feedbackName="Campaign rules & turning points"
+    feedbackData={() => ({
+      turningPoints: campaign.turningPoints,
+      reliefGames,
+    })}
     label={`Active campaign effects: ${count}`}
     title="Active campaign effects"
     width="23rem"
     align="left"
     {onopen}
-    {@attach feedback("Campaign rules & turning points", () => ({
-      turningPoints: campaign.turningPoints,
-      reliefGames,
-    }))}
   >
     {#snippet counter()}
       <span class="badge-icon" aria-hidden="true">

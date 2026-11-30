@@ -6,7 +6,7 @@
   import { fade, fly } from "svelte/transition";
   import CardSpread from "./CardSpread.svelte";
   import { sortHand, sortInfection } from "./handOrder.ts";
-  import { HoverTip } from "./hoverTip.svelte.ts";
+  import { HoverTip } from "@stefan.inc/boardgame-engine/svelte";
   import RichText from "./RichText.svelte";
   import { storedInfectionLine, storedLabel, storedPlayerLine } from "./storedCards.ts";
 

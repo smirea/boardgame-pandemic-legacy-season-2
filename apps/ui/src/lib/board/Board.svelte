@@ -4,7 +4,7 @@
   import { Canvas } from "@threlte/core";
   import { untrack } from "svelte";
   import { NoToneMapping, PCFShadowMap, WebGLRenderer } from "three";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import ActionIcon from "#lib/hud/ActionIcon.svelte";
   import type { Rich } from "#lib/hud/rich.ts";
   import RichText from "#lib/hud/RichText.svelte";
@@ -42,7 +42,7 @@
     onerasemove?: (point: BoardPoint, radius: number) => void;
     oneraseend?: () => void;
     resetView?: number;
-    covered?: Covered[];
+    covered?: readonly Covered[];
     focus?: { city: CityId; x: number; y: number; glide?: number; zoom?: number } | null;
     /** Actions offered round a city, each starting one kind of action. */
     ring?: {

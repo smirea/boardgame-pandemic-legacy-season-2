@@ -1,3 +1,4 @@
+import { samplePolyline } from "@stefan.inc/boardgame-engine";
 import { edgeKey, routeCourse } from "@repo/game";
 import type { CityId, EdgeDef, LogEntry } from "@repo/game";
 import type { BoardPoint } from "./projection";
@@ -63,28 +64,12 @@ export const tripMs = (travel: Travel, distance: number) =>
 
 /** The pieces of a course, measured, so a point a given share of the way along can be found quickly. */
 export function along(course: BoardPoint[]) {
-  const lengths = [0];
-  for (let i = 1; i < course.length; i++)
-    lengths.push(
-      lengths[i - 1]! +
-        Math.hypot(course[i]!.x - course[i - 1]!.x, course[i]!.z - course[i - 1]!.z),
-    );
-  const total = lengths.at(-1)!;
+  const sampled = samplePolyline(course.map((point) => ({ x: point.x, y: point.z })));
   return {
-    total,
+    total: sampled.total,
     at(share: number): BoardPoint & { heading: number } {
-      const distance = Math.max(0, Math.min(1, share)) * total;
-      let i = 1;
-      while (i < course.length - 1 && lengths[i]! < distance) i++;
-      const a = course[i - 1]!;
-      const b = course[i]!;
-      const span = lengths[i]! - lengths[i - 1]!;
-      const t = span ? (distance - lengths[i - 1]!) / span : 0;
-      return {
-        x: a.x + (b.x - a.x) * t,
-        z: a.z + (b.z - a.z) * t,
-        heading: Math.atan2(-(b.z - a.z), b.x - a.x),
-      };
+      const point = sampled.at(share);
+      return { x: point.x, z: point.y, heading: point.heading };
     },
   };
 }

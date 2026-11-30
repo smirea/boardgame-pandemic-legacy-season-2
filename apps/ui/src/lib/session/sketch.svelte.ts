@@ -1,6 +1,14 @@
+import { PING_DURATION_MS, SketchStore } from "@stefan.inc/boardgame-engine";
+import type {
+  Point2D,
+  SketchMsg as EngineSketchMsg,
+  Stroke as EngineStroke,
+  UiPing,
+} from "@stefan.inc/boardgame-engine";
 import type { Point, SketchMsg, Stroke } from "./protocol";
 
-export const PING_DURATION_MS = 10_000;
+export { PING_DURATION_MS };
+export type { UiPing };
 
 export type MapPing = {
   id: string;
@@ -11,198 +19,137 @@ export type MapPing = {
   duration: number;
 };
 
-export type UiPing = {
-  id: string;
-  player: string;
-  targets: string[];
-  createdAt: number;
-  duration: number;
-};
+const to2D = (point: Point): Point2D => ({ x: point.x, y: point.z });
+const toPoint = (point: Point2D): Point => ({ x: point.x, z: point.y });
+const toEngineStroke = (stroke: Stroke): EngineStroke => ({
+  id: stroke.id,
+  points: stroke.points.map(to2D),
+});
+const toWireStroke = (stroke: EngineStroke): Stroke => ({
+  id: stroke.id,
+  points: stroke.points.map(toPoint),
+});
 
-/** A pen sends its new points this often, and an eraser what it left. Both feel live and neither floods the link. */
-const PEN_INTERVAL_MS = 33;
-const ERASE_INTERVAL_MS = 100;
+function toWireMsg(msg: EngineSketchMsg): SketchMsg | null {
+  switch (msg.t) {
+    case "stroke":
+      return { t: "stroke", player: msg.player, id: msg.id, points: msg.points.map(toPoint) };
+    case "strokes":
+      return { t: "strokes", player: msg.player, strokes: msg.strokes.map(toWireStroke) };
+    case "draw-clear":
+      return { t: "draw-clear" };
+    case "draw-ask":
+      return null;
+    case "ping":
+      return { t: "ping", id: msg.id, player: msg.player, x: msg.x, z: msg.y };
+    case "ui-ping":
+      return { t: "ui-ping", id: msg.id, player: msg.player, targets: [...msg.targets] };
+  }
+}
 
-/**
- * What the table draws on the map and points at, shared live. It is not game state: nothing here is saved, and a
- * browser that joins is sent what is on the map at that moment. A pen stroke travels as the points added to it, so
- * a long drawing costs no more to extend than a short one.
- */
+function toEngineMsg(msg: SketchMsg): EngineSketchMsg {
+  switch (msg.t) {
+    case "stroke":
+      return { t: "stroke", player: msg.player, id: msg.id, points: msg.points.map(to2D) };
+    case "strokes":
+      return { t: "strokes", player: msg.player, strokes: msg.strokes.map(toEngineStroke) };
+    case "draw-clear":
+      return { t: "draw-clear" };
+    case "ping":
+      return { t: "ping", id: msg.id, player: msg.player, x: msg.x, y: msg.z };
+    case "ui-ping":
+      return { t: "ui-ping", id: msg.id, player: msg.player, targets: msg.targets };
+  }
+}
+
 export class Sketch {
   drawings = $state.raw<Record<string, Stroke[]>>({});
   pings = $state.raw<MapPing[]>([]);
   uiPings = $state.raw<UiPing[]>([]);
 
-  readonly #self: string;
-  readonly #send: (msg: SketchMsg) => void;
-  readonly #onchange: () => void;
-  /** Points drawn here and not yet sent, by stroke. */
-  readonly #pen = new Map<string, Point[]>();
-  /** Players whose strokes an eraser here changed and whose new strokes are not yet sent. */
-  readonly #erased = new Set<string>();
-  #timer: ReturnType<typeof setTimeout> | null = null;
-  #lastSent = -Infinity;
-  #pingSeq = 0;
-  readonly #pingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #store: SketchStore;
+  readonly #unsub: () => void;
+  readonly #strokeCache = new WeakMap<readonly Point2D[], Point[]>();
 
-  /** `onchange` hears of every change to the strokes on the map, from here or from another browser. */
   constructor(self: string, send: (msg: SketchMsg) => void, onchange: () => void = () => {}) {
-    this.#self = self;
-    this.#send = send;
-    this.#onchange = onchange;
+    this.#store = new SketchStore({
+      self,
+      send: (msg) => {
+        const wire = toWireMsg(msg);
+        if (wire) send(wire);
+      },
+      onDrawingsChange: onchange,
+    });
+    this.#unsub = this.#store.subscribe((snap) => {
+      const mapped: Record<string, Stroke[]> = {};
+      for (const [player, strokes] of Object.entries(snap.drawings)) {
+        mapped[player] = strokes.map((stroke) => {
+          let pts = this.#strokeCache.get(stroke.points);
+          if (!pts) {
+            pts = stroke.points.map(toPoint);
+            this.#strokeCache.set(stroke.points, pts);
+          }
+          return { id: stroke.id, points: pts };
+        });
+      }
+      this.drawings = mapped;
+      this.pings = snap.pings.map((ping) => ({
+        id: ping.id,
+        player: ping.player,
+        x: ping.x,
+        z: ping.y,
+        createdAt: ping.createdAt,
+        duration: ping.duration,
+      }));
+      this.uiPings = [...snap.uiPings];
+    });
   }
 
-  #set(player: string, strokes: Stroke[]) {
-    const { [player]: _gone, ...rest } = this.drawings;
-    this.drawings = strokes.length ? { ...rest, [player]: strokes } : rest;
-    this.#onchange();
-  }
-
-  /** Puts back strokes kept from before a reload, before anyone has joined to be sent them. */
   restore(drawings: Record<string, Stroke[]>) {
-    this.drawings = drawings;
+    const engine: Record<string, EngineStroke[]> = {};
+    for (const [player, strokes] of Object.entries(drawings)) {
+      engine[player] = strokes.map(toEngineStroke);
+    }
+    this.#store.restore(engine);
   }
 
-  #extend(player: string, id: string, points: Point[]) {
-    const strokes = this.drawings[player] ?? [];
-    const index = strokes.findIndex((stroke) => stroke.id === id);
-    const next = strokes.slice();
-    if (index < 0) next.push({ id, points });
-    else next[index] = { id, points: [...strokes[index]!.points, ...points] };
-    this.#set(player, next);
-  }
-
-  #schedule(interval: number) {
-    if (this.#timer !== null) return;
-    this.#timer = setTimeout(
-      () => this.flush(),
-      Math.max(0, this.#lastSent + interval - performance.now()),
-    );
-  }
-
-  /** Sends whatever was drawn or erased here since the last send. */
   flush() {
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = null;
-    this.#lastSent = performance.now();
-    // An erase replaces a player's strokes whole, so it goes before any points drawn after it.
-    for (const player of this.#erased)
-      this.#send({ t: "strokes", player, strokes: this.drawings[player] ?? [] });
-    this.#erased.clear();
-    for (const [id, points] of this.#pen)
-      this.#send({ t: "stroke", player: this.#self, id, points });
-    this.#pen.clear();
+    this.#store.flush();
   }
 
-  /** Adds a point to this player's stroke `id`, starting it if it is new. */
   stroke(id: string, point: Point) {
-    this.#extend(this.#self, id, [point]);
-    this.#pen.set(id, [...(this.#pen.get(id) ?? []), point]);
-    this.#schedule(PEN_INTERVAL_MS);
+    this.#store.stroke(id, to2D(point));
   }
 
-  /** Puts `strokes` in place of a player's strokes, as an eraser does to whoever's lines it crosses. */
   redraw(player: string, strokes: Stroke[]) {
-    this.#set(player, strokes);
-    this.#erased.add(player);
-    this.#schedule(ERASE_INTERVAL_MS);
+    this.#store.redraw(player, strokes.map(toEngineStroke));
   }
 
-  /** Takes this player's strokes off the map and leaves everyone else's. */
   clearMine() {
-    this.#pen.clear();
-    if (!this.drawings[this.#self]) return;
-    this.redraw(this.#self, []);
-    this.flush();
+    this.#store.clearMine();
   }
 
   ping(point: Point) {
-    const msg = {
-      t: "ping" as const,
-      id: `${this.#self}-${Date.now()}-${++this.#pingSeq}`,
-      player: this.#self,
-      ...point,
-    };
-    this.receive(msg);
-    this.#send(msg);
+    this.#store.ping(to2D(point));
   }
 
   pingUi(targets: string[]) {
-    if (!targets.length) return;
-    const msg = {
-      t: "ui-ping" as const,
-      id: `${this.#self}-${Date.now()}-${++this.#pingSeq}`,
-      player: this.#self,
-      targets: targets.slice(0, 8),
-    };
-    this.receive(msg);
-    this.#send(msg);
+    this.#store.pingUi(targets);
   }
 
-  /** Takes in what another browser drew, erased or pointed at. */
   receive(msg: SketchMsg) {
-    if (msg.t === "stroke") this.#extend(msg.player, msg.id, msg.points);
-    else if (msg.t === "strokes") this.#set(msg.player, msg.strokes);
-    else if (msg.t === "draw-clear") {
-      this.#pen.clear();
-      this.#erased.clear();
-      this.drawings = {};
-      this.#onchange();
-    } else if (msg.t === "ui-ping") {
-      const primary = msg.targets[0];
-      const kept: UiPing[] = [];
-      for (const entry of this.uiPings) {
-        if (entry.player === msg.player && entry.targets[0] === primary) {
-          const old = this.#pingTimers.get(entry.id);
-          if (old !== undefined) clearTimeout(old);
-          this.#pingTimers.delete(entry.id);
-        } else {
-          kept.push(entry);
-        }
-      }
-      const ping: UiPing = {
-        id: msg.id,
-        player: msg.player,
-        targets: msg.targets,
-        createdAt: performance.now(),
-        duration: PING_DURATION_MS,
-      };
-      this.uiPings = [...kept, ping];
-      const timer = setTimeout(() => {
-        this.#pingTimers.delete(ping.id);
-        this.uiPings = this.uiPings.filter((entry) => entry.id !== ping.id);
-      }, PING_DURATION_MS + 80);
-      this.#pingTimers.set(ping.id, timer);
-    } else {
-      const ping = {
-        id: msg.id,
-        player: msg.player,
-        x: msg.x,
-        z: msg.z,
-        createdAt: performance.now(),
-      };
-      this.pings = [...this.pings, { ...ping, duration: PING_DURATION_MS }];
-      const timer = setTimeout(() => {
-        this.#pingTimers.delete(ping.id);
-        this.pings = this.pings.filter((entry) => entry.id !== ping.id);
-      }, PING_DURATION_MS + 80);
-      this.#pingTimers.set(ping.id, timer);
-    }
+    this.#store.receive(toEngineMsg(msg));
   }
 
-  /** Everything on the map now, for a browser that just joined. */
   whole(): SketchMsg[] {
-    this.flush();
-    return Object.entries(this.drawings).map(([player, strokes]) => ({
-      t: "strokes",
-      player,
-      strokes,
-    }));
+    return this.#store
+      .whole()
+      .map(toWireMsg)
+      .filter((msg): msg is SketchMsg => msg !== null);
   }
 
   dispose() {
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    for (const timer of this.#pingTimers.values()) clearTimeout(timer);
-    this.#pingTimers.clear();
+    this.#unsub();
+    this.#store.dispose();
   }
 }

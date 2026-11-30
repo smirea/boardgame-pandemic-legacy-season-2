@@ -22,7 +22,7 @@ import {
   sfxTravel,
 } from "./sfx.ts";
 import { campaignTone, TONES } from "./tones.ts";
-import { entriesSince } from "#lib/hud/logWatch.ts";
+import { entriesSince } from "@stefan.inc/boardgame-engine";
 
 const EPIDEMIC_STEPS = new Set(["epidemicDrawn", "epidemicInfect", "intensify"]);
 const INFECTING = new Set<Phase>(["setup.infect", "playing.infect"]);

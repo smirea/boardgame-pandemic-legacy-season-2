@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { CityId, Insights } from "@repo/game";
   import type { CitySpot, SpotTone } from "#lib/board/types.ts";
   import { fly } from "svelte/transition";
   import { cityColor } from "#lib/board/CityMarker.svelte";
   import Glyph from "#lib/board/Glyph.svelte";
   import { cityName } from "./labels.svelte.ts";
-  import TopTip from "./TopTip.svelte";
+  import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
 
   type Props = {
     infection: Insights["infection"];
@@ -93,10 +92,11 @@
   name="at-risk"
   testid="at-risk"
   ping="hud:at-risk"
+  feedbackName="Problematic cities"
+  feedbackData={() => ({ cities, chances })}
   label={`${cities.length} problematic cities: no supply cubes and a chance to be infected`}
   width={wide ? "31rem" : "20rem"}
   bind:open
-  {@attach feedback("Problematic cities", () => ({ cities, chances }))}
 >
   {#snippet counter()}
     <span class="risk" class:none={!cities.length} class:danger={incidents > 0}>

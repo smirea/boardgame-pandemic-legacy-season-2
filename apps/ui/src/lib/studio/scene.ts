@@ -54,7 +54,7 @@ export type GameUi = {
   steps: UiStep[];
   toasts: Announcement[];
   banner: { title: string; text: string } | null;
-  /** State kept by the panels inside the screen, by the name each registers under `keep` (`hud/viewState.ts`). */
+  /** State kept by the panels inside the screen, by the name each registers under `keepViewState`. */
   parts: Record<string, unknown>;
 };
 

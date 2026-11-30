@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { placeSeats } from "@stefan.inc/boardgame-engine";
+  import type { SeatCorner as Place } from "@stefan.inc/boardgame-engine";
+  import { downloadJson } from "@stefan.inc/boardgame-engine/browser";
+  import {
+    Announcements,
+    measurePanels,
+    provideCovers,
+    provideViewState,
+    Scrim,
+    UiPings,
+  } from "@stefan.inc/boardgame-engine/svelte";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import {
     actionMenu,
@@ -36,7 +47,6 @@
   import type { StoryScene } from "#lib/story/script.ts";
   import StoryArchive from "#lib/story/StoryArchive.svelte";
   import ActionPanel from "./ActionPanel.svelte";
-  import Announcements from "./Announcements.svelte";
   import { createAnnouncements } from "./announcements.svelte.ts";
   import CardPick from "./CardPick.svelte";
   import { createBoardView } from "./boardView.svelte.ts";
@@ -44,10 +54,7 @@
   import { MapTools } from "./mapTools.svelte.ts";
   import { flyToStorage } from "./storageFlight.ts";
   import { createGameKeys } from "./gameKeys.ts";
-  import { measurePanels } from "./panels.svelte.ts";
   import Corner from "./Corner.svelte";
-  import { placeSeats } from "./seats.ts";
-  import type { Place } from "./seats.ts";
   import Dock from "./Dock.svelte";
   import EpidemicSequence from "./EpidemicSequence.svelte";
   import CardFlights from "./CardFlights.svelte";
@@ -77,8 +84,6 @@
   import Hotkeys from "./Hotkeys.svelte";
   import Objectives from "./Objectives.svelte";
   import ScannerDialog from "./ScannerDialog.svelte";
-  import Scrim from "./Scrim.svelte";
-  import { provideCovers } from "./covers.ts";
   import ScarChoice from "./ScarChoice.svelte";
   import ScarVote from "./ScarVote.svelte";
   import Replacement from "./Replacement.svelte";
@@ -90,9 +95,7 @@
   import RevealShow from "./RevealShow.svelte";
   import PlayerCard from "./PlayerCard.svelte";
   import type { CityCardCopies } from "./PlayerCard.svelte";
-  import UiPings from "./UiPings.svelte";
   import { playerColor, playerName } from "./uiPing.ts";
-  import { provideViewState } from "./viewState.ts";
   import { tableVoters, waitingOn } from "./voters.ts";
   import type { GameUi } from "#lib/studio/scene.ts";
 
@@ -203,13 +206,7 @@
     });
   });
   function exportCampaignSave() {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob([session.exportSave()], { type: "application/json" }),
-    );
-    link.download = `campaign-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadJson(`campaign-${new Date().toISOString().slice(0, 10)}.json`, session.exportSave());
   }
   function closeStory() {
     storyOpen = false;
@@ -375,13 +372,21 @@
     get rightColumn() {
       return upkeepDock ?? rightColumn;
     },
-    get goals() {
-      return goals;
+    get extraPanels() {
+      return [goals];
+    },
+    get dock() {
+      return stage?.nextElementSibling instanceof HTMLElement &&
+        stage.nextElementSibling.classList.contains("dock-layer")
+        ? stage.nextElementSibling
+        : null;
     },
     // The Actions panel comes and goes with the turn's steps, and is one of the panels measured.
     get layout() {
       return [seatAt, listed, admin.deck, upkeepDock];
     },
+    isFirm: (panel) =>
+      panel.classList.contains("actions-slot") || panel.matches('[data-testid="upkeep"]'),
   });
   let resetView = $state(0);
 
@@ -1435,7 +1440,11 @@
       </aside>
     {/if}
 
-    <Announcements toasts={said.toasts} banner={said.banner} {spectator} />
+    <Announcements
+      toasts={said.toasts}
+      banner={said.banner}
+      showBanner={spectator || said.banner?.title !== "Epidemic"}
+    />
 
     {#if nextUp && !said.banner}
       {#key nextUp.key}
@@ -1616,8 +1625,8 @@
     {:else if snap.phase === "upkeep"}
       <Scrim
         label="Between games"
-        kind="upkeep"
         aside={upkeepAside}
+        asideMode="dock-right"
         modal={!upkeepAside}
         bind:element={upkeepScrim}
       >
@@ -1656,7 +1665,7 @@
     {/if}
 
     {#if scarOwed && game && !fate.playing}
-      <Scrim label="Choose a scar" kind="scar">
+      <Scrim label="Choose a scar" kind="elevated">
         <ScarChoice
           {world}
           seat={scarOwed.seat}
@@ -1669,13 +1678,13 @@
     {/if}
 
     {#if replacing && game && !fate.playing}
-      <Scrim label="Choose who steps in" kind="scar">
+      <Scrim label="Choose who steps in" kind="elevated">
         <Replacement {world} seat={replacing} {decides} canChoose={owns(replacing)} {send} />
       </Scrim>
     {/if}
 
     {#if scarVoting && game && !fate.playing}
-      <Scrim label="Vote for who takes the scar" kind="scar">
+      <Scrim label="Vote for who takes the scar" kind="elevated">
         <ScarVote {world} vote={scarVoting} player={session.player} {spectator} {send} />
       </Scrim>
     {/if}
@@ -1683,13 +1692,13 @@
     {@render children?.()}
 
     {#if boxOpen}
-      <Scrim label="The box" kind="box" rise clickaway onclose={() => (boxOpen = false)}>
+      <Scrim label="The box" kind="high" rise clickaway onclose={() => (boxOpen = false)}>
         <LegacyBox {campaign} onclose={() => (boxOpen = false)} />
       </Scrim>
     {/if}
 
     {#if deckOpen}
-      <Scrim label="The Legacy deck" kind="box" rise clickaway onclose={() => (deckOpen = false)}>
+      <Scrim label="The Legacy deck" kind="high" rise clickaway onclose={() => (deckOpen = false)}>
         <LegacyDeck {campaign} onclose={() => (deckOpen = false)} />
       </Scrim>
     {/if}
@@ -1706,7 +1715,7 @@
         : undefined}
       {@const closeScanner = () =>
         monitorOptions ? void choosing.step({ t: "closeChooser" }) : void (scannerOpen = false)}
-      <Scrim label="Frequency Scanner" kind="box" rise clickaway onclose={closeScanner}>
+      <Scrim label="Frequency Scanner" kind="high" rise clickaway onclose={closeScanner}>
         <ScannerDialog
           {campaign}
           legal={legalFrequencies}
@@ -1729,7 +1738,7 @@
     {/if}
 
     {#if world.table.undoVote && game && !spectator}
-      <Scrim label="Shameful undo vote" kind="undo">
+      <Scrim label="Shameful undo vote" kind="top">
         <UndoVote {world} vote={world.table.undoVote} player={session.player} {send} />
       </Scrim>
     {/if}
@@ -1737,7 +1746,7 @@
     {#if hotkeysOpen}
       <Scrim
         label="Keyboard shortcuts"
-        kind="box"
+        kind="high"
         rise
         clickaway
         onclose={() => (hotkeysOpen = false)}
@@ -1747,7 +1756,7 @@
     {/if}
 
     {#if storyOpen}
-      <Scrim label="Campaign story log" kind="box" clickaway onclose={closeStory}>
+      <Scrim label="Campaign story log" kind="high" clickaway onclose={closeStory}>
         <StoryArchive {campaign} initialScene={storyInitial} onclose={closeStory} />
       </Scrim>
     {/if}

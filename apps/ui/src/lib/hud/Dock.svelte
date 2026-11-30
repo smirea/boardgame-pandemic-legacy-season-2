@@ -31,13 +31,12 @@
     cardName,
   } from "./labels.svelte.ts";
   import { lockdownOffers } from "./ways.ts";
-  import { deal } from "./deal.ts";
+  import { dealCard as deal, keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import { sortHand } from "./handOrder.ts";
   import VoteButton from "./VoteButton.svelte";
   import { tableVoters, waitingOn } from "./voters.ts";
   import PlayerCard, { HAND_CARD_SIZE } from "./PlayerCard.svelte";
   import Portrait from "./Portrait.svelte";
-  import { keep } from "./viewState.ts";
 
   type Props = {
     snap: PublicState;

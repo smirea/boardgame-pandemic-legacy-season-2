@@ -12,7 +12,7 @@
   import LegacyCard from "#lib/cards/LegacyCard.svelte";
   import Crate from "#lib/hud/Crate.svelte";
   import DossierDoor from "#lib/hud/DossierDoor.svelte";
-  import { typing } from "#lib/keys.ts";
+  import { isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
   import { CAST } from "#lib/story/cast.ts";
   import {
     buildChronicle,

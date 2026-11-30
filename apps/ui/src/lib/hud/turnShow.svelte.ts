@@ -1,5 +1,5 @@
-import type { CardId, PlayerCard, SeatId, World } from "@repo/game";
-import { LogWatch } from "./logWatch.ts";
+import type { CardId, LogEntry, PlayerCard, SeatId, World } from "@repo/game";
+import { LogWatch } from "@stefan.inc/boardgame-engine";
 
 /** A drawn Player card turns face up beside the deck, rests there for everyone to read, then goes to its hand. */
 export const FLIP_MS = 420;
@@ -34,13 +34,13 @@ export class TurnShow {
   /** True while a card is still face up beside the deck, when the next draw waits. */
   readonly busy = $derived(this.reveals.some((reveal) => reveal.stage === "shown"));
 
-  private log = new LogWatch();
+  private log = new LogWatch<LogEntry>();
   private step: string | null = null;
   private timers = new Set<ReturnType<typeof setTimeout>>();
 
   /** Takes in the newest state. `live` is false for a jump that nobody lived through, which only catches up. */
   observe(world: World, live: boolean) {
-    const fresh = this.log.take(world.game, live);
+    const fresh = this.log.take(world.game?.log, live);
     const step = world.game?.pending[0]?.t ?? null;
     const started = this.step === "epidemicDrawn" && step === "epidemicInfect";
     this.step = step;

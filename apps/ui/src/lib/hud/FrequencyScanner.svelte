@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { feedback } from "@stefan.inc/feedback-engine/svelte";
+  import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
   import { pack } from "@repo/game";
   import type { Campaign } from "@repo/game";
   import { untrack } from "svelte";
   import { fly } from "svelte/transition";
   import LegacyCard from "#lib/cards/LegacyCard.svelte";
-  import TopTip from "./TopTip.svelte";
 
   type Props = {
     campaign: Campaign;
@@ -16,7 +15,7 @@
 
   let { campaign, canMonitor = false, monitorReason = null, onopen }: Props = $props();
 
-  let buttonEl = $state<HTMLElement>();
+  let buttonEl = $state<HTMLElement | null>(null);
 
   const scannerCard = pack.legacyDeck.find((card) => card.kind === "scanner")!;
   const total = pack.frequencies.length;
@@ -42,15 +41,16 @@
   testid="frequency-scanner"
   dest="scanner"
   ping="hud:scanner"
+  feedbackName="Frequency Scanner"
+  feedbackData={() => ({
+    used: campaign.frequenciesUsed.length,
+    remaining,
+    canMonitor,
+  })}
   label={`Frequency Scanner: ${remaining} of ${total} frequencies unscratched`}
   frame
   onopen={() => onopen?.()}
   bind:element={buttonEl}
-  {@attach feedback("Frequency Scanner", () => ({
-    used: campaign.frequenciesUsed.length,
-    remaining,
-    canMonitor,
-  }))}
 >
   {#snippet counter()}
     <span class="dial-icon" class:ready={canMonitor} aria-hidden="true">

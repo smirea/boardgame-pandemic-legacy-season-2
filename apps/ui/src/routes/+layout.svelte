@@ -1,9 +1,8 @@
 <script lang="ts">
+  import { bindWindowActivity, blockAutofill, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import favicon from "#lib/assets/favicon.svg";
   import { startFeedback } from "#lib/feedback.ts";
-  import { typing } from "#lib/keys.ts";
-  import { blockAutofill } from "#lib/noAutofill.ts";
   import { originals } from "#lib/scans.svelte.ts";
   import { onMount } from "svelte";
   import "./layout.css";
@@ -19,6 +18,7 @@
     },
   });
 
+  onMount(bindWindowActivity);
   onMount(blockAutofill);
   onMount(startFeedback);
 

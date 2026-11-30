@@ -8,7 +8,7 @@
   import { figureUrl, jobFigure, UNKNOWN_FIGURE } from "#lib/characters/figures.ts";
   import type { FigureKey } from "#lib/characters/personas.ts";
   import { characterVoice } from "#lib/characters/voice.svelte.ts";
-  import { keep } from "../viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import Exposure, { shownTrack } from "./Exposure.svelte";
   import Faces from "./Faces.svelte";
   import HavenChip from "./HavenChip.svelte";

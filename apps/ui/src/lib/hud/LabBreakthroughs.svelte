@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { breakthrough, LABS, pack } from "@repo/game";
   import type { CityId, World } from "@repo/game";
   import type { CitySpot } from "#lib/board/types.ts";
   import { cityName } from "./labels.svelte.ts";
   import RichText from "./RichText.svelte";
-  import TopTip from "./TopTip.svelte";
+  import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
 
   type BreakthroughLabId = keyof typeof LABS;
   type LabId = BreakthroughLabId | "pearl";
@@ -240,19 +239,20 @@
   testid="lab-breakthroughs"
   dest="labs"
   ping="hud:labs"
-  label={counterLabel}
-  title="Lab breakthroughs"
-  width="24rem"
-  align="left"
-  bind:open
-  {@attach feedback("Lab breakthroughs", () => ({
+  feedbackName="Lab breakthroughs"
+  feedbackData={() => ({
     discovered: labs.filter((lab) => lab.discovered).map((lab) => lab.id),
     undiscovered: labs.filter((lab) => !lab.discovered).map((lab) => lab.id),
     hovered,
     ...(pearlDiscovered && hasCarrier
       ? { pearlDosesLeft: dosesLeft, pearlCarrier: carrierName }
       : {}),
-  }))}
+  })}
+  label={counterLabel}
+  title="Lab breakthroughs"
+  width="24rem"
+  align="left"
+  bind:open
 >
   {#snippet counter()}
     <span class="labs-strip">

@@ -27,7 +27,8 @@
   import { cubicInOut } from "svelte/easing";
   import { Spring, Tween } from "svelte/motion";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
+  import { Pop3D as Pop } from "@stefan.inc/boardgame-engine/threlte";
   import type { Part } from "./hints";
   import { DISC_REACH, NAME_SIZE } from "./labels";
   import type { Placement } from "./labels";
@@ -39,7 +40,6 @@
     shelterGeometry,
   } from "./models.svelte";
   import Beacon from "#lib/Beacon.svelte";
-  import Pop from "./Pop.svelte";
   import { fonts, printDisc, printDiscGlow, printName, printSticker } from "./print.svelte";
   import type { DiscTone, PrintedKind } from "./print.svelte";
   import Printed from "./Printed.svelte";

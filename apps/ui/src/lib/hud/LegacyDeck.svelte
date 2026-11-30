@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CloseButton from "./CloseButton.svelte";
+  import { CloseButton } from "@stefan.inc/boardgame-engine/svelte";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack, sealKey } from "@repo/game";
   import type { Campaign, LegacyCardDef } from "@repo/game";

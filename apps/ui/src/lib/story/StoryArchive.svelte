@@ -1,6 +1,5 @@
 <script lang="ts">
-  import CloseButton from "#lib/hud/CloseButton.svelte";
-  import { useCovers } from "#lib/hud/covers.ts";
+  import { CloseButton, useCovers } from "@stefan.inc/boardgame-engine/svelte";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Campaign } from "@repo/game";
   import { CAST } from "./cast.ts";

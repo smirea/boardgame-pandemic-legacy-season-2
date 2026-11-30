@@ -1,4 +1,4 @@
-import type { FeedbackEngine } from "@stefan.inc/feedback-engine/svelte";
+import type { FeedbackEngine } from "@stefan.inc/boardgame-engine/feedback";
 import { MONTHS } from "./hud/labels.svelte.ts";
 
 let engine: Promise<FeedbackEngine> | undefined;
@@ -35,36 +35,38 @@ function gameSetup(): Record<string, string> {
  * recording at the moment of the capture, in the formats the Menu's import and `/replay` open.
  */
 export function startFeedback(): () => void {
-  const started = import("@stefan.inc/feedback-engine/svelte").then(({ setupFeedbackEngine }) => {
-    const feedback = setupFeedbackEngine({
-      app: "Pandemic Legacy S2",
-      pinned: ["ProcrastiMate"],
-      procrastimate: { projects: ["a/bg-pandemic-2"] },
-      metadata: gameSetup,
-      files: [
-        { name: "save.json", data: () => window.DEBUG?.getSave() },
-        { name: "recording.json", data: () => window.DEBUG?.fetchRecord() },
-      ],
-    });
-    feedback.context("Connection", () => window.DEBUG?.connection() ?? null);
-    feedback.context("Game", () => {
-      const state = window.DEBUG?.getState();
-      if (!state) return null;
-      const { campaign, game } = state.world;
-      return {
-        phase: state.phase,
-        month: campaign.month,
-        attempt: campaign.attempt,
-        turn: game?.turn,
-        active: game?.active,
-        actionsLeft: game?.actionsLeft,
-        epidemics: game?.epidemics,
-        incidents: game?.incidents,
-        pending: game?.pending.map((decision) => decision.t),
-      };
-    });
-    return feedback;
-  });
+  const started = import("@stefan.inc/boardgame-engine/feedback").then(
+    ({ setupTabletopFeedback }) => {
+      const feedback = setupTabletopFeedback({
+        app: "Pandemic Legacy S2",
+        pinned: ["ProcrastiMate"],
+        procrastimate: { projects: ["a/bg-pandemic-2"] },
+        metadata: gameSetup,
+        files: [
+          { name: "save.json", data: () => window.DEBUG?.getSave() },
+          { name: "recording.json", data: () => window.DEBUG?.fetchRecord() },
+        ],
+      });
+      feedback.context("Connection", () => window.DEBUG?.connection() ?? null);
+      feedback.context("Game", () => {
+        const state = window.DEBUG?.getState();
+        if (!state) return null;
+        const { campaign, game } = state.world;
+        return {
+          phase: state.phase,
+          month: campaign.month,
+          attempt: campaign.attempt,
+          turn: game?.turn,
+          active: game?.active,
+          actionsLeft: game?.actionsLeft,
+          epidemics: game?.epidemics,
+          incidents: game?.incidents,
+          pending: game?.pending.map((decision) => decision.t),
+        };
+      });
+      return feedback;
+    },
+  );
   engine = started;
   return () => {
     if (engine === started) engine = undefined;

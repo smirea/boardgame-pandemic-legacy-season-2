@@ -9,16 +9,15 @@
   import { sfxCardFlip } from "#lib/audio/sfx.ts";
   import type { CitySpot, FxKind } from "#lib/board/types.ts";
   import LegacyCard from "#lib/cards/LegacyCard.svelte";
-  import { onButton, typing } from "#lib/keys.ts";
+  import { isOnButton as onButton, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
+  import { CloseButton, keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import { LS } from "#lib/storage.ts";
   import { CAST, type SpeakerId } from "#lib/story/cast.ts";
   import { STORY_SCENES } from "#lib/story/script.ts";
   import { voicePlayer } from "#lib/story/voice.svelte.ts";
   import { buildFinaleData } from "./campaignEnd.ts";
-  import CloseButton from "./CloseButton.svelte";
   import FinaleTally from "./FinaleTally.svelte";
   import Portrait from "./Portrait.svelte";
-  import { keep } from "./viewState.ts";
 
   export type FinaleStage = "story" | "tally" | "epilogue";
   type KeepsakeTab = "year" | "crew" | "cards";

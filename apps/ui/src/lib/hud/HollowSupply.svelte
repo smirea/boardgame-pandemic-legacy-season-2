@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { feedback } from "@stefan.inc/feedback-engine/svelte";
+  import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
   import { pack } from "@repo/game";
   import type { CityId, World } from "@repo/game";
   import { fly } from "svelte/transition";
@@ -8,7 +8,6 @@
   import { HOLLOW_COLOR } from "./rich.ts";
   import type { Rich } from "./rich.ts";
   import RichText from "./RichText.svelte";
-  import TopTip from "./TopTip.svelte";
 
   type Props = {
     world: World;
@@ -64,10 +63,11 @@
   testid="hollow-supply"
   dest="hollow"
   ping="hud:hollow"
+  feedbackName="Hollow Men supply"
+  feedbackData={() => ({ left, placed, lethal })}
   label={`Hollow Men supply: ${left} of ${total} figures left`}
   title={`Hollow Men, ${left} of ${total} left`}
   bind:open
-  {@attach feedback("Hollow Men supply", () => ({ left, placed, lethal }))}
 >
   {#snippet counter()}
     <span class="hollow" class:low class:danger>

@@ -3,7 +3,7 @@
   import { rulebook } from "@repo/game";
   import type { Campaign } from "@repo/game";
   import { highlight, searchRulebook, searchWords } from "./rulebookSearch.ts";
-  import { keep } from "./viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
 
   type Props = { campaign: Campaign };
 
@@ -37,7 +37,7 @@
 </script>
 
 {#snippet lit(text: string)}
-  {#each highlight(text, words) as part, index (index)}{#if part.lit}<mark>{part.text}</mark
+  {#each highlight(text, words) as part, index (index)}{#if part.matched}<mark>{part.text}</mark
       >{:else}{part.text}{/if}{/each}
 {/snippet}
 

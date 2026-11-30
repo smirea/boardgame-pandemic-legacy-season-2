@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { groundCity, nearestGround, pack } from "@repo/game";
 import type { CityId, RegionId } from "@repo/game";
-import { DEFAULT_TILT, fitBoard, screenOf } from "./fit";
+import { DEFAULT_TILT, fitBoard, screenOf } from "@stefan.inc/boardgame-engine/three";
 import { DISC_REACH, layoutLabels } from "./labels";
 import { FRAME } from "./projection";
 import type { BoardBounds, BoardPoint } from "./projection";

@@ -8,7 +8,7 @@
   import PlayerCard from "./PlayerCard.svelte";
   import { cardShopOf } from "./upkeepShop.ts";
   import type { CardUpgradeKind, CardUpgradeOffer, UpkeepCardEntry } from "./upkeepShop.ts";
-  import { keep } from "./viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
 
   type Props = {
     world: World;

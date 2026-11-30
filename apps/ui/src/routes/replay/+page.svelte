@@ -16,7 +16,7 @@
   } from "#lib/replay/replay.svelte.ts";
   import Transport, { SPEEDS } from "#lib/replay/Transport.svelte";
   import { hushVoices } from "#lib/characters/voice.svelte.ts";
-  import { typing } from "#lib/keys.ts";
+  import { isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
   import { LS } from "#lib/storage.ts";
   import { onDestroy } from "svelte";
 

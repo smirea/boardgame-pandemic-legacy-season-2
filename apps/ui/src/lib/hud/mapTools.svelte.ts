@@ -1,178 +1,114 @@
-import { eraseStrokesAlong } from "#lib/board/erase.ts";
+import type { Point2D, Stroke as EngineStroke } from "@stefan.inc/boardgame-engine";
+import type { PingHit } from "@stefan.inc/boardgame-engine/browser";
+import { MapTools as EngineMapTools } from "@stefan.inc/boardgame-engine/svelte";
 import type { BoardPoint } from "#lib/board/projection.ts";
-import type { CursorTool } from "#lib/board/types.ts";
 import type { SessionView } from "#lib/session/session.svelte.ts";
-import { untrack } from "svelte";
-import { targetsAt } from "./uiPing.ts";
-import type { PingHit } from "./uiPing.ts";
 
-/** A pen point nearer the last one than this adds nothing a stroke would show. */
-const PEN_STEP = 0.35;
+const to2D = (point: BoardPoint): Point2D => ({ x: point.x, y: point.z });
+const toBoard = (point: Point2D): BoardPoint => ({ x: point.x, z: point.y });
 
-/**
- * The pen, the eraser and the ping a player uses on the map and UI. It turns pointer input on the board into strokes on
- * the session, which shares them with the table. Create it while a component is being set up: it keeps effects.
- */
 export class MapTools {
-  penHeld = $state(false);
-  #eraserOn = $state(false);
-  readonly #sessionNow: () => SessionView;
-  readonly #enabled: () => boolean;
-  /** Where the pointer is on the board now, when the board can tell. */
-  readonly #pointerNow: (client?: { x: number; y: number } | null) => BoardPoint | null;
-  #lastPoint: BoardPoint | null = null;
-  #client: { x: number; y: number } | null = null;
-  #stroke: { id: string; last: BoardPoint } | null = null;
-  #strokeSeq = 0;
-  #erasedAt: BoardPoint | null = null;
-
-  readonly hasDrawings = $derived.by(() =>
-    Object.values(this.#session.drawings).some((strokes) => strokes.length > 0),
-  );
-  readonly hasOwnDrawings = $derived(
-    (this.#session.drawings[this.#session.player]?.length ?? 0) > 0,
-  );
-  readonly tool = $derived.by((): CursorTool | null =>
-    !this.#enabled()
-      ? null
-      : this.penHeld
-        ? "pen"
-        : this.#eraserOn && this.hasDrawings
-          ? "eraser"
-          : null,
-  );
+  readonly #inner: EngineMapTools;
 
   constructor(
-    session: () => SessionView,
+    sessionNow: () => SessionView,
     enabled: () => boolean,
     pointerNow: (client?: { x: number; y: number } | null) => BoardPoint | null,
   ) {
-    this.#sessionNow = session;
-    this.#enabled = enabled;
-    this.#pointerNow = pointerNow;
-    // With nothing left to erase, the eraser puts itself down.
-    $effect(() => {
-      if (!this.hasDrawings) this.#eraserOn = false;
+    this.#inner = new EngineMapTools({
+      sink: () => {
+        const session = sessionNow();
+        return {
+          get selfId() {
+            return session.player;
+          },
+          get drawings(): Readonly<Record<string, readonly EngineStroke[]>> {
+            return Object.fromEntries(
+              Object.entries(session.drawings).map(([owner, strokes]) => [
+                owner,
+                strokes.map((stroke) => ({ id: stroke.id, points: stroke.points.map(to2D) })),
+              ]),
+            );
+          },
+          pointer: (presence) =>
+            session.pointer(
+              presence
+                ? {
+                    x: presence.x,
+                    z: presence.y,
+                    ...(presence.tool ? { tool: presence.tool } : {}),
+                  }
+                : null,
+            ),
+          stroke: (id, point) => session.stroke(id, toBoard(point)),
+          redraw: (owner, strokes) =>
+            session.redraw(
+              owner,
+              strokes.map((stroke) => ({ id: stroke.id, points: stroke.points.map(toBoard) })),
+            ),
+          clearMyDrawings: () => session.clearMyDrawings(),
+          ping: (point) => session.ping(toBoard(point)),
+          pingUi: (targets) => session.pingUi([...targets]),
+        };
+      },
+      enabled,
+      pointerToBoard: (client) => {
+        const point = pointerNow(client);
+        return point ? to2D(point) : null;
+      },
     });
-    // Picking a tool up or putting it down shows on everyone's screen at once, before the pointer next moves.
-    $effect(() => {
-      const tool = this.tool;
-      untrack(() => {
-        const point = this.where();
-        if (point) this.#session.pointer(tool ? { ...point, tool } : point);
-      });
-    });
   }
 
-  get #session() {
-    return this.#sessionNow();
+  get penHeld() {
+    return this.#inner.penHeld;
   }
 
-  /** Where the pointer is on the board, or was when it last moved over it. */
-  where() {
-    return this.#pointerNow() ?? this.#lastPoint;
+  get hasDrawings() {
+    return this.#inner.hasDrawings;
   }
 
-  #nextId = () => `${Date.now()}-${++this.#strokeSeq}`;
+  get hasOwnDrawings() {
+    return this.#inner.hasOwnDrawings;
+  }
+
+  get tool() {
+    return this.#inner.tool;
+  }
+
+  where(): BoardPoint | null {
+    const point = this.#inner.where();
+    return point ? toBoard(point) : null;
+  }
 
   pointer(point: BoardPoint | null) {
-    this.#lastPoint = point;
-    const tool = this.tool;
-    this.#session.pointer(point && tool ? { ...point, tool } : point);
+    this.#inner.pointer(point ? to2D(point) : null);
   }
 
   holdPen() {
-    this.#eraserOn = false;
-    this.penHeld = true;
-    this.#stroke = null;
+    this.#inner.holdPen();
   }
 
   releasePen() {
-    this.drawEnd();
-    this.penHeld = false;
+    this.#inner.releasePen();
   }
 
   toggleEraser() {
-    this.#eraserOn = !this.#eraserOn;
+    this.#inner.toggleEraser();
   }
 
-  /** Puts the eraser down. True when it was up. */
   dropEraser() {
-    const held = this.#eraserOn;
-    this.#eraserOn = false;
-    return held;
+    return this.#inner.dropEraser();
   }
 
-  drawStart = (point: BoardPoint) => {
-    if (!this.penHeld || !this.#enabled()) return;
-    this.#stroke = { id: this.#nextId(), last: point };
-    this.#session.stroke(this.#stroke.id, point);
-  };
-
-  drawMove = (point: BoardPoint) => {
-    const stroke = this.#stroke;
-    if (!this.penHeld || !stroke || !this.#enabled()) return;
-    if (Math.hypot(point.x - stroke.last.x, point.z - stroke.last.z) < PEN_STEP) return;
-    stroke.last = point;
-    this.#session.stroke(stroke.id, point);
-  };
-
-  drawEnd = () => {
-    this.#stroke = null;
-  };
-
-  #erase(point: BoardPoint, radius: number) {
-    if (!this.#enabled()) return;
-    for (const [owner, strokes] of Object.entries(this.#session.drawings)) {
-      const result = eraseStrokesAlong(strokes, this.#erasedAt, point, radius, this.#nextId);
-      if (result.changed) this.#session.redraw(owner, result.strokes);
-    }
-    this.#erasedAt = point;
-  }
-
-  eraseStart = (point: BoardPoint, radius: number) => {
-    this.#erasedAt = null;
-    this.#erase(point, radius);
-  };
-
-  eraseMove = (point: BoardPoint, radius: number) => this.#erase(point, radius);
-
-  eraseEnd = () => {
-    this.#erasedAt = null;
-  };
-
-  clear = () => {
-    this.#stroke = null;
-    this.#erasedAt = null;
-    this.#session.clearMyDrawings();
-  };
-
-  trackPointer = (event: PointerEvent) => {
-    this.#client = { x: event.clientX, y: event.clientY };
-  };
-
-  pingTarget(): PingHit {
-    if (!this.#enabled()) return { kind: "none" };
-    if (this.#client) return targetsAt(this.#client.x, this.#client.y);
-    return this.where() ? { kind: "board" } : { kind: "none" };
-  }
-
-  ping(hit = this.pingTarget()) {
-    if (hit.kind === "ui") {
-      this.#session.pingUi(hit.targets);
-      return;
-    }
-    if (hit.kind === "board") {
-      const point = this.#pointerNow(this.#client) ?? this.#lastPoint;
-      if (point) this.#session.ping(point);
-    }
-  }
-
-  /** The window lost focus mid-stroke: the keys that were held will not be seen released. */
-  letGo() {
-    this.drawEnd();
-    this.eraseEnd();
-    this.penHeld = false;
-    this.#client = null;
-  }
+  drawStart = (point: BoardPoint) => this.#inner.drawStart(to2D(point));
+  drawMove = (point: BoardPoint) => this.#inner.drawMove(to2D(point));
+  drawEnd = () => this.#inner.drawEnd();
+  eraseStart = (point: BoardPoint, radius: number) => this.#inner.eraseStart(to2D(point), radius);
+  eraseMove = (point: BoardPoint, radius: number) => this.#inner.eraseMove(to2D(point), radius);
+  eraseEnd = () => this.#inner.eraseEnd();
+  clear = () => this.#inner.clear();
+  trackPointer = (event: PointerEvent) => this.#inner.trackPointer(event);
+  pingTarget = (): PingHit => this.#inner.pingTarget();
+  ping = (hit?: PingHit) => this.#inner.ping(hit);
+  letGo = () => this.#inner.letGo();
 }

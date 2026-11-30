@@ -22,7 +22,7 @@
     sharedCost,
   } from "./labels.svelte.ts";
   import RichText from "./RichText.svelte";
-  import { keep } from "./viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import { lockdownOffers, ways } from "./ways.ts";
 
   type Props = {

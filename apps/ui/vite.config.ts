@@ -1,6 +1,7 @@
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
+import { boardgameFeedback } from "@stefan.inc/boardgame-engine/vite";
 import { feedbackEngine } from "@stefan.inc/feedback-engine/vite";
 import env from "../../packages/shared/src/env.ts";
 import { defineConfig } from "vite";
@@ -11,7 +12,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     tailwindcss(),
     sveltekit({
-      preprocess: [feedbackEngine()],
+      preprocess: [boardgameFeedback(), feedbackEngine()],
       adapter: adapter({
         fallback: "index.html",
       }),

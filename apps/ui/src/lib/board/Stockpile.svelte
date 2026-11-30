@@ -4,7 +4,7 @@
   import type { IntersectionEvent } from "@threlte/extras";
   import { HTML } from "@threlte/extras";
   import { cubeGeometries, cubeMaterials } from "./models.svelte";
-  import Pop from "./Pop.svelte";
+  import { Pop3D as Pop } from "@stefan.inc/boardgame-engine/threlte";
   import { fonts, printBerth, printTitle } from "./print.svelte";
   import Printed from "./Printed.svelte";
   import { LAND_HEIGHT } from "./projection";

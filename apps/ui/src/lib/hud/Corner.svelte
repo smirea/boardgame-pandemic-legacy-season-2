@@ -4,8 +4,9 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack, SEAT_IDS } from "@repo/game";
   import type { SeatId, World } from "@repo/game";
-  import { inkOn } from "#lib/color.ts";
-  import Bubble from "#lib/replay/Bubble.svelte";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
+  import type { SeatCorner as Place } from "@stefan.inc/boardgame-engine";
+  import { dealCard as deal, ReplayBubble as Bubble } from "@stefan.inc/boardgame-engine/svelte";
   import type { SaidNote } from "#lib/replay/replay.svelte.ts";
   import { flip } from "svelte/animate";
   import { cubicIn, cubicOut } from "svelte/easing";
@@ -14,7 +15,6 @@
   import CardIcon from "#lib/cards/CardIcon.svelte";
   import { CUBE_FLIGHTS } from "./cubeFlights.svelte.ts";
   import type { CubeFlights } from "./cubeFlights.svelte.ts";
-  import { deal } from "./deal.ts";
   import { handGroups } from "./handGroups.ts";
   import { sortHand } from "./handOrder.ts";
   import { cardName } from "./labels.svelte.ts";
@@ -23,7 +23,6 @@
   import MiniSheet from "./characters/MiniSheet.svelte";
   import type { CubeControl } from "./characters/SupplyCubes.svelte";
   import RichText from "./RichText.svelte";
-  import type { Place } from "./seats.ts";
   import { turnSteps } from "./turn.ts";
 
   // Supply cubes flying off this seat's card and onto it, which it shows as they were until each one goes.

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import CloseButton from "#lib/hud/CloseButton.svelte";
+  import { CloseButton } from "@stefan.inc/boardgame-engine/svelte";
   import Crash from "#lib/hud/Crash.svelte";
   import Game from "#lib/hud/Game.svelte";
   import type { FinaleStage } from "#lib/hud/CampaignEnd.svelte";

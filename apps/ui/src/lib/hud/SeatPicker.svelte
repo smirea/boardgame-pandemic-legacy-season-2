@@ -2,7 +2,7 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { SeatId } from "@repo/game";
   import { fly } from "svelte/transition";
-  import type { Place } from "./seats.ts";
+  import type { SeatCorner as Place } from "@stefan.inc/boardgame-engine";
 
   type Open = { seat: SeatId; place: Place; name: string; color: string };
   type Arrow = Open & { d: string; head: string };

@@ -13,7 +13,7 @@
   import UpkeepCardShop from "./UpkeepCardShop.svelte";
   import { purchaseName, purchaseTarget, shopOf, upkeepResources } from "./upkeepShop.ts";
   import type { SectionId, ShopTarget, UpkeepResource } from "./upkeepShop.ts";
-  import { keep } from "./viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import VoteButton from "./VoteButton.svelte";
   import { tableVoters, waitingOn } from "./voters.ts";
 

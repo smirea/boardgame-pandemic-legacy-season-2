@@ -13,10 +13,10 @@
   } from "@repo/game";
   import { fade, fly } from "svelte/transition";
   import { CITY_COLOR, cityColor } from "#lib/board/CityMarker.svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
+  import { HoverTip } from "@stefan.inc/boardgame-engine/svelte";
   import CardSpread from "./CardSpread.svelte";
   import { sortHand, sortInfection } from "./handOrder.ts";
-  import { HoverTip } from "./hoverTip.svelte.ts";
   import { cardName, cityName } from "./labels.svelte.ts";
   import { cardColor, GLYPH, KIND_COLOR } from "./PlayerCard.svelte";
   import { HOLLOW_COLOR } from "./rich.ts";

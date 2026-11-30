@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadJson } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { scenarios } from "@repo/game";
   import { scale } from "svelte/transition";
@@ -42,11 +43,7 @@
     onclose();
     const record = await fetchRecord();
     if (!record) return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([record], { type: "application/json" }));
-    link.download = `recording-${(JSON.parse(record) as { id: string }).id}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadJson(`recording-${(JSON.parse(record) as { id: string }).id}.json`, record);
   }
 
   const replayUrl = (game?: string) =>
@@ -76,11 +73,7 @@
 
   let fileInput = $state<HTMLInputElement>();
   function download() {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([session.exportSave()], { type: "application/json" }));
-    link.download = `campaign-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadJson(`campaign-${new Date().toISOString().slice(0, 10)}.json`, session.exportSave());
   }
 </script>
 

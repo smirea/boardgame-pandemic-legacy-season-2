@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { modalOpen } from "#lib/keys.ts";
+  import { reconciler } from "@stefan.inc/boardgame-engine";
+  import type { DrawingLayer, Point2D } from "@stefan.inc/boardgame-engine";
+  import { isModalOpen as modalOpen, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
+  import { DEFAULT_TILT, fitBoard, focusBoard, screenOf } from "@stefan.inc/boardgame-engine/three";
+  import {
+    Drawings3D,
+    MapPing3D,
+    RemoteCursor3D,
+    restWhenStill,
+    Ring3D,
+  } from "@stefan.inc/boardgame-engine/threlte";
   import { edgeKey, groundCity, nearestGround, pack } from "@repo/game";
   import type { CityId } from "@repo/game";
   import { T, useThrelte } from "@threlte/core";
@@ -20,14 +30,10 @@
   import type { PerspectiveCamera } from "three";
   import type { OrbitControls as OrbitControlsImpl } from "three/examples/jsm/controls/OrbitControls.js";
   import { sfxPiece } from "#lib/audio/sfx.ts";
-  import { typing } from "#lib/keys.ts";
   import CityMarker from "./CityMarker.svelte";
-  import Drawings from "./Drawings.svelte";
   import Flags from "./Flags.svelte";
   import { FogMask } from "./chart";
   import { loadChart } from "./chartLoader";
-  import { DEFAULT_TILT, fitBoard, focusBoard, screenOf } from "./fit";
-  import { restWhenStill } from "./frameLoop";
   import Fog from "./Fog.svelte";
   import type { Part } from "./hints";
   import { DISC_REACH, layoutLabels, layoutNotes, NAME_SIZE, WEST_ANGLES } from "./labels";
@@ -40,17 +46,13 @@
   import Pawn from "./Pawn.svelte";
   import { fonts, nameWidth, noteSize } from "./print.svelte";
   import type { BoardBounds, BoardPoint } from "./projection";
-  import MapPing from "./MapPing.svelte";
   import Pulse from "./Pulse.svelte";
   import MapNote, { NOTE } from "./MapNote.svelte";
   import ReconBox from "./ReconBox.svelte";
   import { placeReconBoxes, reconBoxRem, reconPlanScale } from "./reconLayout";
   import type { ReconRect } from "./reconLayout";
-  import RemoteCursor from "./RemoteCursor.svelte";
-  import Ring from "./Ring.svelte";
   import Skull from "./Skull.svelte";
   import RouteTube from "./RouteTube.svelte";
-  import { reconciler } from "#lib/reconcile.ts";
   import { CITY_RADIUS, CITY_TOP } from "./routes";
   import Stockpile from "./Stockpile.svelte";
   import { CUBE, PILE, STOCKPILE, STOCKPILE_REACH, supplyMoves } from "./stockpile";
@@ -86,7 +88,7 @@
     /** A click on a pawn that can be picked. */
     onpawn?: (id: string) => void;
     /** Screen rectangles, in pixels from the canvas corner, that HUD panels cover. The fitted view keeps cities out of them. */
-    covered?: Covered[];
+    covered?: readonly Covered[];
     /**
      * A city to look at closely, landing at `x`, `y` (fractions of the canvas from its top left), in place of the
      * fitted view. `glide` is how long the camera takes to get there, in milliseconds. `zoom` sets the distance as a
@@ -478,6 +480,24 @@
       return null;
     return { x: hitPoint.x, z: hitPoint.z };
   }
+
+  // Preserve point-array identity per stroke so Drawings3D keeps its TubeGeometry cache hot across unchanged strokes.
+  const strokePoints2D = new WeakMap<readonly BoardPoint[], Point2D[]>();
+  const toPoints2D = (points: readonly BoardPoint[]): Point2D[] => {
+    let cached = strokePoints2D.get(points);
+    if (!cached) {
+      cached = points.map((point) => ({ x: point.x, y: point.z }));
+      strokePoints2D.set(points, cached);
+    }
+    return cached;
+  };
+  const drawingLayers = $derived<DrawingLayer[]>(
+    (view.drawings ?? []).map((entry) => ({
+      id: entry.id,
+      color: entry.color,
+      strokes: entry.strokes.map((stroke) => ({ id: stroke.id, points: toPoints2D(stroke.points) })),
+    })),
+  );
 
   /** Board-unit eraser radius scaled gently to the current zoom distance. */
   export function eraserRadius(): number {
@@ -1065,15 +1085,15 @@
 {/each}
 
 {#each view.cursors as cursor (cursor.id)}
-  <RemoteCursor {cursor} />
+  <RemoteCursor3D cursor={{ ...cursor, y: cursor.z }} tipY={CITY_TOP + 0.45} />
 {/each}
 
-{#if view.drawings?.length}
-  <Drawings drawings={view.drawings} />
+{#if drawingLayers.length}
+  <Drawings3D drawings={drawingLayers} y={CITY_TOP + 0.45} />
 {/if}
 
 {#each view.pings ?? [] as ping (ping.id)}
-  <MapPing {ping} />
+  <MapPing3D ping={{ ...ping, y: ping.z }} elevation={CITY_TOP + 0.55} />
 {/each}
 
 {#if eraserAt}
@@ -1090,7 +1110,14 @@
 {/if}
 
 {#each view.marks?.rings ?? [] as ring (`${ring.city}:${ring.color}`)}
-  <Ring at={layout[ring.city]!} color={ring.color} />
+  {@const at = layout[ring.city]!}
+  <Ring3D
+    at={{ x: at.x, y: at.z }}
+    color={ring.color}
+    elevation={LAND_HEIGHT + 0.08}
+    innerRadius={CITY_RADIUS * 1.9}
+    outerRadius={CITY_RADIUS * 2.4}
+  />
 {/each}
 
 {#each view.marks?.trails ?? [] as trail (trail.id)}

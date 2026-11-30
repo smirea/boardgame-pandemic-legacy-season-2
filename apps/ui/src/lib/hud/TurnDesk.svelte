@@ -5,7 +5,7 @@
   import { cubicIn, cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import InfectionCard from "#lib/cards/InfectionCard.svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import type { DrawnInfection } from "./infectionShow.svelte.ts";
   import type { DeskTask } from "./turnAdmin.svelte.ts";
 

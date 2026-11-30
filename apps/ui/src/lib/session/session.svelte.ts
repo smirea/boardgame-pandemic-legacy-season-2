@@ -1,3 +1,4 @@
+import { CursorTracker, GonePlayerTracker, scheduleIdle } from "@stefan.inc/boardgame-engine/browser";
 import {
   createGameActor,
   framesOf,
@@ -120,14 +121,12 @@ export class GameSession {
   #recordAsks: ((record: string | null) => void)[] = [];
   /** Prevents re-seating a player mid-game after they explicitly vacated their seat. */
   #resumedGame: number | null = null;
-  /** Where every other pointer is, as it arrives. The screen is handed them once a frame. */
-  readonly #pointers = new Map<string, NonNullable<Presence>>();
-  #pointersFrame = 0;
+  readonly #cursors = new CursorTracker();
+  readonly #unsubCursors: () => void;
   #storageFailed = false;
   #drawingsTimer: ReturnType<typeof setTimeout> | null = null;
-  /** When each seated player who is not connected was first missed. */
-  readonly #goneSince = new Map<string, number>();
-  #goneTimer: ReturnType<typeof setTimeout> | null = null;
+  #cancelIdleSave: (() => void) | null = null;
+  readonly #gone: GonePlayerTracker;
 
   /** False for a session that stands apart from this browser's campaign, which neither reads nor writes storage. */
   readonly #persist: boolean;
@@ -165,6 +164,20 @@ export class GameSession {
       addEventListener("pagehide", this.#saveDrawings);
     }
 
+    this.#unsubCursors = this.#cursors.subscribe((tracked) => {
+      const next: Record<string, Point & { tool?: CursorTool }> = {};
+      for (const [id, entry] of Object.entries(tracked)) {
+        next[id] = entry.tool
+          ? { x: entry.x, z: entry.y, tool: entry.tool }
+          : { x: entry.x, z: entry.y };
+      }
+      this.cursors = next;
+    });
+    this.#gone = new GonePlayerTracker({
+      graceMs: GONE_MS,
+      onTimeout: (player) => this.#apply({ type: "LEAVE", player: player as PlayerId }, null),
+    });
+
     this.#net.on("status", (status) => {
       this.status = status;
       // The game arrives whole with the link. What is drawn on the map is not game state, so a peer asks for it.
@@ -176,9 +189,12 @@ export class GameSession {
     });
     this.#net.on("peers", (peers) => this.#onPeers(peers));
     this.#net.on("presence", (presence, from) => {
-      if (presence) this.#pointers.set(from, presence);
-      else this.#pointers.delete(from);
-      this.#showPointers();
+      this.#cursors.update(
+        from,
+        presence
+          ? { x: presence.x, y: presence.z, ...(presence.tool ? { tool: presence.tool } : {}) }
+          : null,
+      );
     });
     this.#net.on("error", (error) => {
       if (error.code === "replaced") this.replaced = true;
@@ -276,8 +292,7 @@ export class GameSession {
     const present = new Set(
       peers.filter((peer) => peer.connected).map((peer) => peer.id as string),
     );
-    for (const id of this.#pointers.keys()) if (!present.has(id)) this.#pointers.delete(id);
-    this.#showPointers();
+    this.#cursors.retain(present);
     this.#tidyLobby();
     this.#tidyVotes();
   }
@@ -312,15 +327,6 @@ export class GameSession {
         this.#sketch.receive(msg);
         if (this.#actor) this.#net.send(msg, { except: from });
     }
-  }
-
-  /** Pointers arrive many times a frame with a full table, so the screen takes them once a frame. */
-  #showPointers() {
-    if (this.#pointersFrame) return;
-    this.#pointersFrame = requestAnimationFrame(() => {
-      this.#pointersFrame = 0;
-      this.cursors = Object.fromEntries(this.#pointers);
-    });
   }
 
   #nameOf(player: string): string | null {
@@ -386,44 +392,19 @@ export class GameSession {
     for (const player of gone) this.#apply({ type: "LEAVE", player }, null);
   }
 
-  /**
-   * A vote of the whole table waits for everyone seated, and a player whose laptop closed never votes. So while the
-   * table waits on one, the host gets up for a player who has been gone a while, as it does in the lobby: the rest
-   * decide, and the player sits back down when they return. With nobody else left connected it does nothing, since
-   * it cannot tell their absence from its own.
-   */
   #tidyVotes() {
-    if (this.#goneTimer !== null) clearTimeout(this.#goneTimer);
-    this.#goneTimer = null;
     const state = this.state;
-    if (!this.#actor || this.mode === "solo" || !state || state.phase === "lobby")
-      return this.#goneSince.clear();
     const here = new Set(
       this.peers.filter((peer) => peer.connected).map((peer) => peer.id as string),
     );
     here.add(this.selfId);
-    const seated = new Set<string>(state.world.table.seats.map((entry) => entry.player));
-    const now = Date.now();
-    for (const player of this.#goneSince.keys())
-      if (here.has(player) || !seated.has(player)) this.#goneSince.delete(player);
-    for (const player of seated)
-      if (!here.has(player) && !this.#goneSince.has(player)) this.#goneSince.set(player, now);
-    const others = [...seated].filter((player) => player !== this.selfId);
-    if (
-      !tableWaits(state) ||
-      this.#goneSince.size === 0 ||
-      others.every((player) => !here.has(player))
-    )
-      return;
-    const late = [...this.#goneSince]
-      .filter(([, since]) => now - since >= GONE_MS)
-      .map(([player]) => player);
-    for (const player of late) {
-      this.#goneSince.delete(player);
-      this.#apply({ type: "LEAVE", player: player as PlayerId }, null);
-    }
-    const next = Math.min(...[...this.#goneSince.values()].map((since) => since + GONE_MS - now));
-    if (Number.isFinite(next)) this.#goneTimer = setTimeout(() => this.#tidyVotes(), next);
+    this.#gone.reconcile({
+      active: Boolean(this.#actor && this.mode !== "solo" && state && state.phase !== "lobby"),
+      waiting: state ? tableWaits(state) : false,
+      selfId: this.selfId,
+      seatedIds: state ? state.world.table.seats.map((entry) => entry.player) : [],
+      connectedIds: here,
+    });
   }
 
   /** Keeps the name for next time and renames this player wherever they sit. */
@@ -462,16 +443,10 @@ export class GameSession {
     }
   }
 
-  /**
-   * The host keeps what is drawn on the map across a reload. A pen sends points thirty times a second, so the
-   * strokes are written at most once a second, while the browser is idle, and once more as the page goes away.
-   */
   #saveDrawingsSoon() {
     if (this.#drawingsTimer !== null) return;
     this.#drawingsTimer = setTimeout(() => {
-      if (typeof requestIdleCallback === "function")
-        requestIdleCallback(this.#saveDrawings, { timeout: 2000 });
-      else this.#saveDrawings();
+      this.#cancelIdleSave = scheduleIdle(this.#saveDrawings, { timeout: 2000, fallbackDelayMs: 0 });
     }, DRAWINGS_SAVE_MS);
   }
 
@@ -479,6 +454,8 @@ export class GameSession {
     if (this.#drawingsTimer === null) return;
     clearTimeout(this.#drawingsTimer);
     this.#drawingsTimer = null;
+    this.#cancelIdleSave?.();
+    this.#cancelIdleSave = null;
     this.#store({ drawings: this.#sketch.drawings });
   };
 
@@ -616,9 +593,10 @@ export class GameSession {
   close() {
     void flushGames();
     this.#saveDrawings();
-    if (this.#goneTimer !== null) clearTimeout(this.#goneTimer);
+    this.#gone.dispose();
     removeEventListener("pagehide", this.#saveDrawings);
-    cancelAnimationFrame(this.#pointersFrame);
+    this.#unsubCursors();
+    this.#cursors.dispose();
     this.#sketch.dispose();
     this.#actor?.stop();
     this.#net.close();

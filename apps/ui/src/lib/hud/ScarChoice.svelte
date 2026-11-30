@@ -13,7 +13,7 @@
   import Sheet from "./characters/Sheet.svelte";
   import TraitPanel from "./characters/TraitPanel.svelte";
   import Portrait from "./Portrait.svelte";
-  import { keep } from "./viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
 
   type ScarDecide = Extract<Decide, { d: "scar" }>;
   type Target = ScarDecide["target"];

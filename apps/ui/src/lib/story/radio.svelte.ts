@@ -2,7 +2,7 @@ import { pack } from "@repo/game";
 import type { LogEntry, Phase, World } from "@repo/game";
 import { barkFor, BARKS, type Bark, type BarkMoment } from "./barks.ts";
 import { voicePlayer } from "./voice.svelte.ts";
-import { entriesSince } from "#lib/hud/logWatch.ts";
+import { entriesSince } from "@stefan.inc/boardgame-engine";
 
 /** A line stays up this long when nothing is heard: the voice is off, or the browser has not been clicked yet. */
 const READ_MS = 4200;

@@ -1,18 +1,5 @@
+import { piledSpecialOdds } from "@stefan.inc/boardgame-engine";
 import type { CardId } from "./ids";
-
-function choose(n: number, k: number): number {
-  if (k < 0 || k > n) return 0;
-  let result = 1;
-  for (let i = 1; i <= k; i++) result = (result * (n - k + i)) / i;
-  return result;
-}
-
-/** Chance that at least one of `hits` marked cards shows up when drawing `draws` from `size`. */
-function atLeastOne(size: number, hits: number, draws: number): number {
-  if (hits <= 0 || draws <= 0) return 0;
-  if (draws >= size) return 1;
-  return 1 - choose(size - hits, draws) / choose(size, draws);
-}
 
 /** How one Infect step flips its cards. */
 export type InfectStep = {
@@ -126,15 +113,10 @@ export function epidemicOdds(
   piles: readonly { size: number; epidemics: number }[],
   draws: number,
 ): number {
-  let miss = 1;
-  let remaining = draws;
-  for (const pile of piles) {
-    if (remaining <= 0) break;
-    const taken = Math.min(remaining, pile.size);
-    miss *= 1 - atLeastOne(pile.size, pile.epidemics, taken);
-    remaining -= taken;
-  }
-  return 1 - miss;
+  return piledSpecialOdds(
+    piles.map((pile) => ({ size: pile.size, specials: pile.epidemics })),
+    draws,
+  );
 }
 
 /** How many more draws until the next epidemic is certain to have appeared, or null when none are left. */

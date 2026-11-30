@@ -2,7 +2,7 @@
   import { pack } from "@repo/game";
   import type { CampaignLocation, CityId } from "@repo/game";
   import { cityColor } from "#lib/board/CityMarker.svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import { cityName } from "./labels.svelte.ts";
 
   type Props = {

@@ -54,7 +54,7 @@
     searchResultPrint,
   } from "#lib/cards/playerPrint.ts";
   import type { SearchRevealPrint } from "#lib/cards/playerPrint.ts";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import { originals, playerCardScan, scanUrl } from "#lib/scans.svelte.ts";
   import RichText from "./RichText.svelte";
 

@@ -13,7 +13,7 @@
   import { HTML } from "@threlte/extras";
   import { Tween } from "svelte/motion";
   import Beacon from "#lib/Beacon.svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import { plain } from "#lib/hud/rich.ts";
   import RichText from "#lib/hud/RichText.svelte";
   import { CITY_COLOR } from "./CityMarker.svelte";

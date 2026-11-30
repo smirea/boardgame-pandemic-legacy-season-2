@@ -1,3 +1,5 @@
+import { attachNotesToFrames } from "@stefan.inc/boardgame-engine";
+import type { SaidNote } from "@stefan.inc/boardgame-engine";
 import { framesOf, pack, parseRecord } from "@repo/game";
 import type {
   BriefingSource,
@@ -6,7 +8,6 @@ import type {
   GameRecord,
   PlayerId,
   PublicState,
-  RecordNote,
   SeatId,
   World,
 } from "@repo/game";
@@ -286,8 +287,7 @@ export type TimelineStep = {
   beat: Beat;
 };
 
-/** A note placed on the frame it was said at: the one just before the step it led to. */
-export type SaidNote = RecordNote & { frame: number; key: number };
+export type { SaidNote };
 
 /** Someone at the table: the player, the character they played this game, and the colour of its pawn. */
 export type CastMember = { name: string; seat: SeatId | null; color: string };
@@ -406,10 +406,7 @@ export function load(raw: unknown, seated: string[] = []): Loaded {
           : entry,
     );
   }
-  const notes = record.notes
-    .toSorted((a, b) => a.at - b.at)
-    .map((note, key) => ({ ...note, frame: 0, key }));
-  let next = 0;
+  const { notes, byStep, trailing } = attachNotesToFrames(record.notes, record.steps);
   const timeline = record.steps.map((step, index): TimelineStep => {
     const before = frames[index]!;
     const after = frames[index + 1]!;
@@ -425,11 +422,6 @@ export function load(raw: unknown, seated: string[] = []): Loaded {
         const line = logLine(after.world, entry);
         return line ? [line] : [];
       });
-    const mine: SaidNote[] = [];
-    while (next < notes.length && notes[next]!.at <= step.at) {
-      notes[next]!.frame = index;
-      mine.push(notes[next++]!);
-    }
     return {
       frame: index + 1,
       at: step.at,
@@ -437,12 +429,10 @@ export function load(raw: unknown, seated: string[] = []): Loaded {
       ...label,
       turn: after.world.game?.turn ?? 0,
       results,
-      notes: mine,
+      notes: byStep[index]!,
       beat: beatOf(before, after, step.command),
     };
   });
-  const trailing = notes.slice(next);
-  for (const note of trailing) note.frame = record.steps.length;
   return {
     record,
     frames,

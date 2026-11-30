@@ -14,12 +14,11 @@
   import { BOX_KINDS, boxContents, kindColor } from "./box/contents.ts";
   import type { BoxKind, BoxSlot } from "./box/contents.ts";
   import MonthSummaries from "./box/MonthSummaries.svelte";
-  import CloseButton from "./CloseButton.svelte";
+  import { CloseButton, keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import Crate from "./Crate.svelte";
   import DossierDoor from "./DossierDoor.svelte";
   import Logbook from "./Logbook.svelte";
   import Rulebook from "./Rulebook.svelte";
-  import { keep } from "./viewState.ts";
 
   type Props = { campaign: Campaign; onclose: () => void };
 

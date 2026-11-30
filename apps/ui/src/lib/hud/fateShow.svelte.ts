@@ -2,7 +2,7 @@ import { characterAt } from "@repo/game";
 import type { Character, CityId, ExposureBox, JobId, LogEntry, SeatId, World } from "@repo/game";
 import { characterFigureKey } from "#lib/characters/personas.ts";
 import type { FigureKey } from "#lib/characters/personas.ts";
-import { LogWatch } from "./logWatch.ts";
+import { LogWatch } from "@stefan.inc/boardgame-engine";
 
 type Who = {
   name: string;
@@ -67,7 +67,7 @@ export class FateShow {
   scene = $state.raw<FateScene | null>(null);
   playing = $state(false);
 
-  private log = new LogWatch();
+  private log = new LogWatch<LogEntry>();
   private queue: FateScene[] = [];
   private run = 0;
   private prevCharacters: Record<string, Character> = {};
@@ -83,7 +83,7 @@ export class FateShow {
   observe(world: World, live: boolean) {
     const before = this.prevCharacters;
     this.prevCharacters = world.campaign.characters;
-    const fresh = this.log.take(world.game, live);
+    const fresh = this.log.take(world.game?.log, live);
     if (!fresh) return this.stop();
     const scenes = this.scenes(world, fresh, before);
     if (new Set(scenes.map((scene) => scene.key)).size > MOST_SCENES) return this.stop();

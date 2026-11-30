@@ -3,13 +3,14 @@ import type {
   Campaign,
   CityId,
   InfectionCard,
+  LogEntry,
   Phase,
   PlayerCard,
   RegionId,
   World,
 } from "@repo/game";
 import { sortHand, sortInfection } from "./handOrder.ts";
-import { LogWatch } from "./logWatch.ts";
+import { LogWatch } from "@stefan.inc/boardgame-engine";
 
 // Mirrors UTOPIA_REGION in packages/game/src/flow.ts (`settleGrid`), where Utopia's Infection cards enter the discard pile.
 const UTOPIA_REGION = "utopia" as RegionId;
@@ -87,7 +88,7 @@ const activeGamePhase = (phase: Phase) =>
  * higher-priority covers are active and clearing on undo, game switch, or non-live jumps.
  */
 export class ConnectedTracker {
-  #log = new LogWatch();
+  #log = new LogWatch<LogEntry>();
   #queue: ConnectedBatch[] = [];
   #held = false;
   #hadGame = false;
@@ -115,7 +116,7 @@ export class ConnectedTracker {
     this.#hadGame = game !== null;
     this.#gameId = nextGameId;
 
-    const fresh = this.#log.take(game, live);
+    const fresh = this.#log.take(game?.log, live);
     if (!game || !live || !activeGamePhase(phase) || fresh === null) {
       this.#queue = [];
       return;

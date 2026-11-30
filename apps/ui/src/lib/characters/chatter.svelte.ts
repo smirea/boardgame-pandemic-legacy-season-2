@@ -13,7 +13,7 @@ import type {
 import { jobFigure } from "./figures.ts";
 import type { FigureKey } from "./personas.ts";
 import { characterVoice } from "./voice.svelte.ts";
-import { entriesSince } from "#lib/hud/logWatch.ts";
+import { entriesSince } from "@stefan.inc/boardgame-engine";
 
 /** More fresh log entries than this at once is a jump (reload, undo, replay seek) and stays silent. */
 const MOST_ENTRIES = 8;

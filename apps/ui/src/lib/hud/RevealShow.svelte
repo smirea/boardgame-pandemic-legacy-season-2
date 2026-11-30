@@ -6,7 +6,7 @@
   import { backOut } from "svelte/easing";
   import { fade, scale } from "svelte/transition";
   import Beacon from "#lib/Beacon.svelte";
-  import { inkOn } from "#lib/color.ts";
+  import { inkOn } from "@stefan.inc/boardgame-engine";
   import { searchStory } from "#lib/cards/playerPrint.ts";
   import { sfxCardDraw, sfxCardFlip, sfxScratchBox } from "#lib/audio/sfx.ts";
   import { audioSettings } from "#lib/audio/settings.svelte.ts";
@@ -14,7 +14,7 @@
   import { sceneForSearch } from "#lib/story/script.ts";
   import StoryStage from "#lib/story/StoryStage.svelte";
   import { voicePlayer } from "#lib/story/voice.svelte.ts";
-  import { onButton, typing } from "#lib/keys.ts";
+  import { isOnButton as onButton, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
   import { cardName, cityName, seatName, seatColor } from "./labels.svelte.ts";
   import PlayerCard from "./PlayerCard.svelte";
 

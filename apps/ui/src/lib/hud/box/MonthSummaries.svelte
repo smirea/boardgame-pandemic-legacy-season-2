@@ -7,7 +7,7 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Campaign } from "@repo/game";
   import Briefing from "../Briefing.svelte";
-  import { keep } from "../viewState.ts";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import { monthSummaries } from "./monthSummaries.ts";
 
   type Props = { campaign: Campaign };

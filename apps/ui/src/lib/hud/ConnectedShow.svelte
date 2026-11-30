@@ -8,7 +8,7 @@
   import Glyph from "#lib/board/Glyph.svelte";
   import InfectionCard from "#lib/cards/InfectionCard.svelte";
   import { fitZoom } from "#lib/cards/fit.ts";
-  import { onButton, typing } from "#lib/keys.ts";
+  import { isOnButton as onButton, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
   import type { ConnectedBatch } from "./connectedCards.ts";
   import { cityName, cityRef } from "./labels.svelte.ts";
   import PlayerCard from "./PlayerCard.svelte";

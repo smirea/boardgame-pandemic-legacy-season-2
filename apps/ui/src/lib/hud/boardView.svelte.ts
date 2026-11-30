@@ -2,7 +2,7 @@ import { breakthrough, inoculation, isForsaken, LABS, mapNotes, pack } from "@re
 import type { CityId, EdgeDef, Insights, ReconBox, SeatId, World } from "@repo/game";
 import { travelOf } from "#lib/board/travel.ts";
 import type { BoardMarks, BoardView, CitySpot, CityView, Fx, LabInfo } from "#lib/board/types.ts";
-import { reconciler } from "#lib/reconcile.ts";
+import { reconciler } from "@stefan.inc/boardgame-engine";
 import type { SessionView } from "#lib/session/session.svelte.ts";
 import type { Lag } from "./infectionShow.svelte.ts";
 import type { MapLag } from "./legacyShow.svelte.ts";

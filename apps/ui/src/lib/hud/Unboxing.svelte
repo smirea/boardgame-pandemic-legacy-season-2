@@ -14,7 +14,8 @@
   import { jobFigure } from "#lib/characters/figures.ts";
   import Crate from "./Crate.svelte";
   import DossierDoor from "./DossierDoor.svelte";
-  import { destination, flyTo } from "./flight.ts";
+  import { destination, flyTo, isOnButton as onButton, isTyping as typing } from "@stefan.inc/boardgame-engine/browser";
+  import { keepViewState as keep } from "@stefan.inc/boardgame-engine/svelte";
   import Newcomer, { type Arrival } from "./Newcomer.svelte";
   import ObjectiveTag from "./ObjectiveTag.svelte";
   import RichText from "./RichText.svelte";
@@ -22,8 +23,6 @@
   import { legacyCardOf, piecesOf, STOW_ORDER, type Piece, type Placed } from "./unboxPieces.ts";
   import { assignSides, layoutTable, type Box, type Sized } from "./unboxLayout.ts";
   import { readingExit } from "./readingExit.ts";
-  import { keep } from "./viewState.ts";
-  import { onButton, typing } from "#lib/keys.ts";
   import VoteButton from "./VoteButton.svelte";
   import { tableVoters, waitingOn as stillWaiting } from "./voters.ts";
 
@@ -865,6 +864,7 @@
 {:else}
   <div
     class="tabletop-unboxing"
+    data-table-modal
     class:stowing={progress.stowing}
     class:revealing={(arrival !== null && !landing) || (activeStory !== null && staging)}
     bind:this={root}
