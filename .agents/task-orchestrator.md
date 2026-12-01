@@ -1,5 +1,5 @@
 ---
-project: a/bg-pandemic-2
+section: bg-pandemic-2
 gc: agent-t3-worktree gc --repo .
 teardown: agent-t3-worktree teardown
 ship: pr-ship --merge
