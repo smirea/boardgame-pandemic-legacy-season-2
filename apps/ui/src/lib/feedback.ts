@@ -40,7 +40,7 @@ export function startFeedback(): () => void {
       const feedback = setupTabletopFeedback({
         app: "Pandemic Legacy S2",
         pinned: ["ProcrastiMate"],
-        procrastimate: { projects: ["a/bg-pandemic-2"] },
+        procrastimate: { projects: ["Feedback"], project: "Feedback", section: "bg-pandemic-2" },
         metadata: gameSetup,
         files: [
           { name: "save.json", data: () => window.DEBUG?.getSave() },
