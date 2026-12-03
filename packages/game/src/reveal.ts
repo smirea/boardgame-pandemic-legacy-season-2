@@ -1,6 +1,6 @@
 import { pack } from "./content/pack";
 import { drawPiled } from "./decks";
-import { log, player } from "./helpers";
+import { answered, ask, log, player } from "./helpers";
 import type { CardId, SeatId } from "./ids";
 import { openSeal } from "./legacy";
 import type { Decision, Game, RevealSource, World } from "./state";
@@ -11,9 +11,8 @@ export type Reveal = Extract<Decision, { t: "reveal" }>;
 export const REVEAL_COUNT = 4;
 
 /** Holds the table on the top of the Player deck: each card is turned over by a command of its own. */
-export function startReveal(game: Game, seat: SeatId, by: RevealSource) {
-  // An Event played between an Epidemic's steps comes before the rest of that Epidemic.
-  game.pending.unshift({ t: "reveal", seat, by, cards: [] });
+export function startReveal(world: World, seat: SeatId, by: RevealSource) {
+  ask(world, { t: "reveal", seat, by, cards: [] });
 }
 
 /** Whether every card the reveal turns over is face up, so the next command puts them away. */
@@ -61,7 +60,7 @@ export function stepReveal(world: World, reveal: Reveal, chosen?: readonly CardI
     );
     return;
   }
-  game.pending.shift();
+  answered(world);
   const { keep, discard } = revealOutcome(world, reveal, chosen);
   player(game, reveal.seat).hand.push(...keep);
   game.playerDiscard.push(...discard);

@@ -6,6 +6,7 @@ import {
   handLimit,
   has,
   hasCompanion,
+  nextDecision,
   pack,
   reconned,
   revealDone,
@@ -748,7 +749,7 @@ export function decideLabel(world: World, decide: Decide): string {
       return `${seatName(world, decide.seat)} discards ${cardName(world, decide.card)}`;
     case "reveal": {
       if (decide.keep?.length) return `Keep ${cards(world, decide.keep)}`;
-      const pending = world.game?.pending[0];
+      const pending = nextDecision(world);
       return pending?.t === "reveal" && !revealDone(world.game!, pending)
         ? "Turn over the next card"
         : "Put the cards away";
@@ -756,7 +757,7 @@ export function decideLabel(world: World, decide: Decide): string {
     case "search":
       return "Continue";
     case "skip": {
-      const pending = world.game?.pending[0]?.t;
+      const pending = nextDecision(world)?.t;
       if (pending === "epidemicDrawn") return "Start Epidemic";
       if (pending === "epidemicInfect") return "Draw bottom card";
       if (pending === "intensify") return "Intensify";

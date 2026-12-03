@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { scarCandidates, tablePlayers } from "@repo/game";
+  import { pendingOf, scarCandidates, tablePlayers } from "@repo/game";
   import type { Command, Decision, PlayerId, SeatId, World } from "@repo/game";
   import { onMount } from "svelte";
   import { fade, fly, scale } from "svelte/transition";
@@ -22,7 +22,7 @@
   let { world, vote, player, spectator, send }: Props = $props();
 
   const game = $derived(world.game!);
-  const owed = $derived(game.pending.filter((pending) => pending.t === "scarVote").length);
+  const owed = $derived(pendingOf(world).filter((pending) => pending.t === "scarVote").length);
   const candidates = $derived(new Set(scarCandidates(world, vote)));
   const players = $derived(tablePlayers(world.table));
   const canVote = $derived(!spectator && (players.length === 0 || players.includes(player)));

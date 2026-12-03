@@ -273,9 +273,14 @@ export function applyTable(world: World, command: TableCommand) {
         campaign.characters[character]!.player = command.player;
       const players = tablePlayers(table);
       if (game) {
-        game.supplyDone = game.supplyDone.filter((player) => players.includes(player));
-        if (players.length > 0 && players.every((player) => game.supplyDone.includes(player)))
-          game.supplyDone = [];
+        // A seat changing hands never moves the table on: if it leaves only people who agreed, they are asked again.
+        const asked = (voted: PlayerId[]) => {
+          const still = voted.filter((player) => players.includes(player));
+          return players.every((player) => still.includes(player)) ? [] : still;
+        };
+        game.supplyDone = asked(game.supplyDone);
+        game.ended = asked(game.ended);
+        if (game.upkeep) game.upkeep.done = asked(game.upkeep.done);
       }
       if (table.undoVote?.by && !players.includes(table.undoVote.by)) table.undoVote.by = null;
       break;
@@ -289,7 +294,12 @@ export function applyTable(world: World, command: TableCommand) {
       const remaining = tablePlayers(table);
       if (!remaining.includes(command.player)) {
         table.briefing.ready = table.briefing.ready.filter((player) => player !== command.player);
-        if (game) game.supplyDone = game.supplyDone.filter((player) => player !== command.player);
+        if (game) {
+          const stays = (player: PlayerId) => player !== command.player;
+          game.supplyDone = game.supplyDone.filter(stays);
+          game.ended = game.ended.filter(stays);
+          if (game.upkeep) game.upkeep.done = game.upkeep.done.filter(stays);
+        }
       }
       if (
         !table.briefing.stowing &&

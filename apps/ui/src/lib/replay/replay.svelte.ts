@@ -1,6 +1,6 @@
 import { attachNotesToFrames } from "@stefan.inc/boardgame-engine";
 import type { SaidNote } from "@stefan.inc/boardgame-engine";
-import { framesOf, pack, parseRecord, toSave } from "@repo/game";
+import { framesOf, pack, parseRecord, parseSave, toSave } from "@repo/game";
 import type {
   BriefingSource,
   CityId,
@@ -401,6 +401,12 @@ export function load(raw: unknown, seated: string[] = []): Loaded {
           ? { ...entry, from: legacy }
           : entry,
     );
+  }
+  // A game recorded by an older build may lack what today's screen draws, and would break it halfway through.
+  try {
+    parseSave(toSave((frames.findLast((frame) => frame.world.game) ?? frames.at(-1)!).world));
+  } catch {
+    throw new Error("That recording was made by an older build of the game and cannot be played");
   }
   const { notes, byStep, trailing } = attachNotesToFrames(record.notes, record.steps);
   const timeline = record.steps.map((step, index): TimelineStep => {

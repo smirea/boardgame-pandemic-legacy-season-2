@@ -313,7 +313,6 @@ export type Game = {
   completed: ObjectiveId[];
   /** Objectives the group has judged impossible this game. They no longer count toward the win. */
   waived: ObjectiveId[];
-  pending: Decision[];
   skipInfection: boolean;
   /** A Gather card was flipped in this Infect step: the next city card flipped gets a Hollow Man instead of infecting. */
   gathering: boolean;
@@ -432,11 +431,8 @@ export type Phase =
   | "upkeep"
   | "finished";
 
-/**
- * A step of the Effect Stack. `lobby`, `finished` and the `wait-*` frames stand until a command moves the game on;
- * the others run on their own as soon as they reach the top.
- */
-export type Frame = {
+/** A step of a game. `lobby`, `finished` and the `wait-*` steps stand until a command moves the game on; the others run on their own. */
+export type StepFrame = {
   t:
     | "lobby"
     | "wait-supply"
@@ -457,10 +453,18 @@ export type Frame = {
     | "finished";
 };
 
+/** A choice the game waits on. It lies over the step that asked for it and is answered before that step goes on. */
+export type DecideFrame = { t: "decide"; decision: Decision };
+
+export type Frame = StepFrame | DecideFrame;
+
 export type World = {
   campaign: Campaign;
   game: Game | null;
   table: Table;
-  /** What the game waits on and every step still to come, the next one last. Its top frame is the phase (`phaseOf`). */
+  /**
+   * What the game waits on and every step still to come, the next one last. The choices it waits on are the `decide`
+   * frames on top (`pendingOf`), and the step under them is the phase (`phaseOf`).
+   */
   stack: Frame[];
 };

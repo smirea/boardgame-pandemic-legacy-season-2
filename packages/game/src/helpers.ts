@@ -1,3 +1,5 @@
+import { emitFrames } from "@stefan.inc/boardgame-engine";
+import { isDraft } from "immer";
 import { pack } from "./content/pack";
 import type {
   AbilityId,
@@ -21,6 +23,7 @@ import type { Point } from "./lanes";
 import type {
   Campaign,
   Character,
+  Decision,
   ExposureBox,
   Frame,
   Game,
@@ -30,6 +33,7 @@ import type {
   Player,
   PlayerCard,
   SearchBox,
+  StepFrame,
   World,
 } from "./state";
 
@@ -146,7 +150,7 @@ export const player = (game: Game, seat: SeatId): Player => {
 export const SEAT_IDS = ["seat-1", "seat-2", "seat-3", "seat-4"] as SeatId[];
 
 /** The phase each frame belongs to. A step that runs on its own closes the phase of the wait before it. */
-export const PHASE_OF: Record<Frame["t"], Phase> = {
+export const PHASE_OF: Record<StepFrame["t"], Phase> = {
   lobby: "lobby",
   "wait-supply": "setup.supply",
   "confirm-supply": "setup.supply",
@@ -166,12 +170,63 @@ export const PHASE_OF: Record<Frame["t"], Phase> = {
   finished: "finished",
 };
 
-/** Where the game stands, read off the top of its stack. */
+/** Where the game stands: the step its choices lie over. */
 export function phaseOf(world: World): Phase {
-  const top = world.stack.at(-1);
-  if (!top) throw new Error("The game's stack is empty");
-  return PHASE_OF[top.t];
+  for (let index = world.stack.length - 1; index >= 0; index--) {
+    const frame = world.stack[index]!;
+    if (frame.t !== "decide") return PHASE_OF[frame.t];
+  }
+  throw new Error("The game's stack holds no step");
 }
+
+const NONE: readonly Decision[] = Object.freeze([]);
+const pendingByStack = new WeakMap<readonly Frame[], readonly Decision[]>();
+
+function decisionsOn(stack: readonly Frame[]): readonly Decision[] {
+  const found: Decision[] = [];
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const frame = stack[index]!;
+    if (frame.t !== "decide") break;
+    found.push(frame.decision);
+  }
+  return found.length ? found : NONE;
+}
+
+/**
+ * The choices the game waits on, the one to answer first. A state that is not being changed gives the same list every
+ * time, so a screen that reads it redraws only when the stack moved.
+ */
+export function pendingOf(world: World): readonly Decision[] {
+  const stack = world.stack;
+  if (isDraft(stack)) return decisionsOn(stack);
+  let found = pendingByStack.get(stack);
+  if (!found) pendingByStack.set(stack, (found = decisionsOn(stack)));
+  return found;
+}
+
+/** The choice the game waits on now, which a command may change while it answers it. */
+export function nextDecision(world: World): Decision | undefined {
+  const top = world.stack.at(-1);
+  return top?.t === "decide" ? top.decision : undefined;
+}
+
+/**
+ * Asks for a choice. What one command or step asks for is answered in the order it asked, before whatever the game
+ * was already waiting on: a choice an answer brings up is settled before the choices that stood behind it.
+ */
+export function ask(world: World, decision: Decision) {
+  emitFrames(world.stack, { t: "decide", decision });
+}
+
+/** Takes the choice the game waits on now off the stack, once it is answered or has nothing left to choose. */
+export function answered(world: World) {
+  if (world.stack.at(-1)?.t !== "decide") throw new Error("The game waits on no choice");
+  world.stack.pop();
+}
+
+/** Whether a choice or a hand over its limit holds the turn up. */
+export const blocked = (world: World) =>
+  nextDecision(world) !== undefined || overLimit(world).length > 0;
 
 /**
  * The seats the table has filled for the next game, in seat order. A seat whose character has since

@@ -1,4 +1,13 @@
-import { actionMenu, checkAction, grid, isFreeAction, legalPlays, pack, reject } from "@repo/game";
+import {
+  actionMenu,
+  checkAction,
+  grid,
+  isFreeAction,
+  legalPlays,
+  nextDecision,
+  pack,
+  reject,
+} from "@repo/game";
 import type {
   Action,
   CardId,
@@ -352,7 +361,7 @@ export function createChoosing(source: ChoosingSource) {
   const held = $derived.by((): { targeting: Targeting | null; cardPick: CardPick | null } => {
     const none = { targeting: null, cardPick: null };
     if (suspended) return none;
-    const pending = game?.pending[0];
+    const pending = nextDecision(world);
     if (!pending || !ANSWERED_ON_TABLE.has(pending.t) || !("seat" in pending) || !pending.seat)
       return none;
     if (!owns(pending.seat)) return none;

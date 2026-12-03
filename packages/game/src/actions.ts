@@ -13,6 +13,9 @@ import {
   towerColours,
 } from "./flow";
 import {
+  ask,
+  blocked,
+  breakthrough,
   cardValue,
   characterOf,
   cityDef,
@@ -24,19 +27,17 @@ import {
   hasCompanion,
   hasEdge,
   hasRule,
+  infest,
   isCandidate,
+  isColor,
   isForsaken,
   log,
   neighbours,
-  overLimit,
   passage,
   player,
+  reconned,
   removeFromHand,
   seaRoute,
-  reconned,
-  breakthrough,
-  isColor,
-  infest,
 } from "./helpers";
 import type { CardId, CityId, SeatId } from "./ids";
 import { applyUnlock, isOpen, openSeal } from "./legacy";
@@ -244,17 +245,17 @@ function resolveSearch(ctx: Ctx, result: SearchResult, card: CardId) {
       return;
     case "retrieve":
       if (game.playerDiscard.some((id) => campaign.playerCards[id]?.kind !== "epidemic"))
-        game.pending.push({ t: "retrieve", seat: ctx.seat, filter: "any" });
+        ask(ctx.world, { t: "retrieve", seat: ctx.seat, filter: "any" });
       return;
     case "quarantineCard":
-      if (game.infectionDiscard.length) game.pending.push({ t: "quarantineCard", seat: ctx.seat });
+      if (game.infectionDiscard.length) ask(ctx.world, { t: "quarantineCard", seat: ctx.seat });
       return;
     case "removeHollow":
       if (Object.values(game.locations).some((location) => location.hollow > 0))
-        game.pending.push({ t: "removeHollow", seat: ctx.seat, amount: result.amount });
+        ask(ctx.world, { t: "removeHollow", seat: ctx.seat, amount: result.amount });
       return;
     case "freeEdge":
-      game.pending.push({
+      ask(ctx.world, {
         t: "freeEdge",
         seat: ctx.seat,
         kind: result.kind,
@@ -286,7 +287,7 @@ function resolveSearch(ctx: Ctx, result: SearchResult, card: CardId) {
       return;
     case "giveCard":
       if (ctx.me.hand.length && ctx.game.seats.length > 1)
-        game.pending.push({ t: "giveCard", seat: ctx.seat });
+        ask(ctx.world, { t: "giveCard", seat: ctx.seat });
       return;
     case "nothing":
       return;
@@ -599,7 +600,7 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
         result: target.result.t,
       });
       bump(ctx.world, "searches");
-      ctx.game.pending.push({ t: "search", seat: ctx.seat, card, box });
+      ask(ctx.world, { t: "search", seat: ctx.seat, card, box });
     },
   },
   shuttle: {
@@ -665,7 +666,7 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
     },
     apply(ctx, { frequency }) {
       ctx.campaign.frequenciesUsed.push(frequency);
-      startReveal(ctx.game, ctx.seat, { t: "monitor", frequency });
+      startReveal(ctx.world, ctx.seat, { t: "monitor", frequency });
     },
   },
   broadcast: {
@@ -1121,7 +1122,7 @@ export function actionGate(world: World, seat: SeatId, id: ActionId): string | n
   const game = world.game;
   if (!game || game.outcome) return "No game in progress";
   if (seat !== game.active) return "Not your turn";
-  if (game.pending.length || overLimit(world).length) return "Resolve the pending choice first";
+  if (blocked(world)) return "Resolve the pending choice first";
   if (!specs[id]) return "Unknown action";
   if (characterOf(world, seat).dead) return "Choose a new character first";
   if (!hasAction(world, seat, id)) return "That action is not available";

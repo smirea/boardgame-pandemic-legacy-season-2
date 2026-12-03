@@ -1,13 +1,7 @@
-import {
-  applyPatches,
-  diff,
-  framesOf as engineFramesOf,
-  frozen,
-  jsonEqual,
-} from "@stefan.inc/boardgame-engine";
+import { applyPatches, diff, framesOf as engineFramesOf, frozen } from "@stefan.inc/boardgame-engine";
 import type { Patch, RecordNote } from "@stefan.inc/boardgame-engine";
 import type { Command } from "./engine";
-import { stackForPhase } from "./engine";
+import { upgradeWorld } from "./engine";
 import type { PublicState } from "./view";
 
 export { applyPatches, diff, frozen };
@@ -27,7 +21,7 @@ export type RecordStep = {
  * stores the changes themselves, so a recording still plays back exactly after the rules change.
  */
 export type GameRecord = {
-  v: 1;
+  v: 2;
   id: string;
   month: number;
   attempt: 1 | 2;
@@ -48,7 +42,7 @@ export const gameIndexOf = (state: PublicState) => state.world.campaign.results.
 export function startRecord(initial: PublicState, at: number): GameRecord {
   const { campaign } = initial.world;
   return {
-    v: 1,
+    v: 2,
     id: recordId(initial),
     month: campaign.month,
     attempt: campaign.attempt,
@@ -84,38 +78,37 @@ export function framesOf(record: GameRecord): PublicState[] {
 }
 
 export function parseRecord(raw: unknown): GameRecord {
-  const record = raw as Partial<GameRecord> | null;
+  const record = raw as (Omit<Partial<GameRecord>, "v"> & { v?: unknown }) | null;
   if (
     !record ||
-    record.v !== 1 ||
+    (record.v !== 1 && record.v !== 2) ||
     !Array.isArray(record.steps) ||
     !record.initial ||
     typeof record.initial.phase !== "string" ||
     !record.initial.world
   )
     throw new TypeError("That is not a game recording");
-  return withStacks({ ...record, notes: record.notes ?? [] } as GameRecord);
+  const read = { ...record, v: 2, notes: record.notes ?? [] } as GameRecord;
+  return record.v === 1 ? upgraded(read) : read;
 }
 
 /**
- * A recording from before the Effect Stack names the phase of every state and has no `world.stack`. A phase has one
- * stack, so it is written in wherever the phase changes, and the recording then plays, and is added to, like any other.
+ * A recording from before the Effect Stack held everything the game waits on: every state is brought up to date
+ * (`upgradeWorld`) and the changes between them are worked out again, so it plays, and is added to, like any other.
  */
-function withStacks(record: GameRecord): GameRecord {
-  if (Array.isArray(record.initial.world.stack)) return record;
-  const stacked = (state: PublicState): Patch[] =>
-    jsonEqual(state.world.stack, stackForPhase(state.phase))
-      ? []
-      : [{ p: ["world", "stack"], v: stackForPhase(state.phase) }];
-  let frame = applyPatches(record.initial, stacked(record.initial));
-  const initial = frame;
-  const steps = record.steps.map((step) => {
-    const next = applyPatches(frame, step.patch);
-    const patch = stacked(next);
-    frame = applyPatches(next, patch);
-    return patch.length ? { ...step, patch: [...step.patch, ...patch] } : step;
-  });
-  return { ...record, initial, steps };
+function upgraded(record: GameRecord): GameRecord {
+  const frames = engineFramesOf(record).map((state) => ({
+    ...state,
+    world: upgradeWorld(state.world, state.phase) as PublicState["world"],
+  }));
+  return {
+    ...record,
+    initial: frames[0]!,
+    steps: record.steps.map((step, index) => ({
+      ...step,
+      patch: diff(frames[index]!, frames[index + 1]!),
+    })),
+  };
 }
 
 /** What the group wrote about one game: shown beside its replay. */

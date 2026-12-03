@@ -1,7 +1,7 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { characterVoice } from "#lib/characters/voice.svelte.ts";
-  import { handLimit, pack, reject, tablePlayers } from "@repo/game";
+  import { handLimit, nextDecision, pack, reject, tablePlayers } from "@repo/game";
   import type {
     Action,
     CardId,
@@ -180,7 +180,7 @@
 
   const benched = $derived(freeAbilities.characters.filter((entry) => !entry.seated).length);
 
-  const pending = $derived(suspended ? undefined : game.pending[0]);
+  const pending = $derived(suspended ? undefined : nextDecision(world));
   // An Epidemic is started from its card beside the deck and its steps follow on the Epidemic's own panel, so the
   // slip beside the hand only speaks up for what can be played into it.
   const epidemicStep = $derived(

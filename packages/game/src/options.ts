@@ -18,11 +18,12 @@ import {
   grid,
   handLimit,
   has,
+  isColor,
   isHaven,
   neighbours,
+  nextDecision,
   player,
   seaRoute,
-  isColor,
 } from "./helpers";
 import type { CardId, CityId, SeatId } from "./ids";
 import type { Purchase } from "./legacy";
@@ -520,7 +521,7 @@ export function legalPlays(world: World): { seat: SeatId; card: CardId; play: Pl
 export function legalDecides(world: World): Decide[] {
   const { campaign, game } = world;
   if (!game || game.outcome) return [];
-  const pending = game.pending[0];
+  const pending = nextDecision(world);
   const candidates: Decide[] = [];
   for (const seat of game.seats) {
     const hand = player(game, seat).hand;

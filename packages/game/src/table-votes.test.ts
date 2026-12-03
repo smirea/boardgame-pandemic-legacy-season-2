@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { scarCandidates } from "./flow";
-import { log } from "./helpers";
+import { log, pendingOf } from "./helpers";
 import type { PlayerId } from "./ids";
 import { createGameSession, parseSave, reject, stagePhase, toSave } from "./engine";
 import type { GameSession } from "./engine";
@@ -22,6 +22,7 @@ import {
   phase,
   send,
   showReveals,
+  waitOn,
   worldOf,
 } from "./testkit";
 
@@ -111,6 +112,17 @@ test("a seat taken during a turn stays its player’s when a move is taken back"
   expect(character(worldOf(session), A).player).toBe(ann);
 });
 
+test("a name given to a character during a turn stays when a move made before it is taken back", () => {
+  const session = withDoor();
+  act(session, { a: "search", card: gameOf(session).players[A]!.hand[0]!, box: 0 });
+  showReveals(session);
+  const renamed = character(worldOf(session), A).id;
+  send(session, { type: "RENAME_CHARACTER", character: renamed, name: "Mara" });
+  send(session, { type: "UNDO" });
+  expect(gameOf(session).searches).toBe(0);
+  expect(character(worldOf(session), A).name).toBe("Mara");
+});
+
 /** An undo vote on a search, asked for by Cat, with Ann for it and Ben against. */
 function splitVote() {
   const session = withDoor();
@@ -159,6 +171,29 @@ test("the table goes to game end when the only player who had not agreed gets up
   send(over, { type: "CONTINUE", player: ann, done: true });
   expect(phase(over)).toBe("over");
   send(over, { type: "LEAVE", player: ben });
+  expect(phase(over)).toBe("upkeep");
+});
+
+test("a player who gets up takes their vote with them, so sitting back down means agreeing again", () => {
+  const over = edited(
+    late(),
+    (world) => {
+      world.game!.outcome = { won: false, reason: "test" };
+      world.table.seats = [
+        { seat: A, player: ann, name: "Ann" },
+        { seat: B, player: ben, name: "Ben" },
+        { seat: C, player: cat, name: "Cat" },
+      ];
+    },
+    "over",
+  );
+  send(over, { type: "CONTINUE", player: ann, done: true });
+  send(over, { type: "CONTINUE", player: ben, done: true });
+  send(over, { type: "LEAVE", player: ben });
+  sit(over, [[ben, B]]);
+  send(over, { type: "CONTINUE", player: cat, done: true });
+  expect(phase(over)).toBe("over");
+  send(over, { type: "CONTINUE", player: ben, done: true });
   expect(phase(over)).toBe("upkeep");
 });
 
@@ -261,14 +296,14 @@ test("the game-end summary closes when the only player still holding it up gets 
 
 test("a scar vote is settled when the only player who voted otherwise gets up", () => {
   const voting = edited(late(), (world) => {
-    world.game!.pending = [{ t: "scarVote", votes: { [ann]: A, [ben]: B }, not: [] }];
+    waitOn(world, { t: "scarVote", votes: { [ann]: A, [ben]: B }, not: [] });
     world.table.seats = [
       { seat: A, player: ann, name: "Ann" },
       { seat: B, player: ben, name: "Ben" },
     ];
   });
   send(voting, { type: "LEAVE", player: ben });
-  expect(gameOf(voting).pending[0]).toEqual({ t: "scar", seat: A, at: null });
+  expect(pendingOf(worldOf(voting))[0]).toEqual({ t: "scar", seat: A, at: null });
 });
 
 test("a scar the Legacy deck owes cannot be voted onto a character who has died", () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { breakthrough, pack } from "@repo/game";
+  import { breakthrough, nextDecision, pack } from "@repo/game";
   import type { World } from "@repo/game";
   import { untrack } from "svelte";
   import { fade, scale } from "svelte/transition";
@@ -21,7 +21,7 @@
   let { world, increasing, side }: Props = $props();
 
   const game = $derived(world.game);
-  const pending = $derived(game?.pending[0]?.t ?? null);
+  const pending = $derived(nextDecision(world)?.t ?? null);
   // The card lies beside the deck until its player starts it. This opens once the first step has been taken.
   const stage = $derived(pending === "epidemicInfect" || pending === "intensify" ? pending : null);
   // It holds the table for the first step, then stands aside: the next two are taken at the turn desk, and the

@@ -12,6 +12,7 @@ import {
   isForsaken,
   neighbours,
   pack,
+  pendingOf,
   revealDone,
   revealPick,
   score,
@@ -464,7 +465,7 @@ export function renderStatus(state: PublicState, who: Who | null): string {
           : `${game.infectionsLeft} Infection card(s) to flip`;
     lines.push(`Turn: ${active} · ${step}`);
   }
-  for (const pending of game.pending.slice(0, 1))
+  for (const pending of pendingOf(world).slice(0, 1))
     lines.push(`PENDING CHOICE: ${pendingLine(world, pending)}`);
   lines.push("Players:", ...playerLines(world, who));
   const special = game.seats.flatMap((seat) =>

@@ -13,11 +13,8 @@ export const {
   mode: Mode | null;
   /** The host's campaign save: plain `{ v, world }` JSON. */
   save: unknown;
-  /**
-   * The save as the build before the Effect Stack wrote it (`{ v: 1, phase, world }`), kept when this browser
-   * upgrades it, so a bad upgrade can be undone by hand.
-   */
-  saveV1: unknown;
+  /** The save as an older build last wrote it, kept when this browser upgrades it, so a bad upgrade can be undone by hand. */
+  saveOld: unknown;
   /** The host's current-turn undo stack, kept alongside `save` so a reload does not drop Undo. */
   undo: unknown[];
   debugSnapshot: unknown;
@@ -43,7 +40,7 @@ export const {
     passphrase: "",
     mode: null,
     save: null,
-    saveV1: null,
+    saveOld: null,
     undo: [],
     debugSnapshot: null,
     checkpoints: [],

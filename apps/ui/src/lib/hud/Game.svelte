@@ -17,6 +17,7 @@
     insights,
     legalDecides,
     legalPlays,
+    nextDecision,
     onGrid,
     pack,
     reconBoxes,
@@ -319,7 +320,7 @@
   /** A scar being chosen fills every screen, so the whole table sees the card it lands on. */
   const scarOwed = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? game?.pending[0] : undefined;
+    const pending = playing ? nextDecision(snap.world) : undefined;
     return pending?.t === "scar"
       ? { seat: pending.seat, chooser: pending.seat ?? game!.active }
       : null;
@@ -327,19 +328,19 @@
   /** A character who died is replaced on a screen of its own, once the table has seen the death. */
   const replacing = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? game?.pending[0] : undefined;
+    const pending = playing ? nextDecision(snap.world) : undefined;
     return pending?.t === "replace" ? pending.seat : null;
   });
   /** A scar the Legacy deck owes is put to the table first: everyone votes for the character who takes it. */
   const scarVoting = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? game?.pending[0] : undefined;
+    const pending = playing ? nextDecision(snap.world) : undefined;
     return pending?.t === "scarVote" ? pending : null;
   });
   /** A newly unlocked card waiting to be given to any player's hand, shown over the board once the briefing closes. */
   const awardingCard = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? game?.pending[0] : undefined;
+    const pending = playing ? nextDecision(snap.world) : undefined;
     if (pending?.t !== "awardCard") return null;
     const card = campaign.playerCards[pending.card];
     return card ? { pending, card } : null;
@@ -463,7 +464,7 @@
       viewing = owed.seat;
       return;
     }
-    const pending = game?.pending[0];
+    const pending = nextDecision(snap.world);
     if (pending?.t === "giveCard" && owns(pending.seat)) {
       viewing = pending.seat;
       return;
@@ -597,7 +598,7 @@
   /** Cards a Monitor, a Cautious Approach or a search turned over, in front of the whole table until put away. */
   const revealing = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? game?.pending[0] : undefined;
+    const pending = playing ? nextDecision(snap.world) : undefined;
     return pending?.t === "reveal" || pending?.t === "search" ? pending : null;
   });
   /** Covers that block the board until closed or stepped aside with Show board (excluding a spectator's beside briefing). */

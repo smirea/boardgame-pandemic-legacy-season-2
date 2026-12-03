@@ -8,6 +8,7 @@ import {
   pack,
   scenarios,
   stackInfection,
+  waitOn,
 } from "@repo/game";
 import type { CardId, CityId, Color, JobId, Save, SeatId, World } from "@repo/game";
 
@@ -253,7 +254,7 @@ function stageOctober(world: World) {
   hollow(world, "tokyo");
   wellSupplied(world, 3, ["hong-kong", "baghdad"]);
   tourDeck(world, 30);
-  game.pending = [];
+  waitOn(world);
 }
 
 function stageNovember(world: World) {
@@ -295,7 +296,7 @@ function stageNovember(world: World) {
   plagued(world, workerTrap(world), 1);
   wellSupplied(world, 3, [workerTrap(world)]);
   tourDeck(world, 40);
-  game.pending = [];
+  waitOn(world);
 }
 
 function stageSearches(world: World) {
@@ -334,7 +335,7 @@ function stageSearches(world: World) {
   game.actionsLeft = pack.numbers.actionsPerTurn;
   wellSupplied(world, 3, []);
   tourDeck(world, 40);
-  game.pending = [];
+  waitOn(world);
 }
 
 const PLAN_COLOURS: Color[] = ["red", "yellow", "blue", "black"];
@@ -358,7 +359,7 @@ function stagePlanFinish(world: World) {
   for (const seat of game.seats) game.players[seat]!.location = id("shanghai");
   calm(world, ["shanghai"]);
   tourDeck(world, 40);
-  game.pending = [];
+  waitOn(world);
 }
 
 type Stage = {

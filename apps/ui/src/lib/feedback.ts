@@ -1,3 +1,4 @@
+import { pendingOf } from "@repo/game";
 import type { FeedbackEngine } from "@stefan.inc/boardgame-engine/feedback";
 import { MONTHS } from "./hud/labels.svelte.ts";
 
@@ -61,7 +62,7 @@ export function startFeedback(): () => void {
           actionsLeft: game?.actionsLeft,
           epidemics: game?.epidemics,
           incidents: game?.incidents,
-          pending: game?.pending.map((decision) => decision.t),
+          pending: pendingOf(state.world).map((decision) => decision.t),
         };
       });
       return feedback;

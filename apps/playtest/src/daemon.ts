@@ -21,6 +21,7 @@ import {
   gameIndexOf,
   legalPlays,
   newWorld,
+  nextDecision,
   overLimit,
   parseRecord,
   parseSave,
@@ -567,7 +568,7 @@ function needsByKey(state: PublicState, who: Who): string[] {
     case "playing.draw":
     case "playing.infect": {
       if (!game) break;
-      const pending = game.pending[0];
+      const pending = nextDecision(world);
       if (pending) {
         const owner = "seat" in pending ? pending.seat : null;
         if (owner === who.seat) out.push("A CHOICE IS WAITING ON YOU. See `options decide`.");
@@ -641,7 +642,7 @@ function blockedBy(state: PublicState, who: Who): string | null {
   if (!game || !state.phase.startsWith("playing")) return null;
   const name = (seat: SeatId) =>
     world.campaign.characters[game.players[seat]!.character]?.name ?? seat;
-  const pending = game.pending[0];
+  const pending = nextDecision(world);
   if (pending && "seat" in pending && pending.seat && pending.seat !== who.seat)
     return `the game waits on ${name(pending.seat)} to answer a choice (${pending.t}). Nothing else can happen until they do.`;
   const over = overLimit(world).filter((seat) => seat !== who.seat);
@@ -697,8 +698,7 @@ async function reconnect(tab: Tab) {
 async function send(who: Who, command: Command): Promise<string | null> {
   await refresh();
   const state = current!;
-  const reason =
-    command.type === "UNDO" && !state.canUndo ? "Nothing to undo" : reject(state.world, command);
+  const reason = reject(state.world, command, state.canUndo);
   if (reason) {
     journal({ kind: "rejected", agent: who.id, command, reason });
     return reason;

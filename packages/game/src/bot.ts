@@ -3,7 +3,7 @@ import { freeCharacters, scarCandidates } from "./flow";
 import type { CharacterId, PlayerId, SeatId } from "./ids";
 import { checkRefund } from "./legacy";
 import type { Command } from "./engine";
-import { phaseOf } from "./helpers";
+import { nextDecision, phaseOf } from "./helpers";
 import { legalActions, legalDecides, legalPlays, legalPurchases } from "./options";
 import type { RngState } from "./rng";
 import { nextFloat, pick } from "./rng";
@@ -68,7 +68,7 @@ export function botCommand(world: World, rng: RngState, seats = 2): Command {
     case "playing.actions":
     case "playing.draw":
     case "playing.infect": {
-      const owed = game!.pending[0];
+      const owed = nextDecision(world);
       if (owed?.t === "scarVote") {
         // Everyone at the table votes for the same character, the first who can take it.
         const waiting = tablePlayers(world.table).find((player) => !owed.votes[player]);
@@ -83,7 +83,7 @@ export function botCommand(world: World, rng: RngState, seats = 2): Command {
         const preferred = decides.filter((decide) => decide.d !== "skip");
         return { type: "DECIDE", decide: pick(rng, preferred.length ? preferred : decides) };
       }
-      if (game!.pending[0]?.t === "replace")
+      if (owed?.t === "replace")
         return {
           type: "DECIDE",
           decide: { d: "replace", character: freeCharacters(world)[0]?.id ?? null },

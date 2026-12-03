@@ -7,6 +7,7 @@ import {
   createGameSession,
   framesOf,
   gameIndexOf,
+  nextDecision,
   parseSave,
   parseUndo,
   publicState,
@@ -53,14 +54,14 @@ const GONE_MS = 20_000;
 
 /** Whether the game cannot go on until everyone seated has agreed to something. */
 function tableWaits(state: PublicState): boolean {
-  const { campaign, game, table } = state.world;
+  const { campaign, table } = state.world;
   return (
     state.phase === "setup.supply" ||
     state.phase === "over" ||
     state.phase === "upkeep" ||
     campaign.briefing.length > 0 ||
     table.undoVote !== null ||
-    game?.pending[0]?.t === "scarVote"
+    nextDecision(state.world)?.t === "scarVote"
   );
 }
 /** A recording runs to a few megabytes, which the host sends in 16 KB frames. */
@@ -205,7 +206,11 @@ export class GameSession {
     });
     this.#net.on("error", (error) => {
       if (error.code === "replaced") this.replaced = true;
-      if (error.fatal) this.fatal = error.message;
+      // The host's state did not parse, which a link that works only does when the two run different builds.
+      if (error.code === "invalid-state")
+        this.fatal =
+          "The host is running a different version of the game. Reload this page, and ask the host to reload theirs.";
+      else if (error.fatal) this.fatal = error.message;
       else console.warn(error.code, error.message);
     });
     this.#net.on("message", (msg, from) => this.#onMessage(msg, from));
@@ -485,7 +490,7 @@ export class GameSession {
   /** Why a command would be refused right now, checked against the state this client can see. */
   explain(command: Command): string | null {
     if (!this.state) return "Not connected";
-    return reject(this.state.world, command);
+    return reject(this.state.world, command, this.state.canUndo);
   }
 
   send(command: Command) {

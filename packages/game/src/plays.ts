@@ -18,6 +18,8 @@ import {
   settleCarried,
 } from "./flow";
 import {
+  answered,
+  ask,
   cardLabel,
   characterOf,
   cityDef,
@@ -25,11 +27,12 @@ import {
   grid,
   handLimit,
   has,
+  isColor,
   log,
+  nextDecision,
   phaseOf,
   player,
   removeFromHand,
-  isColor,
 } from "./helpers";
 import type { CardId, CharacterId, CityId, SeatId } from "./ids";
 import { createCharacter } from "./legacy";
@@ -154,7 +157,7 @@ export function checkPlay(world: World, seat: SeatId, card: CardId, play: Play):
   if (id !== play.e) return "That card does not do that";
   // No Event may be played between drawing a card and resolving it, or between the two Player draws,
   // except cards whose printed text explicitly permits an Epidemic step window.
-  const unresolved = game.pending[0]?.t;
+  const unresolved = nextDecision(world)?.t;
   if (unresolved === "shield" || unresolved === "brokenLink")
     return "Resolve the card that was just drawn first";
   if (unresolved === "guard") return "Choose how the Soldier gets past the Hollow Men first";
@@ -470,8 +473,8 @@ function resolvePlay(world: World, seat: SeatId, card: CardId, play: Play) {
         game.infectionDiscard.splice(game.infectionDiscard.indexOf(target), 1);
         game.gameEndArea.push(target);
       }
-      if (game.pending[0]?.t === "intensify") {
-        game.pending.shift();
+      if (nextDecision(world)?.t === "intensify") {
+        answered(world);
         intensify(world);
       }
       return;
@@ -511,8 +514,8 @@ function resolvePlay(world: World, seat: SeatId, card: CardId, play: Play) {
         game.infectionDiscard.splice(game.infectionDiscard.indexOf(target), 1);
         campaign.stored.infection.push(target);
       }
-      if (game.pending[0]?.t === "intensify" && game.infectionDiscard.length === 0) {
-        game.pending.shift();
+      if (nextDecision(world)?.t === "intensify" && game.infectionDiscard.length === 0) {
+        answered(world);
         intensify(world);
       }
       return;
@@ -523,7 +526,7 @@ function resolvePlay(world: World, seat: SeatId, card: CardId, play: Play) {
       }
       return;
     case "topazExperimentalVaccine":
-      game.pending.shift();
+      answered(world);
       log(game, { t: "note", text: "The Epidemic was discarded with no effect" });
       return;
     case "renewal": {
@@ -533,7 +536,7 @@ function resolvePlay(world: World, seat: SeatId, card: CardId, play: Play) {
       return;
     }
     case "cautiousApproach":
-      startReveal(game, game.active, { t: "cautiousApproach" });
+      startReveal(world, game.active, { t: "cautiousApproach" });
       return;
     case "expeditionaryVoyage":
       addEdge(world, player(game, game.active).location, play.to, "sea", true);
@@ -597,7 +600,7 @@ function resolvePlay(world: World, seat: SeatId, card: CardId, play: Play) {
   }
 }
 
-/** Answers to the choice at the front of the pending queue, or a hand-limit discard. */
+/** Answers to the choice the game waits on now, or a hand-limit discard. */
 export type Decide =
   | { d: "discard"; seat: SeatId; cards: CardId[] }
   /** `seat` names the character when the group is choosing who takes the scar. */
@@ -647,7 +650,7 @@ const OPTIONAL = new Set([
 export function checkDecide(world: World, decide: Decide): string | null {
   const { campaign, game } = world;
   if (!game || game.outcome) return "No game in progress";
-  const pending = game.pending[0];
+  const pending = nextDecision(world);
   if (decide.d === "discard") {
     const owner = game.players[decide.seat];
     if (
@@ -764,7 +767,7 @@ export function checkDecide(world: World, decide: Decide): string | null {
 
 export function applyDecide(world: World, decide: Decide) {
   const { campaign, game } = world as { campaign: World["campaign"]; game: Game };
-  const pending = game.pending[0];
+  const pending = nextDecision(world);
   if (decide.d === "discard") {
     log(game, {
       t: "note",
@@ -773,7 +776,7 @@ export function applyDecide(world: World, decide: Decide) {
     for (const card of decide.cards) discardFromHand(game, decide.seat, card);
     if (pending?.t === "discard" && pending.seat === decide.seat) {
       pending.count -= decide.cards.length;
-      if (pending.count <= 0 || player(game, decide.seat).hand.length === 0) game.pending.shift();
+      if (pending.count <= 0 || player(game, decide.seat).hand.length === 0) answered(world);
     }
     return;
   }
@@ -784,10 +787,10 @@ export function applyDecide(world: World, decide: Decide) {
     game.pieces.hollow += 1;
     log(game, { t: "note", text: `A Hollow Man was removed from ${cityDef(decide.city).name}` });
     pending.amount -= 1;
-    if (pending.amount <= 0) game.pending.shift();
+    if (pending.amount <= 0) answered(world);
     return;
   }
-  game.pending.shift();
+  answered(world);
   if (
     decide.d === "skip" &&
     pending &&
@@ -842,7 +845,7 @@ export function applyDecide(world: World, decide: Decide) {
         }).id;
       current.character = next;
       current.location = campaign.characters[next]!.home;
-      if (decide.character === null) game.pending.unshift({ t: "workerReturn", seat });
+      if (decide.character === null) ask(world, { t: "workerReturn", seat });
       return;
     }
     case "workerReturn": {
@@ -939,32 +942,24 @@ export function applyDecide(world: World, decide: Decide) {
   }
 }
 
-/** A pending scar or replacement the engine can settle without asking, because there is nothing to choose. */
-export function autoResolve(world: World) {
-  const game = world.game;
-  if (!game) return;
-  for (;;) {
-    const pending = game.pending[0];
-    if (!pending) return;
-    const scarFor = pending.t === "scar" ? (pending.seat ? [pending.seat] : game.seats) : [];
-    if (
-      pending.t === "scar" &&
-      !scarFor.some((seat) => canTakeScar(world, characterOf(world, seat)))
-    )
-      game.pending.shift();
-    else if (pending.t === "scarVote" && scarCandidates(world, pending).length === 0)
-      game.pending.shift();
-    else if (pending.t === "discard" && player(game, pending.seat).hand.length === 0)
-      game.pending.shift();
-    else if (pending.t === "giveCard" && player(game, pending.seat).hand.length === 0)
-      game.pending.shift();
-    else if (pending.t === "awardCard" && !(pending.card in world.campaign.playerCards))
-      game.pending.shift();
-    else if (
-      pending.t === "removeHollow" &&
-      !Object.values(game.locations).some((location) => location.hollow > 0)
-    )
-      game.pending.shift();
-    else return;
+/** Whether a choice the game waits on has nothing left to choose, so the engine settles it without asking. */
+export function nothingToChoose(world: World, pending: Decision): boolean {
+  const game = world.game!;
+  switch (pending.t) {
+    case "scar":
+      return !(pending.seat ? [pending.seat] : game.seats).some((seat) =>
+        canTakeScar(world, characterOf(world, seat)),
+      );
+    case "scarVote":
+      return scarCandidates(world, pending).length === 0;
+    case "discard":
+    case "giveCard":
+      return player(game, pending.seat).hand.length === 0;
+    case "awardCard":
+      return !(pending.card in world.campaign.playerCards);
+    case "removeHollow":
+      return !Object.values(game.locations).some((location) => location.hollow > 0);
+    default:
+      return false;
   }
 }

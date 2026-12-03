@@ -1,4 +1,4 @@
-import { reject } from "@repo/game";
+import { nextDecision, reject } from "@repo/game";
 import type { Command, Insights, Phase, PlayerCard, SeatId, World } from "@repo/game";
 import { untrack } from "svelte";
 import type { InfectionShow } from "./infectionShow.svelte.ts";
@@ -48,7 +48,7 @@ const commandFor = (task: DeskTask, active: SeatId): Command =>
 export function createTurnAdmin(source: TurnAdminSource) {
   const turn = new TurnShow();
   const game = $derived(source.world.game);
-  const step = $derived(game?.pending[0]?.t ?? null);
+  const step = $derived(nextDecision(source.world)?.t ?? null);
   const { show } = source;
 
   $effect.pre(() => {

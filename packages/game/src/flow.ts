@@ -3,6 +3,7 @@ import { pack } from "./content/pack";
 import type { ObjectiveId, ScarId } from "./content/types";
 import { drawBottom, drawPiled, drawTop, newDeck, newPiledDeck, stackOnTop } from "./decks";
 import {
+  ask,
   breakthrough,
   characterOf,
   cityDef,
@@ -29,7 +30,6 @@ export function setOutcome(world: World, won: boolean, reason: string) {
   const game = world.game!;
   if (game.outcome) return;
   game.outcome = { won, reason };
-  game.pending = [];
   log(game, { t: "end", won, reason });
 }
 
@@ -168,7 +168,6 @@ export function createGame(world: World, seating: { seat: SeatId; character: Cha
     waived: impossibleObjectives(campaign).filter(
       (id) => !pack.objectives.find((objective) => objective.id === id)!.doneIfReconned,
     ),
-    pending: [],
     skipInfection: false,
     gathering: false,
     pickedEvents: [],
@@ -293,7 +292,7 @@ export function setupPlayerDeck(world: World) {
   game.playerDeck = newPiledDeck(campaign.rng, deck, epidemicCards);
   game.active = game.seats[nextInt(campaign.rng, game.seats.length)]!;
   for (; campaign.owedScars > 0; campaign.owedScars--)
-    game.pending.push({ t: "scarVote", votes: {}, not: [] });
+    ask(world, { t: "scarVote", votes: {}, not: [] });
   setProgress(world, "triangulate", towerColours(game));
   beginTurn(world);
 }
@@ -333,7 +332,7 @@ export function expose(world: World, seat: SeatId) {
     game.playerDiscard.push(...current.hand.splice(0));
     if (game.active === seat) game.actionsLeft = 0;
     log(game, { t: "exposure", seat, result: "worker" });
-    game.pending.unshift({ t: "workerReturn", seat });
+    ask(world, { t: "workerReturn", seat });
     return;
   }
   // The Prologue card: characters cannot get exposed.
@@ -342,7 +341,7 @@ export function expose(world: World, seat: SeatId) {
   character.exposure += 1;
   log(game, { t: "exposure", seat, result: box });
   if (box === "scar" && canTakeScar(world, character))
-    game.pending.push({ t: "scar", seat, at: current.location });
+    ask(world, { t: "scar", seat, at: current.location });
   if (box === "skull") kill(world, seat);
 }
 
@@ -406,7 +405,7 @@ export function kill(world: World, seat: SeatId) {
   current.supplies = 0;
   if (game.active === seat) game.actionsLeft = 0;
   log(game, { t: "death", seat, character: character.id, at: current.location });
-  game.pending.push({ t: "replace", seat });
+  ask(world, { t: "replace", seat });
 }
 
 /** Living characters nobody is playing. An empty list means the seat falls back to a haven worker. */
@@ -439,17 +438,13 @@ export function movePawn(world: World, seat: SeatId, to: CityId, by: string): bo
   const from = current.location;
   const leaving = game.locations[from]!;
   if (leaving.hollow > 0 && !leaving.shelter) {
-    // First in the queue, so an Event played between an Epidemic's steps that moves a Soldier is settled at once.
     if (guardCards(world, seat).length) {
-      game.pending.unshift({ t: "guard", seat, to, by });
+      ask(world, { t: "guard", seat, to, by });
       return false;
     }
     expose(world, seat);
-    if (
-      characterOf(world, seat).dead ||
-      current.location !== from ||
-      game.pending.some((pending) => pending.t === "workerReturn" && pending.seat === seat)
-    )
+    // A haven worker who was exposed goes back to a haven instead.
+    if (characterOf(world, seat).dead || characterOf(world, seat).worker || current.location !== from)
       return false;
   }
   return arrive(world, seat, to, by);
@@ -469,7 +464,7 @@ export function arrive(world: World, seat: SeatId, to: CityId, by: string): bool
     leaving.supplies === 0 &&
     current.hand.length > 0
   )
-    game.pending.push({ t: "discard", seat, count: 1 });
+    ask(world, { t: "discard", seat, count: 1 });
   const destination = cityDef(to);
   if (destination.kind === "haven" && destination.lost) setProgress(world, "lostHaven", 1);
   if (
@@ -599,7 +594,7 @@ export function infectCity(world: World, city: CityId, cardId: CardId) {
           return held.kind === "city" && isColor(held, color);
         }),
       );
-      if (canPay) game.pending.push({ t: "shield", city, color });
+      if (canPay) ask(world, { t: "shield", city, color });
     }
   } else if (location.plague < numbers.maxPlaguePerCity) {
     log(game, { t: "infect", city, card: cardId, effect: "plague" });
@@ -667,7 +662,7 @@ export function infectStep(world: World) {
     anyCards &&
     !isOver(world)
   )
-    game.pending.push({ t: "brokenLink" });
+    ask(world, { t: "brokenLink" });
 }
 
 /** Step 1 of an Epidemic: advance the infection rate and apply Demoralized, then wait for Step 2 (Infect). */
@@ -685,7 +680,7 @@ export function epidemicIncrease(world: World) {
       text: `${characterOf(world, seat).name} dropped every cube they carried`,
     });
   }
-  game.pending.push({ t: "epidemicInfect" });
+  ask(world, { t: "epidemicInfect" });
 }
 
 /** Step 2 of an Epidemic: draw the bottom (or stored) Infection card, strip its cubes, then wait for Step 3 (Intensify). */
@@ -725,7 +720,7 @@ export function epidemicInfect(world: World) {
     rate: numbers.infectionRates[game.rateIndex]!,
     removed,
   });
-  game.pending.push({ t: "intensify" });
+  ask(world, { t: "intensify" });
 }
 
 /** The last step of an Epidemic: the Infection discard pile goes back on top of the deck, shuffled. */
@@ -748,7 +743,7 @@ export function drawPlayerCard(world: World) {
   log(game, { t: "draw", seat: game.active, card: id });
   if (campaign.playerCards[id]!.kind === "epidemic") {
     game.playerDiscard.push(id);
-    game.pending.push({ t: "epidemicDrawn" });
+    ask(world, { t: "epidemicDrawn" });
   } else {
     player(game, game.active).hand.push(id);
   }
@@ -764,7 +759,7 @@ export function endTurn(world: World) {
   const game = world.game!;
   const ending = player(game, game.active);
   if (has(world, game.active, "obsessed") && ending.hand.length > 0 && ending.hand.length % 2 === 0)
-    game.pending.push({ t: "discard", seat: game.active, count: 1 });
+    ask(world, { t: "discard", seat: game.active, count: 1 });
   game.active = nextSeat(game);
   beginTurn(world);
 }

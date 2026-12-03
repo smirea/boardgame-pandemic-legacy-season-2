@@ -5,6 +5,7 @@ import {
   legalDecides,
   legalPlays,
   legalPurchases,
+  nextDecision,
   pack,
   purchaseCost,
   reject,
@@ -52,7 +53,7 @@ function describe(state: PublicState, object: object, tag: string) {
 
 /** Whether the pending choice is this player's to answer. A choice with no owner is anyone's. */
 function ownsPending(state: PublicState, who: Who): boolean {
-  const pending = state.world.game?.pending[0];
+  const pending = nextDecision(state.world);
   if (!pending) return false;
   return !("seat" in pending) || pending.seat === null || pending.seat === who.seat;
 }
@@ -222,7 +223,7 @@ export function optionsFor(
       },
     );
   }
-  const owed = game.pending[0];
+  const owed = nextDecision(world);
   if (owed?.t === "scarVote") {
     const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
       who.id) as PlayerId;
@@ -270,7 +271,7 @@ export function optionsFor(
 function scarText(state: PublicState, decide: Extract<Decide, { d: "scar" }>, who: Who): string {
   const { world } = state;
   const game = world.game!;
-  const pending = game.pending[0];
+  const pending = nextDecision(world);
   const seat = decide.seat ?? (pending && "seat" in pending ? pending.seat : null) ?? who.seat;
   const character = world.campaign.characters[game.players[seat]!.character]!;
   const scar = pack.scars.find((entry) => entry.id === decide.scar)!;

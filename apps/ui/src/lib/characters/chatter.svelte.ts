@@ -1,4 +1,4 @@
-import { claimant } from "@repo/game";
+import { claimant, nextDecision } from "@repo/game";
 import type {
   CardId,
   Character,
@@ -58,7 +58,7 @@ function capture(world: World, phase: Phase): Snapshot {
   }
 
   const scarVotes = new Map<PlayerId, SeatId>();
-  const pending = world.game?.pending[0];
+  const pending = nextDecision(world);
   if (pending?.t === "scarVote") {
     for (const [who, seat] of Object.entries(pending.votes)) {
       if (seat) scarVotes.set(who as PlayerId, seat);

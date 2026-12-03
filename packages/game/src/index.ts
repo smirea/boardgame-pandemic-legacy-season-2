@@ -75,6 +75,7 @@ export {
   parseSave,
   parseUndo,
   reject,
+  SAVE_VERSION,
   stackForPhase,
   stagePhase,
   step,
@@ -143,8 +144,10 @@ export {
   LABS,
   nearestGround,
   neighbours,
+  nextDecision,
   overLimit,
   passage,
+  pendingOf,
   phaseOf,
   regionAt,
   routeCourse,
@@ -160,7 +163,7 @@ export { freeCharacters, scarCandidates, scarTargets } from "./flow";
 export { botCommand } from "./bot";
 export { campaignAt, finishedCampaign, legacyQuestions, readingFrom, scenarios } from "./scenarios";
 export type { FinaleOptions, LegacyQuestion, ReadingChoices } from "./scenarios";
-export { give, searchAt, showReveals, stackInfection } from "./testkit";
+export { give, searchAt, showReveals, stackInfection, waitOn } from "./testkit";
 export type {
   GameNotes,
   GameRecord,

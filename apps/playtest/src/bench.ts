@@ -1,4 +1,11 @@
-import { botCommand, campaignAt, createGameSession, phaseOf, toSave } from "@repo/game";
+import {
+  botCommand,
+  campaignAt,
+  createGameSession,
+  pendingOf,
+  phaseOf,
+  toSave,
+} from "@repo/game";
 import type { Save } from "@repo/game";
 
 /* What the measuring scripts share: the game they stand a browser on, and the window they open it in. */
@@ -12,7 +19,7 @@ export function actionSave(month: number): Save {
   const session = createGameSession({ seed: 12, save: campaignAt(month) });
   for (let step = 0; step < 400; step++) {
     const { world } = session.state;
-    const idle = phaseOf(world) === "playing.actions" && world.game!.pending.length === 0;
+    const idle = phaseOf(world) === "playing.actions" && pendingOf(world).length === 0;
     if (idle && world.campaign.briefing.length === 0) return toSave(world);
     session.dispatch(idle ? { type: "ACK_BRIEFING" } : botCommand(world, rng, 4));
   }

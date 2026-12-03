@@ -1,4 +1,4 @@
-import { createStackEngine, hasFrame, jsonEqual, popFrame } from "@stefan.inc/boardgame-engine";
+import { createStackEngine, hasFrame, jsonEqual, pushSequence } from "@stefan.inc/boardgame-engine";
 import type { StackSession, StackStepResult, StackTransition } from "@stefan.inc/boardgame-engine";
 import { current, original, produce } from "immer";
 import type { Action } from "./actions";
@@ -20,13 +20,17 @@ import {
   startInfectStep,
 } from "./flow";
 import {
+  answered,
+  ask,
+  blocked,
   cityDef,
   discardFromHand,
   grid,
   isForsaken,
   log,
-  overLimit,
+  nextDecision,
   PHASE_OF,
+  pendingOf,
   phaseOf,
   SEAT_IDS,
   tableSeating,
@@ -47,8 +51,15 @@ import {
   resolveGameEnd,
 } from "./legacy";
 import type { Decide, Play } from "./plays";
-import { applyDecide, applyPlay, autoResolve, checkDecide, checkPlay, playReveals } from "./plays";
-import type { Decision, Frame, Game, Phase, UndoSubject, World } from "./state";
+import {
+  applyDecide,
+  applyPlay,
+  checkDecide,
+  checkPlay,
+  nothingToChoose,
+  playReveals,
+} from "./plays";
+import type { Decision, Frame, Game, Phase, StepFrame, UndoSubject, World } from "./state";
 import type { TableCommand } from "./table";
 import {
   applyTable,
@@ -120,8 +131,6 @@ export type UndoEntry = { world: World; seat: SeatId; subject: UndoSubject; reve
 export type EngineState = { world: World; undo: UndoEntry[] };
 type Of<T extends Command["type"]> = Extract<Command, { type: T }>;
 
-const blocked = (world: World) => world.game!.pending.length > 0 || overLimit(world).length > 0;
-
 function rationedEvents(world: World): CardId[] {
   return Object.values(world.campaign.playerCards)
     .filter(
@@ -136,8 +145,12 @@ function rationedEvents(world: World): CardId[] {
 const eventsToPick = (world: World) =>
   Math.min(world.campaign.rationing, rationedEvents(world).length);
 
-/** Null when the command is legal where the game stands, otherwise the reason shown to the player. */
-export function reject(world: World, command: Command): string | null {
+/**
+ * Null when the command is legal where the game stands, otherwise the reason shown to the player. `canUndo` is whether
+ * a move is kept to take back, which the world does not hold: the engine knows its history and a screen its state's
+ * `canUndo`.
+ */
+export function reject(world: World, command: Command, canUndo = true): string | null {
   const { campaign, game } = world;
   const phase = phaseOf(world);
   const inPhase = (...phases: Phase[]) =>
@@ -297,7 +310,7 @@ export function reject(world: World, command: Command): string | null {
     case "DRAW":
       if (!game) return "Not available right now";
       // The hand limit waits until both cards are drawn, so only a pending choice holds up the second draw.
-      return game.pending.length > 0 || game.drawsLeft === 0
+      return nextDecision(world) || game.drawsLeft === 0
         ? "Resolve the pending choice first"
         : inPhase("playing.draw");
     case "INFECT":
@@ -316,7 +329,7 @@ export function reject(world: World, command: Command): string | null {
         checkPlay(world, command.seat, command.card, command.play)
       );
     case "SCAR_VOTE": {
-      const vote = game?.pending[0];
+      const vote = nextDecision(world);
       if (vote?.t !== "scarVote") return "No scar is owed";
       if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
         return "Sit down first";
@@ -356,7 +369,8 @@ export function reject(world: World, command: Command): string | null {
         : "The last objective cannot be waived";
     }
     case "UNDO":
-      return world.table.undoVote ? "An undo vote is already open" : inPhase("playing.actions");
+      if (world.table.undoVote) return "An undo vote is already open";
+      return inPhase("playing.actions") ?? (canUndo ? null : "Nothing to undo");
     case "CONTINUE":
       if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
         return "Sit down first";
@@ -431,14 +445,16 @@ const revealed = (before: World, after: World) =>
   );
 
 /**
- * The world a move taken back returns to. Who sits where and who plays whom are not part of a move, so both stay as
- * they are now. The table's place in a reading stays too, unless the move is what brought the reading.
+ * The world a move taken back returns to. Who sits where, who plays whom and what a character is called are not part
+ * of a move, so they stay as they are now. The table's place in a reading stays too, unless the move is what brought
+ * the reading.
  */
 function takenBack(restored: World, now: World, table: World["table"]): World {
   const campaign = produce(restored.campaign, (draft) => {
     for (const [id, character] of Object.entries(draft.characters)) {
       const today = now.campaign.characters[id as CharacterId];
       if (today && today.player !== character.player) character.player = today.player;
+      if (today && today.name !== character.name) character.name = today.name;
     }
   });
   const sameReading = restored.campaign.briefing === now.campaign.briefing;
@@ -465,9 +481,8 @@ const staying = (world: World, leave: Of<"LEAVE">) =>
 
 /** A scar the Legacy deck owes goes to the character everyone at the table names. `lone` decides with nobody seated. */
 function settleScarVote(world: World, lone: SeatId | null = null) {
-  const game = world.game;
-  const vote = game?.pending[0];
-  if (!game || vote?.t !== "scarVote") return;
+  const vote = nextDecision(world);
+  if (vote?.t !== "scarVote") return;
   const players = tablePlayers(world.table);
   for (const voter of Object.keys(vote.votes) as PlayerId[])
     if (!players.includes(voter)) delete vote.votes[voter];
@@ -475,12 +490,12 @@ function settleScarVote(world: World, lone: SeatId | null = null) {
   const picks = players.length ? players.map((who) => vote.votes[who]) : [lone];
   const chosen = picks[0];
   if (!chosen || picks.some((pick) => pick !== chosen)) return;
-  game.pending.shift();
-  for (const later of game.pending) if (later.t === "scarVote") later.not.push(chosen);
-  game.pending.unshift({ t: "scar", seat: chosen, at: null });
+  answered(world);
+  for (const later of pendingOf(world)) if (later.t === "scarVote") later.not.push(chosen);
+  ask(world, { t: "scar", seat: chosen, at: null });
 }
 
-const TURN: Frame["t"][] = [
+const TURN: StepFrame["t"][] = [
   "wait-actions",
   "start-draw",
   "wait-draw",
@@ -489,7 +504,7 @@ const TURN: Frame["t"][] = [
   "end-turn",
 ];
 /** A game from the moment it is dealt, in the order it runs. The last frame of a turn lays out the next one. */
-const GAME: Frame["t"][] = [
+const GAME: StepFrame["t"][] = [
   "wait-supply",
   "confirm-supply",
   "wait-opening-infect",
@@ -497,9 +512,14 @@ const GAME: Frame["t"][] = [
   "setup-player-deck",
   ...TURN,
 ];
-const GAME_END: Frame["t"][] = ["wait-continue", "resolve-game-end", "wait-upkeep", "close-game"];
+const GAME_END: StepFrame["t"][] = [
+  "wait-continue",
+  "resolve-game-end",
+  "wait-upkeep",
+  "close-game",
+];
 
-const WAIT_OF: Record<Phase, Frame["t"]> = {
+const WAIT_OF: Record<Phase, StepFrame["t"]> = {
   lobby: "lobby",
   "setup.supply": "wait-supply",
   "setup.infect": "wait-opening-infect",
@@ -511,13 +531,10 @@ const WAIT_OF: Record<Phase, Frame["t"]> = {
   upkeep: "wait-upkeep",
   finished: "finished",
 };
-const WAITS = new Set(Object.values(WAIT_OF));
+const WAITS = new Set<Frame["t"]>([...Object.values(WAIT_OF), "decide"]);
 
-/**
- * The stack a game in `phase` stands on, top last. The choices a game waits on stay in `game.pending`, so the stack
- * holds the steps alone and a phase has exactly one.
- */
-export function stackForPhase(phase: Phase): Frame[] {
+/** The steps a game in `phase` stands on, top last, with no choice waiting over them. A phase has exactly one. */
+export function stackForPhase(phase: Phase): StepFrame[] {
   const wait = WAIT_OF[phase];
   if (!wait) throw new Error(`No such phase: ${String(phase)}`);
   const steps = [GAME, GAME_END].find((sequence) => sequence.includes(wait)) ?? [wait];
@@ -527,11 +544,16 @@ export function stackForPhase(phase: Phase): Frame[] {
     .map((t) => ({ t }));
 }
 
-/** The world standing in `phase`, for staging a game where a test or a tool needs it. */
+/** The world standing in `phase` with the choices it waited on still over it, for staging a game where a test or a tool needs it. */
 export const stagePhase = (world: World, phase: Phase): World => ({
   ...world,
-  stack: stackForPhase(phase),
+  stack: [...stackForPhase(phase), ...world.stack.filter((frame) => frame.t === "decide")],
 });
+
+/** Puts a game being changed in `phase`. The stack stays the list it was, which the step that is running adds to. */
+function restack(world: World, phase: Phase) {
+  world.stack.splice(0, world.stack.length, ...stackForPhase(phase));
+}
 
 /** A campaign nobody has played yet, in its first lobby. */
 export const newWorld = (seed: number): World => ({
@@ -541,12 +563,12 @@ export const newWorld = (seed: number): World => ({
   stack: stackForPhase("lobby"),
 });
 
-/** Whether this vote makes the table unanimous. With nobody seated (the bot, the tests) a single vote decides. */
-function unanimous(world: World, voted: PlayerId[], player: PlayerId, yes: boolean) {
+/** Whether everyone at the table is among `voted`. With nobody seated (the bot, the tests) a single vote decides. */
+function agreed(world: World, voted: readonly PlayerId[]) {
   const players = tablePlayers(world.table);
   return players.length === 0
-    ? yes
-    : players.every((other) => (other === player ? yes : voted.includes(other)));
+    ? voted.length > 0
+    : players.every((player) => voted.includes(player));
 }
 
 const voted = (votes: PlayerId[], player: PlayerId, yes: boolean) =>
@@ -555,7 +577,7 @@ const voted = (votes: PlayerId[], player: PlayerId, yes: boolean) =>
 const campaignEnding = ({ campaign, game }: World) =>
   campaign.month === 12 && (campaign.attempt === 2 || game?.outcome?.won === true);
 
-/** What the steps between two waits do. Each settles what it left pending and ends the chance to take a move back. */
+/** What the steps between two waits do. Each ends the chance to take a move back. */
 function runAuto(draft: EngineState, frame: Frame) {
   const world = draft.world;
   switch (frame.t) {
@@ -591,12 +613,13 @@ function runAuto(draft: EngineState, frame: Frame) {
     default:
       throw new Error(`No step runs on its own at '${frame.t}'`);
   }
-  settle(draft);
+  forget(draft);
 }
 
-function settle(draft: EngineState) {
-  autoResolve(draft.world);
+/** Ends the chance to take a move back, and with it a vote on taking one back. */
+function forget(draft: EngineState) {
   if (draft.undo.length > 0) draft.undo = [];
+  if (draft.world.table.undoVote) draft.world.table.undoVote = null;
 }
 
 function applyCommand(draft: EngineState, command: Command) {
@@ -604,7 +627,12 @@ function applyCommand(draft: EngineState, command: Command) {
   const { world: before, undo } = original(draft)!;
   const world = draft.world;
   const phase = phaseOf(world);
-  const moveOn = () => void popFrame(world.stack);
+  const moveOn = () => {
+    const top = world.stack.at(-1)!;
+    if (top.t === "decide" || !WAITS.has(top.t))
+      throw new Error(`The game cannot move on from '${top.t}'`);
+    world.stack.pop();
+  };
   const takeBack = (now: World) => {
     draft.world = takenBack(undo.at(-1)!.world, now, now.table);
     draft.undo = undo.slice(0, -1);
@@ -651,7 +679,6 @@ function applyCommand(draft: EngineState, command: Command) {
       return;
     case "LEAVE": {
       const players = staying(world, command);
-      const game = world.game;
       const vote = world.table.undoVote;
       if (
         phase === "playing.actions" &&
@@ -664,22 +691,9 @@ function applyCommand(draft: EngineState, command: Command) {
         takeBack(current(world));
         return;
       }
-      // Someone getting up can leave only people who have already agreed, and the table then moves on without a
-      // second vote from any of them.
-      const agreed =
-        players.length > 0 &&
-        (phase === "setup.supply"
-          ? game!.stockpile === 0 && players.every((player) => game!.supplyDone.includes(player))
-          : phase === "over"
-            ? players.every((player) => game!.ended.includes(player))
-            : phase === "upkeep"
-              ? game!.upkeep!.summary.length === 0 &&
-                players.every((player) => game!.upkeep!.done.includes(player))
-              : false);
       applyTable(world, command);
       // Whoever got up may have been the last one a scar vote was waiting for.
       settleScarVote(world);
-      if (agreed) moveOn();
       return;
     }
     case "READY": {
@@ -699,7 +713,7 @@ function applyCommand(draft: EngineState, command: Command) {
       const seating = dealTable(world);
       world.campaign.seating = seating;
       createGame(world, seating);
-      world.stack = stackForPhase("setup.supply");
+      restack(world, "setup.supply");
       break;
     }
     case "UNDO_VOTE": {
@@ -762,7 +776,7 @@ function applyCommand(draft: EngineState, command: Command) {
       break;
     case "RENAME_CHARACTER":
       world.campaign.characters[command.character]!.name = command.name.trim();
-      break;
+      return;
     case "BEGIN_CAMPAIGN":
       world.campaign.month = 1;
       // A table that had agreed on the prologue chooses again: that game is no longer there to start.
@@ -786,7 +800,7 @@ function applyCommand(draft: EngineState, command: Command) {
             .id,
       }));
       createGame(world, seating);
-      world.stack = stackForPhase("setup.supply");
+      restack(world, "setup.supply");
       break;
     }
     case "PLACE_SUPPLY":
@@ -799,7 +813,6 @@ function applyCommand(draft: EngineState, command: Command) {
       break;
     case "CONFIRM_SUPPLY": {
       const game = world.game!;
-      if (unanimous(world, game.supplyDone, command.player, command.done)) return moveOn();
       game.supplyDone = voted(game.supplyDone, command.player, command.done);
       break;
     }
@@ -817,7 +830,6 @@ function applyCommand(draft: EngineState, command: Command) {
     case "ACTION": {
       const { seat, action } = command;
       applyAction(world, seat, action);
-      autoResolve(world);
       remember(
         seat,
         { kind: "action", action: action.a },
@@ -828,13 +840,11 @@ function applyCommand(draft: EngineState, command: Command) {
     case "PLAY": {
       const { seat, card, play } = command;
       applyPlay(world, seat, card, play);
-      autoResolve(world);
       remember(seat, { kind: "play", play: play.e }, playReveals(play) || revealed(before, world));
       return;
     }
     case "DECIDE": {
       applyDecide(world, command.decide);
-      autoResolve(world);
       // A choice a move asked for is part of that move: what it shows counts as the move's.
       const top = undo.at(-1);
       if (top && !top.reveals && revealed(before, world))
@@ -842,7 +852,7 @@ function applyCommand(draft: EngineState, command: Command) {
       return;
     }
     case "SCAR_VOTE": {
-      const vote = world.game!.pending[0] as Extract<Decision, { t: "scarVote" }>;
+      const vote = nextDecision(world) as Extract<Decision, { t: "scarVote" }>;
       if (command.seat) vote.votes[command.player] = command.seat;
       else delete vote.votes[command.player];
       settleScarVote(world, command.seat);
@@ -860,14 +870,12 @@ function applyCommand(draft: EngineState, command: Command) {
           t: "note",
           text: `Lockdown destroyed an Infection card of ${cityDef(destroyed.city).name} for good`,
         });
-      autoResolve(world);
       remember(seat, { kind: "lockdown" }, false);
       return;
     }
     case "WAIVE_OBJECTIVE":
       world.game!.waived.push(command.objective);
       checkWin(world);
-      autoResolve(world);
       remember(before.game!.active, { kind: "waive" }, false);
       return;
     case "DRAW":
@@ -875,19 +883,13 @@ function applyCommand(draft: EngineState, command: Command) {
       break;
     case "CONTINUE": {
       const game = world.game!;
-      if (unanimous(world, game.ended, command.player, command.done)) return moveOn();
       game.ended = voted(game.ended, command.player, command.done);
       break;
     }
     case "SUMMARY_READY": {
       const upkeep = world.game!.upkeep!;
       upkeep.summaryDone = voted(upkeep.summaryDone, command.player, command.ready);
-      const players = tablePlayers(world.table);
-      if (
-        players.length === 0
-          ? command.ready
-          : players.every((player) => upkeep.summaryDone.includes(player))
-      ) {
+      if (agreed(world, upkeep.summaryDone)) {
         upkeep.summary = [];
         upkeep.summaryDone = [];
       }
@@ -901,31 +903,46 @@ function applyCommand(draft: EngineState, command: Command) {
       break;
     case "FINISH_UPKEEP": {
       const upkeep = world.game!.upkeep!;
-      if (unanimous(world, upkeep.done, command.player, command.done)) return moveOn();
       upkeep.done = voted(upkeep.done, command.player, command.done);
       break;
     }
   }
-  settle(draft);
+  forget(draft);
 }
 
 export const gameEngine = createStackEngine<EngineState, Frame, Command>({
   getStack: (state) => state.world.stack,
   isWait: (frame) => WAITS.has(frame.t),
-  // A game can end on any command while it is being set up or played, whatever was still to come.
+  // A game can end on any command while it is being set up or played, whatever was still to come. The move that
+  // ended it stands.
   interrupt: (draft) => {
     const { world } = draft;
     if (!isOver(world) || !hasFrame(world.stack, (frame) => frame.t === "end-turn")) return false;
-    world.stack = stackForPhase("over");
+    restack(world, "over");
+    forget(draft);
     return true;
   },
-  pruneWait: ({ world }, frame) =>
-    (frame.t === "wait-opening-infect" && world.game!.infectionsLeft === 0 && !blocked(world)) ||
-    (frame.t === "wait-draw" && world.game!.drawsLeft === 0 && !blocked(world)),
+  pruneWait: ({ world }, frame) => {
+    const game = world.game!;
+    switch (frame.t) {
+      case "decide":
+        return nothingToChoose(world, frame.decision);
+      case "wait-supply":
+        return agreed(world, game.supplyDone);
+      case "wait-opening-infect":
+        return game.infectionsLeft === 0 && !blocked(world);
+      case "wait-draw":
+        return game.drawsLeft === 0 && !blocked(world);
+      case "wait-continue":
+        return agreed(world, game.ended);
+      case "wait-upkeep":
+        return game.upkeep!.summary.length === 0 && agreed(world, game.upkeep!.done);
+      default:
+        return false;
+    }
+  },
   runAuto,
-  check: (state, command) =>
-    reject(state.world, command) ??
-    (command.type === "UNDO" && state.undo.length === 0 ? "Nothing to undo" : null),
+  check: (state, command) => reject(state.world, command, state.undo.length > 0),
   apply: applyCommand,
 });
 
@@ -936,7 +953,10 @@ export type GameTransition = StackTransition<EngineState, Frame, Command, never,
 export const step = (state: EngineState, command: Command): GameStepResult =>
   gameEngine.step(state, command);
 
-export type Save = { v: 2; world: World };
+/** The shape of a save. It moves on when a save an older build wrote no longer loads as it is. */
+export const SAVE_VERSION = 3;
+
+export type Save = { v: typeof SAVE_VERSION; world: World };
 
 /** Starts a new campaign from a seed, or resumes one from a save. */
 export function createGameSession(options: {
@@ -952,7 +972,7 @@ export function createGameSession(options: {
 
 export function toSave(source: GameSession | EngineState | World): Save {
   const world = "state" in source ? source.state.world : "world" in source ? source.world : source;
-  return { v: 2, world };
+  return { v: SAVE_VERSION, world };
 }
 
 const freshCharacter = createCharacter(newCampaign(0), { name: "", job: null, home: "" as CityId });
@@ -978,22 +998,46 @@ function freshGame(): Game {
   return (blankGame = world.game!);
 }
 
-/** A stack as the engine leaves one between commands: the steps of the phase its top frame waits in, and no others. */
-const settledStack = (stack: unknown): stack is Frame[] => {
-  const top = Array.isArray(stack) ? (stack.at(-1) as Partial<Frame> | undefined)?.t : undefined;
-  const phase = top === undefined ? undefined : PHASE_OF[top];
-  return phase !== undefined && jsonEqual(stack, stackForPhase(phase));
+/** A stack as the engine leaves one between commands: the steps of its phase, and over them only the choices a game waits on. */
+const settledStack = (world: Partial<World> | undefined): boolean => {
+  const stack = world?.stack;
+  if (!Array.isArray(stack)) return false;
+  const steps = stack.filter((frame) => frame?.t !== "decide");
+  const choices = stack.slice(steps.length);
+  const phase = PHASE_OF[steps.at(-1)?.t as StepFrame["t"]];
+  return (
+    phase !== undefined &&
+    jsonEqual(steps, stackForPhase(phase)) &&
+    choices.every((frame) => frame?.t === "decide" && typeof frame.decision?.t === "string") &&
+    (choices.length === 0 || Boolean(world!.game))
+  );
 };
 
 /**
- * A save from before the Effect Stack named its phase beside the world. It is the same campaign: the stack is built
- * from that name.
+ * The world of a save, a kept move or a recording from before the Effect Stack held everything the game waits on. One
+ * from before the stack names its phase beside the world, and the stack is built from that name. One from before the
+ * choices lay on the stack kept them in `game.pending`, the next one first.
  */
+export function upgradeWorld(raw: object, phase?: unknown): object {
+  const world = raw as { stack?: Frame[]; game?: { pending?: Decision[]; outcome?: unknown } | null };
+  const queued = world.game?.pending;
+  if (Array.isArray(world.stack) && !queued) return raw;
+  const stack =
+    world.stack ??
+    (typeof phase === "string" && phase in WAIT_OF ? stackForPhase(phase as Phase) : null);
+  if (!stack) return raw;
+  if (!queued) return { ...world, stack };
+  const { pending: _, ...game } = world.game!;
+  const choices = game.outcome ? [] : queued.map((decision): Frame => ({ t: "decide", decision }));
+  const upgraded = [...stack];
+  pushSequence(upgraded, choices);
+  return { ...world, game, stack: upgraded };
+}
+
 function upgradeSave(raw: unknown): unknown {
   const save = raw as { v?: unknown; phase?: unknown; world?: object } | null;
-  if (save?.v !== 1 || typeof save.phase !== "string" || !(save.phase in WAIT_OF) || !save.world)
-    return raw;
-  return { v: 2, world: { ...save.world, stack: stackForPhase(save.phase as Phase) } };
+  if (!save?.world || (save.v !== 1 && save.v !== 2)) return raw;
+  return { v: SAVE_VERSION, world: upgradeWorld(save.world, save.phase) };
 }
 
 /**
@@ -1005,8 +1049,8 @@ export function parseSave(raw: unknown): Save {
   const lacks = (written: object | undefined, fresh: object) =>
     !written || Object.keys(fresh).some((key) => !(key in written));
   if (
-    save?.v !== 2 ||
-    !settledStack(save.world?.stack) ||
+    save?.v !== SAVE_VERSION ||
+    !settledStack(save.world) ||
     lacks(save.world?.campaign, newCampaign(0)) ||
     save.world!.campaign.briefing.some((entry) => typeof entry !== "object") ||
     lacks(save.world?.table, newTable()) ||
@@ -1024,6 +1068,7 @@ export function parseSave(raw: unknown): Save {
     // Keep live campaigns created before supply confirmation became a table vote loadable without reset.
     const requiredGame = Object.keys(fresh).filter((key) => key !== "supplyDone");
     if (
+      "pending" in game ||
       requiredGame.some((key) => !(key in game)) ||
       (game.supplyDone !== undefined && !Array.isArray(game.supplyDone)) ||
       Object.values(game.players ?? {}).some((player) => lacks(player, freshPlayer)) ||
@@ -1041,10 +1086,7 @@ export function parseSave(raw: unknown): Save {
   });
 }
 
-/**
- * The moves a browser kept to take back, read as strictly as its save. They are all of the action step, which is
- * where one written before the Effect Stack is put.
- */
+/** The moves a browser kept to take back, read as strictly as its save. They are all of the action step. */
 export function parseUndo(raw: unknown): UndoEntry[] {
   if (!Array.isArray(raw)) return [];
   try {
@@ -1054,11 +1096,8 @@ export function parseUndo(raw: unknown): UndoEntry[] {
       )
       .map((entry) => ({
         ...entry,
-        world: parseSave(
-          "stack" in entry.world
-            ? { v: 2, world: entry.world }
-            : { v: 1, phase: "playing.actions", world: entry.world },
-        ).world,
+        world: parseSave({ v: SAVE_VERSION, world: upgradeWorld(entry.world, "playing.actions") })
+          .world,
       }));
   } catch {
     return [];

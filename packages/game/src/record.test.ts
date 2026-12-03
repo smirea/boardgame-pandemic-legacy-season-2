@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { botCommand } from "./bot";
 import { createGameSession } from "./engine";
+import { pendingOf } from "./helpers";
 import type { GameRecord } from "./record";
 import {
   applyPatches,
@@ -50,21 +51,30 @@ describe("game recordings", () => {
     }
   });
 
-  test("a recording from before the Effect Stack plays back with the stack of the phase each state names", () => {
-    const bare = (state: PublicState) => {
-      const world: Partial<PublicState["world"]> = { ...state.world };
-      delete world.stack;
-      return { ...state, world } as PublicState;
-    };
+  test("a recording from before the stack held the game's choices plays back as the game stood at every step", () => {
+    /** A state as an older build recorded it: its choices in `game.pending`, and before the Effect Stack no stack. */
+    const old = (state: PublicState, stacked: boolean) =>
+      ({
+        ...state,
+        world: {
+          ...state.world,
+          game: state.world.game && { ...state.world.game, pending: pendingOf(state.world) },
+          stack: stacked ? state.world.stack.filter((frame) => frame.t !== "decide") : undefined,
+        },
+      }) as PublicState;
     const played = states[0]!;
-    const old = startRecord(bare(played[0]!), 0);
-    for (let step = 1; step < played.length; step++)
-      recordStep(old, bare(played[step - 1]!), bare(played[step]!), {
-        at: step,
-        by: "bot",
-        command: null,
-      });
-    expect(framesOf(parseRecord(JSON.parse(JSON.stringify(old))))).toEqual(played);
+    expect(played.some((state) => pendingOf(state.world).length > 0)).toBe(true);
+    for (const stacked of [false, true]) {
+      const record = startRecord(old(played[0]!, stacked), 0);
+      for (let step = 1; step < played.length; step++)
+        recordStep(record, old(played[step - 1]!, stacked), old(played[step]!, stacked), {
+          at: step,
+          by: "bot",
+          command: null,
+        });
+      const written = JSON.parse(JSON.stringify({ ...record, v: 1 }));
+      expect(framesOf(parseRecord(written))).toEqual(played);
+    }
   });
 
   test("patches cover sets, deletions, growth and shrinkage without touching the original", () => {

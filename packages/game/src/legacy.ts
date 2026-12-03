@@ -17,6 +17,7 @@ import { briefUnlock } from "./briefing";
 import { settleGrid, UTOPIA_REGION } from "./flow";
 export { paddedTrack } from "./helpers";
 import {
+  ask,
   canImproveCityCard,
   canImproveInfectionCard,
   cityDef,
@@ -344,7 +345,7 @@ export function applyUnlock(world: World, unlock: Unlock, by?: SeatId) {
       added.forEach((id, index) => {
         const where = unlock.now?.[index];
         if (where === "anyHand")
-          game.pending.push({ t: "awardCard", seat: by ?? game.active, card: id });
+          ask(world, { t: "awardCard", seat: by ?? game.active, card: id });
         else if (where === "hand" && by) game.players[by]!.hand.push(id);
         else if (where) game.playerDiscard.push(id);
       });

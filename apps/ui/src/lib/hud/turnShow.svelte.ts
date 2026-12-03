@@ -1,3 +1,4 @@
+import { nextDecision } from "@repo/game";
 import type { CardId, LogEntry, PlayerCard, SeatId, World } from "@repo/game";
 import { LogWatch } from "@stefan.inc/boardgame-engine";
 
@@ -41,7 +42,7 @@ export class TurnShow {
   /** Takes in the newest state. `live` is false for a jump that nobody lived through, which only catches up. */
   observe(world: World, live: boolean) {
     const fresh = this.log.take(world.game?.log, live);
-    const step = world.game?.pending[0]?.t ?? null;
+    const step = nextDecision(world)?.t ?? null;
     const started = this.step === "epidemicDrawn" && step === "epidemicInfect";
     this.step = step;
     if (!fresh) return this.stop();

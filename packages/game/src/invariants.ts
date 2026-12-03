@@ -1,5 +1,5 @@
 import { pack } from "./content/pack";
-import { grid } from "./helpers";
+import { grid, pendingOf } from "./helpers";
 import type { CityId } from "./ids";
 import { destroyedCities } from "./legacy";
 import type { World } from "./state";
@@ -56,7 +56,7 @@ export function violations(world: World, cubeTotals: Map<number, number>): strin
     ...game.playerDeck.order,
     ...game.playerDiscard,
     ...Object.values(game.players).flatMap((player) => player.hand),
-    ...game.pending.flatMap((pending) =>
+    ...pendingOf(world).flatMap((pending) =>
       pending.t === "awardCard"
         ? [pending.card]
         : pending.t === "reveal"

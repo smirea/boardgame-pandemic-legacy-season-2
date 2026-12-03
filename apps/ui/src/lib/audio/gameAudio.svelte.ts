@@ -1,4 +1,4 @@
-import { cityDef, hollowInPlay } from "@repo/game";
+import { cityDef, hollowInPlay, nextDecision } from "@repo/game";
 import type { CityId, LogEntry, Phase, World } from "@repo/game";
 import { along, travelOf, tripMs } from "#lib/board/travel.ts";
 import type { FateCue } from "#lib/hud/fateShow.svelte.ts";
@@ -38,7 +38,7 @@ export function moodOf(world: World, phase: Phase, storyOpen: boolean): Mood {
     tension: inGame ? tensionOf(game.incidents, game.epidemics) : 0,
     occupation: turn ? (campaign.characters[turn.character]?.job ?? null) : null,
     sea: !at || at.kind === "haven" ? 0.85 : at.port ? 0.5 : 0.15,
-    alarm: turn !== undefined && EPIDEMIC_STEPS.has(game?.pending[0]?.t ?? ""),
+    alarm: turn !== undefined && EPIDEMIC_STEPS.has(nextDecision(world)?.t ?? ""),
     infecting: game !== null && INFECTING.has(phase),
     hollow: inGame && hollowInPlay(campaign),
     safe: campaign.rules.includes("storage") && !campaign.rules.includes("epidemicFromStorage"),
@@ -94,7 +94,7 @@ export class GameAudio {
 
     const log = game?.log ?? [];
     const newest = log.at(-1)?.seq ?? -1;
-    const pending = game?.pending[0]?.t ?? null;
+    const pending = nextDecision(world)?.t ?? null;
     const hollow = new Map<CityId, number>();
     if (game)
       for (const [city, place] of Object.entries(game.locations))

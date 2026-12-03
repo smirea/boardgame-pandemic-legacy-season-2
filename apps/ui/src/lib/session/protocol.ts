@@ -1,3 +1,4 @@
+import { parseSave, SAVE_VERSION } from "@repo/game";
 import type { Command, GameRecord, PublicState } from "@repo/game";
 
 export type Point = { x: number; z: number };
@@ -90,15 +91,14 @@ export function parseMsg(raw: unknown): Msg {
   return raw as Msg;
 }
 
-/** A whole state from the host, checked for the parts every screen reads first. */
+/**
+ * A whole state from the host, checked as strictly as a save: a host on another build of the game sends a world this
+ * build cannot draw, and the peer is told so instead of being shown half of it.
+ */
 export function parseState(raw: unknown): PublicState {
-  if (
-    !isRecord(raw) ||
-    typeof raw["phase"] !== "string" ||
-    !isRecord(raw["world"]) ||
-    !Array.isArray(raw["world"]["stack"])
-  )
+  if (!isRecord(raw) || typeof raw["phase"] !== "string" || !isRecord(raw["world"]))
     throw new TypeError("malformed state");
+  parseSave({ v: SAVE_VERSION, world: raw["world"] });
   return raw as PublicState;
 }
 

@@ -4,11 +4,11 @@ import { sealKey } from "./content/types";
 import type { CardId, CityId, PlayerId, SeatId } from "./ids";
 import type { Command, GameSession, Save } from "./engine";
 import { createGameSession, reject, stagePhase, toSave } from "./engine";
-import { phaseOf } from "./helpers";
+import { nextDecision, phaseOf } from "./helpers";
 import { paddedTrack } from "./legacy";
 import { legalDecides } from "./options";
 import { campaignAt } from "./scenarios";
-import type { Game, Phase, World } from "./state";
+import type { Decision, Game, Phase, World } from "./state";
 import { tablePlayers } from "./table";
 
 export const A = "seat-1" as SeatId;
@@ -43,16 +43,22 @@ export const passTurn = (session: GameSession) =>
 
 export const act = (session: GameSession, action: Action, seat = A) =>
   send(session, { type: "ACTION", seat, action });
+/** Leaves a game being staged waiting on exactly these choices, the one to answer first. */
+export function waitOn(world: World, ...decisions: Decision[]) {
+  world.stack = [
+    ...world.stack.filter((frame) => frame.t !== "decide"),
+    ...decisions.toReversed().map((decision) => ({ t: "decide" as const, decision })),
+  ];
+}
+
 /** Turns over every card a Monitor or Cautious Approach reveals and lets a scratched search take effect. */
 export function showReveals(session: GameSession) {
-  for (
-    let pending = gameOf(session).pending[0];
-    pending?.t === "reveal" || pending?.t === "search";
-  ) {
+  for (;;) {
+    const pending = nextDecision(worldOf(session));
+    if (pending?.t !== "reveal" && pending?.t !== "search") return;
     const decide = legalDecides(worldOf(session)).find((entry) => entry.d === pending.t);
     if (!decide) throw new Error(`No legal decide for pending ${pending.t}`);
     send(session, { type: "DECIDE", decide });
-    pending = gameOf(session).pending[0];
   }
 }
 export const refuses = (session: GameSession, action: Action, seat = A) =>
@@ -160,7 +166,7 @@ export function late(
   const game = world.game!;
   game.active = A;
   game.actionsLeft = 4;
-  game.pending = [];
+  waitOn(world);
   game.incidents = 0;
   game.stockpile = 20;
   for (const location of Object.values(game.locations))

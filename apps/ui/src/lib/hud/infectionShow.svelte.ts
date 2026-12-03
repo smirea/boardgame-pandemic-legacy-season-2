@@ -1,4 +1,4 @@
-import { pack } from "@repo/game";
+import { nextDecision, pack } from "@repo/game";
 import type { CityId, InfectionCard, LogEntry, Phase, World } from "@repo/game";
 import type { FxKind } from "#lib/board/types.ts";
 import { entriesSince } from "@stefan.inc/boardgame-engine";
@@ -136,7 +136,7 @@ export class InfectionShow {
     const prevStep = this.step;
     const wasHeld = this.held;
     this.phase = phase;
-    this.step = world.game?.pending[0]?.t ?? null;
+    this.step = nextDecision(world)?.t ?? null;
     this.held = holds(phase, this.step);
     const log = world.game?.log ?? [];
     const newest = log.at(-1)?.seq ?? -1;

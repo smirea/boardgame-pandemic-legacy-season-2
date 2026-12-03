@@ -3,6 +3,7 @@ import {
   botCommand,
   campaignAt,
   createGameSession,
+  nextDecision,
   phaseOf,
   scenarios as saves,
   toSave,
@@ -600,11 +601,11 @@ const scenarios: Scenario[] = [
     id: "epidemic",
     save: () =>
       moments()[
-        momentAt((save) => save.world.game?.pending[0]?.t === "epidemicDrawn", "Epidemic") - 1
+        momentAt((save) => nextDecision(save.world)?.t === "epidemicDrawn", "Epidemic") - 1
       ]!.save,
     async run() {
       const drawn = momentAt(
-        (save) => save.world.game?.pending[0]?.t === "epidemicDrawn",
+        (save) => nextDecision(save.world)?.t === "epidemicDrawn",
         "Epidemic",
       );
       await replay(drawn - 1, drawn + 3, () => 4200);

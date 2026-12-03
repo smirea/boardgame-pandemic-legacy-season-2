@@ -1,4 +1,4 @@
-import { gameIndexOf, parseRecord, parseSave } from "@repo/game";
+import { gameIndexOf, parseRecord, parseSave, SAVE_VERSION } from "@repo/game";
 import type { GameRecord, Save } from "@repo/game";
 import { createPeerId, peerId } from "@stefan.inc/game-networking";
 import { LS } from "../storage";
@@ -14,11 +14,11 @@ export function storedId() {
   return created;
 }
 
-// A save from an older build is dropped for a new campaign: the game keeps no backwards compatibility.
+// A save `parseSave` cannot bring up to date is dropped for a new campaign: the game keeps no backwards compatibility.
 export function storedSave(): Save | null {
   const raw = LS.get("save");
   if (!raw) return null;
-  if ((raw as { v?: unknown }).v === 1) keepV1(raw);
+  if ((raw as { v?: unknown }).v !== SAVE_VERSION) keepOld(raw);
   try {
     return parseSave(raw);
   } catch (error) {
@@ -30,9 +30,9 @@ export function storedSave(): Save | null {
 }
 
 /** Kept before the save is read, so a save the upgrade wrongly refuses is not lost with the campaign either. */
-function keepV1(raw: unknown) {
+function keepOld(raw: unknown) {
   try {
-    LS.set({ saveV1: raw });
+    LS.set({ saveOld: raw });
   } catch (error) {
     console.warn("The save from before the upgrade could not be kept beside it:", error);
   }

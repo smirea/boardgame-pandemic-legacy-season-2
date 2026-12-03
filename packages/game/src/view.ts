@@ -35,7 +35,7 @@ export function publicState({ world, undo }: EngineState): PublicState {
   return {
     phase: phaseOf(world),
     world,
-    canUndo: undo.length > 0 && world.table.undoVote === null,
+    canUndo: reject(world, { type: "UNDO" }, undo.length > 0) === null,
   };
 }
 
