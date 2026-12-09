@@ -76,8 +76,8 @@
     copies?: CityCardCopies;
     /** Overrides Door R / 55 "2-It's wearing off" sticker on Epidemic cards. */
     wearingOff?: boolean;
-    /** Search-box reveal choreography for the search spotlight. */
-    scratch?: { box: number; stage: "sealed" | "scratching" | "open" };
+    /** Search-box reveal choreography for the search spotlight. `progress` (0..1) drives deterministic scrubbing. */
+    scratch?: { box: number; stage: "sealed" | "scratching" | "open"; progress?: number };
   };
 
   let {
@@ -479,10 +479,23 @@
             </span>
           {/if}
           {#if cityDetails.scratchingCompanion && cityDetails.companion}
-            <span class="companion-wipe" aria-hidden="true">
+            {@const p = scratch?.progress}
+            <span
+              class="companion-wipe"
+              aria-hidden="true"
+              style={p !== undefined
+                ? `animation:none;clip-path:inset(0 ${(1 - Math.max(0, Math.min(1, p))) * 100}% 0 0)`
+                : undefined}
+            >
               {@render companionFace(cityDetails.companion)}
             </span>
-            <span class="scrape-edge full" aria-hidden="true"></span>
+            <span
+              class="scrape-edge full"
+              aria-hidden="true"
+              style={p !== undefined
+                ? `animation:none;left:calc(${Math.max(0, Math.min(1, p)) * 100}% - 0.25em);opacity:${p > 0.02 && p < 0.97 ? 1 : 0}`
+                : undefined}
+            ></span>
             {#if cityDetails.searchEntries.length > 0}
               <span
                 class="search-stack top above-wipe"

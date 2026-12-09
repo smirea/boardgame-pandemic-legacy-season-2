@@ -254,5 +254,7 @@ export type CinemaBoard = {
   explosions?: readonly BoardExplosionSpec[];
   vehicles?: readonly CinemaVehicleSpec[];
   cubeFlights?: readonly CinemaCubeFlightSpec[];
+  /** Optional deterministic 0..1 incident skull animation pinned to a city's plague slot. */
+  skull?: { city: CityId; at: number; progress: number } | null;
   onready?: (handle: CinemaBoardHandle) => void;
 };

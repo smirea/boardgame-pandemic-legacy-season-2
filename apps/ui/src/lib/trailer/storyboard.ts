@@ -13,33 +13,38 @@ export const TRAILER_FPS = 30;
 export type ScenarioId =
   | "month1-atlantic"
   | "month4-expansion"
+  | "month8-infection"
   | "month9-crisis"
   | "month11-cataclysm"
   | "month12-finale";
 
 export type StageSurface =
   | "board"
+  | "search"
   | "crew"
   | "unseal"
-  | "scanner"
   | "wearing-off"
   | "utopia"
   | "montage-crew"
-  | "montage-epidemics";
+  | "montage-hollow"
+  | "montage-incident"
+  | "montage-maren";
 
 export type TrailerShotId =
   | "cold-open"
   | "part-the-fog"
+  | "search-companion"
   | "forge-your-crew"
+  | "infection-incident"
   | "unseal-legacy"
-  | "frequency-scanner"
   | "wearing-off"
   | "frankfurt-falls"
-  | "utopia-betrayal"
-  | "climax-vehicles"
-  | "climax-crew"
-  | "climax-epidemics"
-  | "climax-eruption"
+  | "silence-betrayal"
+  | "climax-scar"
+  | "climax-hollow"
+  | "climax-incident"
+  | "climax-crater"
+  | "climax-maren"
   | "title-slam";
 
 export type TrailerShotMeta = {
@@ -78,8 +83,9 @@ const CUE_COLOR: Record<string, string> = {
 };
 
 /**
- * Master 29.8-second blockbuster launch trailer timeline for Pandemic Legacy: Season 2.
- * Built declaratively on `@stefan.inc/boardgame-engine`'s multi-track `createVideoTimeline`.
+ * Master 40.3-second slow-burn escalating launch trailer timeline for Pandemic Legacy: Season 2.
+ * Alternates 3D board shots and tactile tabletop overlays (never >2 overlays in a row) so the
+ * infection-to-incident sequence lands as the midpoint turning point and escalates into a 5-beat callback climax.
  */
 export const TRAILER_TIMELINE = createVideoTimeline<
   TrailerShotId,
@@ -87,191 +93,218 @@ export const TRAILER_TIMELINE = createVideoTimeline<
   TrailerCuePayload,
   TrailerSpanPayload
 >(TRAILER_FPS)
-  // ACT I — THE HAVENS & THE UNCHARTED WORLD
+  // ACT I — QUIET ATMOSPHERIC OPEN (0.00s – 9.40s)
   .shot({
     id: "cold-open",
     code: "SHOT 01",
     title: "Cold Open — 71 Years After the Fall",
-    durationMs: 3300,
-    surfaceLabel: "Sea-Mist Iris → 3D Atlantic Havens",
+    durationMs: 5400,
+    surfaceLabel: "Sea-Mist Iris → 3D Atlantic Havens (Drumless)",
     camera: [
-      { t: 0, pose: cameraPose3D([-28, 52, 60], [-22, 0, -4]) },
-      { t: 1, pose: cameraPose3D([-18, 92, 68], [-16, 0, -8]), ease: "smoothstep" },
+      { t: 0, pose: cameraPose3D([-30, 50, 62], [-22, 0, -4]) },
+      { t: 1, pose: cameraPose3D([-20, 90, 66], [-16, 0, -8]), ease: "smoothstep" },
     ],
-    cameraNote: "Low sweeping crane rising over the South Atlantic supply stockpile across the three floating havens.",
-    actionSummary: "Cartographic sea-mist iris tears open onto the fog-shrouded 3D chart as golden supply cubes arc into New York, London & Lagos.",
-    audioNote: "Chronicler splice ('71 years after the Fall'), distant ocean swell, brass foghorn pedal, rhythmic cello pulse enters.",
-    meta: { scenario: "month1-atlantic", surface: "board", dread: [0.18, 0.0] },
+    cameraNote: "Unrushed low rising crane over the floating Atlantic Havens as golden supply cubes arc slowly to coastal cities.",
+    actionSummary: "Sea-mist iris glides open onto the fog-shrouded 3D chart while four supply cubes gently resupply New York, London, Lagos & São Paulo.",
+    audioNote: "Zero percussion. Ocean swell, lone distant D2 foghorn motif #1, spaced glass harp, mournful solo cello at 3.0s, Chronicler opening line.",
+    meta: { scenario: "month1-atlantic", surface: "board", dread: [0.16, 0.0] },
   })
   .shot({
     id: "part-the-fog",
     code: "SHOT 02",
-    title: "Part the Fog — Chart the Unknown",
-    durationMs: 3300,
-    surfaceLabel: "3D Board · Live Fog Erosion + 3D Vehicles",
+    title: "Part the Fog — Push Into Europe",
+    durationMs: 4000,
+    surfaceLabel: "3D Board · Live Fog Erosion → Match-Cut Onto Paris",
     camera: [
-      { t: 0, pose: cameraPose3D([-16, 74, 44], [-8, 0, -18]) },
-      { t: 1, pose: cameraPose3D([10, 62, 34], [6, 0, -18]), ease: "smoothstep" },
+      { t: 0, pose: cameraPose3D([-18, 76, 44], [-10, 0, -18]) },
+      { t: 1, pose: cameraPose3D([-4, 48, 8], [-5.2, 0, -25.8]), ease: "smoothstep" },
     ],
-    cameraNote: "Tracking dolly east across the Atlantic into Europe & North Africa as volumetric domain-warped fog peels away.",
-    actionSummary: "Europe and Africa fog erodes frame-by-frame while a 3D Ship sails from Northwatch, a Truck crosses London→Paris→Istanbul, and an Aircraft banks over Cairo.",
-    audioNote: "Dr. Tomas Renn radio bark ('Another city on the grid... They can hear us again.'), driving maritime drums, sea & prop flybys.",
-    meta: { scenario: "month4-expansion", surface: "board", dread: [0.0, 0.14] },
+    cameraNote: "Eastward tracking dolly peeling fog off Europe & Africa, landing tightly framed on Paris as Maren's truck pulls in.",
+    actionSummary: "Voiceless musical awakening: volumetric fog erodes across Europe & Africa as a 3D Ship sails from Northwatch, a Truck rolls London→Paris, and an Aircraft arcs to Cairo.",
+    audioNote: "First gentle cello pulse & muted maritime frame-drum awaken (no heavy war drums yet), bright glass shimmer as Europe clears.",
+    meta: { scenario: "month4-expansion", surface: "board", dread: [0.0, 0.06] },
   })
 
-  // ACT II — SURVIVORS, LEGACY BOX & FREQUENCY SCANNER
+  // ACT II — DISCOVERY, ALLIES & THE FIRST COST (9.40s – 15.90s)
+  .shot({
+    id: "search-companion",
+    code: "SHOT 03",
+    title: "Search the Ruins — Find a Companion",
+    durationMs: 3700,
+    surfaceLabel: "Paris Match-Cut → Real PlayerCard Scratch + Engineer Companion",
+    camera: [
+      { t: 0, pose: cameraPose3D([-4, 48, 8], [-5.2, 0, -25.8]) },
+      { t: 1, pose: cameraPose3D([-5, 42, 4], [-5.2, 0, -25.8]), ease: "smoothstep" },
+    ],
+    cameraNote: "Matches Paris's 3D frame: the real Paris PlayerCard lifts out of the city disc into spotlight while Maren slides in beside it.",
+    actionSummary: "Metallic coin-scrape wipes left-to-right across Paris's 'Search the land' foil to reveal the painted Engineer companion as Maren greets her.",
+    audioNote: "Coin-scrape foil foley, bright crystalline discovery chime, Maren (survivor-2): 'Ooh, hello! Think you can keep up?'",
+    meta: { scenario: "month4-expansion", surface: "search", dread: 0.08 },
+  })
   .shot({
     id: "forge-your-crew",
-    code: "SHOT 03",
+    code: "SHOT 04",
     title: "Forge Your Crew — Permanent Scars",
-    durationMs: 2600,
-    surfaceLabel: "CharacterSheet × 3 · Live Exposure Scratch",
+    durationMs: 2800,
+    surfaceLabel: "CharacterSheet × 3 · Exposure Scratch & First War Drums",
     camera: [{ t: 0, pose: cameraPose3D([-6, 86, 52], [0, 0, -12]) }],
-    cameraNote: "Hero triad framing on three full-height survivor sheets zooming onto Kael's exposure track.",
-    actionSummary: "Three real waist-up survivors slam in with abilities, home havens & supply cubes; exposure foil scratches off to reveal a crimson SCAR.",
-    audioNote: "Tight percussive cello ostinato, metallic scratch-off foil scrape, real game scream on SCAR impact.",
-    meta: { scenario: "month9-crisis", surface: "crew", dread: 0.25 },
+    cameraNote: "Hero triad carrying Maren (survivor-2) from Shot 03 onto the left slot while zooming onto Kael's exposure track.",
+    actionSummary: "Three real waist-up survivors slam in; Kael's exposure foil scratches off to reveal a permanent crimson SCAR as the score turns dark.",
+    audioNote: "Metallic foil scrape, real exposure scream (scream-1.mp3), FIRST heavy war-drum hits ignite on the SCAR slam.",
+    meta: { scenario: "month9-crisis", surface: "crew", dread: 0.28 },
+  })
+
+  // ACT III — MIDPOINT TURN: INFECTION STEP -> INCIDENT ANIMATION -> COLLAPSE (15.90s – 31.00s)
+  .shot({
+    id: "infection-incident",
+    code: "SHOT 05",
+    title: "Infection Step → Incident Animation",
+    durationMs: 5200,
+    surfaceLabel: "3D Board · TurnDesk 2-Card Flip → Skull.svelte → Incident Track Surge",
+    camera: [
+      { t: 0, pose: cameraPose3D([18, 56, 12], [14, 0, -21]) },
+      { t: 1, pose: cameraPose3D([14.5, 41, -1], [12.2, 0, -22.8]), ease: "smoothstep" },
+    ],
+    cameraNote: "Steady tightening push-in on Istanbul (left-of-center) leaving right edge open for TurnDesk and top clear for Incident Track.",
+    actionSummary: "Card 1 (ISTANBUL) flips and shatters Istanbul's last supply cube (1→0). A breathless 700ms hold on the empty city breaks as Card 2 (ISTANBUL) stacks atop it—triggering the real 1050ms 3D Skull-to-plague-cube animation and Incident Track surge (pip 6/8).",
+    audioNote: "Card flips, cube shatter, 700ms low-drone tension hold, bone-crack skull swell, Foghorn motif #2, Incident slam igniting double-time drums, Kai radio L-cut ('One city down. Don't let it be two.').",
+    meta: { scenario: "month8-infection", surface: "board", dread: [0.34, 0.68] },
   })
   .shot({
     id: "unseal-legacy",
-    code: "SHOT 04",
+    code: "SHOT 06",
     title: "8 Packages · 69 Doors · Hollow Men",
-    durationMs: 3100,
-    surfaceLabel: "Crate + DossierDoors + City/Companion/Event Cards",
+    durationMs: 3200,
+    surfaceLabel: "Crate + DossierDoors + Cards + Hollow Men Gather Slam",
     camera: [{ t: 0, pose: cameraPose3D([6, 86, 52], [6, 0, -14]) }],
-    cameraNote: "Overhead tabletop choreography: Package 6 lifts its lid, Doors 18/22/55 tear off, cards fan out before Hollow Men Gather slams down.",
-    actionSummary: "Real Package 6 crate & perforated Dossier Doors open onto map-cropped City cards, Local Resistance Companion, Airlift Event, and Hollow Men Gather slam.",
-    audioNote: "Kai radio bark ('Movement on the scopes. Hollow Men—and they're not passing through.'), tape rip, paper tear, heavy card slam.",
-    meta: { scenario: "month9-crisis", surface: "unseal", dread: 0.42 },
+    cameraNote: "Overhead tabletop choreography: Package 6 lid pops, Doors 18/22/55 tear off, cards fan before Hollow Men Gather slams down.",
+    actionSummary: "Voiceless tactile escalation: real Package 6 crate & perforated Dossier Doors tear open onto City, Event & Companion cards before Hollow Men Gather slams in.",
+    audioNote: "J-cut crate creak, lid pop, sequential paper tears, heavy war-drum slam on Hollow Gather under pounding crisis cello & brass.",
+    meta: { scenario: "month9-crisis", surface: "unseal", dread: 0.62 },
   })
-  .shot({
-    id: "frequency-scanner",
-    code: "SHOT 05",
-    title: "Sweep the Bands — Frequency Scanner",
-    durationMs: 2000,
-    surfaceLabel: "ScannerDialog · Triangulated Bands 9.2 / 9.31 / 11.88",
-    camera: [{ t: 0, pose: cameraPose3D([12, 82, 48], [12, 0, -14]) }],
-    cameraNote: "Crisp push-in onto the live Frequency Scanner dial as triangulated gold beacons scratch open secret doors.",
-    actionSummary: "Frequencies 9.2, 9.31, and 11.88 scratch open sequentially revealing Doors 43, 52 & 35 as radar sweeps across the bands.",
-    audioNote: "Kai splice ('The Frequency Scanner is live.'), shortwave radio static sweep, crisp sonar cipher pings.",
-    meta: { scenario: "month9-crisis", surface: "scanner", dread: 0.52 },
-  })
-
-  // ACT III — SEPTEMBER TWIST & CATACLYSM
   .shot({
     id: "wearing-off",
-    code: "SHOT 06",
+    code: "SHOT 07",
     title: "September Twist — '2 - It's Wearing Off'",
-    durationMs: 3800,
+    durationMs: 2600,
     surfaceLabel: "5 × Epidemic Cards · Door 55 Tape-Slap Overwrite",
     camera: [{ t: 0, pose: cameraPose3D([4, 82, 46], [4, 0, -16]) }],
-    cameraNote: "Five real Epidemic cards fan across the lamp-lit table as crooked masking-tape stickers slam onto Step 2.",
-    actionSummary: "The legendary 09-03 twist: all 5 Epidemic cards get violently overwritten with '2 - It's wearing off' stickers while crimson alert pulses build.",
-    audioNote: "Dr. Tomas Renn splice ('Step two is no longer safe! They are coming back into play!'), 5 rhythmic masking-tape slaps + rising tension strings.",
-    meta: { scenario: "month9-crisis", surface: "wearing-off", dread: 0.72 },
+    cameraNote: "Five real Epidemic cards fan across the dark table as crooked masking-tape stickers violently rewrite Step 2.",
+    actionSummary: "Voiceless rapid-fire rewrite: all 5 Epidemic cards get slapped with '2 - It's wearing off' tape as crimson danger lights climb.",
+    audioNote: "J-cut tape rip, dissonant Phrygian brass stab, 5 furious rhythmic tape slaps, rising strings + pre-lapped Frankfurt low-end rumble.",
+    meta: { scenario: "month9-crisis", surface: "wearing-off", dread: 0.82 },
   })
   .shot({
     id: "frankfurt-falls",
-    code: "SHOT 07",
-    title: "Outbreak & Cataclysm — Frankfurt Falls",
-    durationMs: 4150,
-    surfaceLabel: "3D Board Crisis · Shatters, Crater & Plague Explosions",
+    code: "SHOT 08",
+    title: "Cataclysm — Frankfurt Falls",
+    durationMs: 4100,
+    surfaceLabel: "3D Board Crisis · Shatters, Crater Blast & Plague Outbreaks",
     camera: [
       { t: 0, pose: cameraPose3D([0, 82, 48], [4, 0, -16]) },
-      { t: 1, pose: cameraPose3D([6, 54, 24], [4, 0, -21]), ease: "easeOutCubic" },
+      { t: 1, pose: cameraPose3D([4, 52, 18], [1.5, 0, -26]), ease: "easeOutCubic" },
     ],
-    cameraNote: "Storm-lit dread push-in over Europe & Africa with physical 3D camera shake on blast impacts.",
-    actionSummary: "Supply cubes shatter off London & Cairo; Frankfurt detonates in a fiery crater blast as olive-green plague outbreaks erupt across Istanbul & Lagos amid 3D Hollow Men.",
-    audioNote: "Chronicler splice ('Frankfurt is gone—burned off the chart.'), shattering cubes, 3 concussive 3D explosions + storm thunder.",
-    meta: { scenario: "month11-cataclysm", surface: "board", dread: [0.55, 1.0] },
+    cameraNote: "Storm-lit dread push-in over Europe & Africa with physical 3D camera shake on blast impacts (no supercard—pure panic).",
+    actionSummary: "Payoff to 'Don't let it be two': London supplies shatter, Frankfurt detonates in a fiery crater blast, and olive-green plague outbreaks erupt in Istanbul & Lagos amid 3D Hollow Men.",
+    audioNote: "Voiceless full orchestral fury, storm gale, shattering cubes, 3 concussive 3D detonations & heavy dread brass.",
+    meta: { scenario: "month11-cataclysm", surface: "board", dread: [0.76, 1.0] },
   })
 
-  // ACT IV — UTOPIA BETRAYAL & 4-BEAT CLIMAX SURGE
+  // ACT IV — TRUE SILENCE DROP & 5 ACCELERATING CALLBACK CUTS (31.00s – 35.10s)
   .shot({
-    id: "utopia-betrayal",
-    code: "SHOT 08",
-    title: "The Betrayal — Hell on Earth",
-    durationMs: 3000,
-    surfaceLabel: "Cast Noir Reveal · Captain Mara Vance & Vey",
-    camera: [{ t: 0, pose: cameraPose3D([42, 76, 36], [48, 0, -20]) }],
-    cameraNote: "Music cuts to stark heartbeat silence: Mara Vance emerges from dark storm shadow, slashing to Vey & Utopia's walls.",
-    actionSummary: "Breathless dramatic drop revealing Captain Mara Vance and defected Hollow Man Vey confronting the truth behind Utopia and PEARL.",
-    audioNote: "Silence cut + deep double heartbeat, Captain Mara Vance tightened splice ('This is no utopia. This is hell on Earth.'), rising brass swell.",
+    id: "silence-betrayal",
+    code: "SHOT 09",
+    title: "The Silence Drop — Hell on Earth",
+    durationMs: 2800,
+    surfaceLabel: "Noir Cast Reveal · Captain Mara Vance (Spoiler-Free)",
+    camera: [{ t: 0, pose: cameraPose3D([4, 52, 18], [1.5, 0, -26]) }],
+    cameraNote: "320ms of true digital silence as Mara Vance emerges from dark storm shadow lit from below; no identity or Utopia spoilers.",
+    actionSummary: "Stark stillness after the storm: Captain Mara Vance delivers a single dry verdict before a lone heartbeat and screaming riser launch the climax.",
+    audioNote: "320ms true digital zero -> completely dry Mara splice ('This is hell on Earth.') -> single deep heartbeat -> pre-lapped screaming string riser.",
     meta: { scenario: "month11-cataclysm", surface: "utopia", dread: 1.0 },
   })
   .shot({
-    id: "climax-vehicles",
-    code: "SHOT 09A",
-    title: "Climax Beat 1 — Crisis Airlift",
-    durationMs: 300,
-    surfaceLabel: "Climax Cut 1 · 3D Airliner & Ship Sprint",
-    camera: [
-      { t: 0, pose: cameraPose3D([-14, 42, 22], [-2, 0, -24]) },
-      { t: 1, pose: cameraPose3D([-4, 38, 18], [6, 0, -24]), ease: "linear" },
-    ],
-    cameraNote: "300ms staccato action cut tracking a 3D airliner skimming over crisis Europe.",
-    actionSummary: "Beat-locked flash cut #1: 3D aircraft banking hard over storm-lit Europe.",
-    audioNote: "Booming war-drum + brass staccato hit #1.",
-    meta: { scenario: "month11-cataclysm", surface: "board", dread: 0.9 },
-  })
-  .shot({
-    id: "climax-crew",
-    code: "SHOT 09B",
-    title: "Climax Beat 2 — Carrier Exposed",
-    durationMs: 300,
-    surfaceLabel: "Climax Cut 2 · Exposed Carrier Card",
+    id: "climax-scar",
+    code: "SHOT 10A",
+    title: "Climax Callback 1 — Kael's Scar",
+    durationMs: 330,
+    surfaceLabel: "Callback 1 · Crimson SCAR Stamp",
     camera: [{ t: 0, pose: cameraPose3D([12, 68, 36], [12, 0, -18]) }],
-    cameraNote: "300ms tight smash-cut onto Dr. Sora Lin's scarred character card.",
-    actionSummary: "Beat-locked flash cut #2: Immunologist carrier card locked in crimson alarm.",
-    audioNote: "Booming war-drum + brass staccato hit #2.",
+    cameraNote: "330ms smash-cut tight on Kael's scarred survivor sheet.",
+    actionSummary: "Accelerating callback #1: Kael's SCAR stamp burning crimson.",
+    audioNote: "War drum + ascending brass stab #1.",
     meta: { scenario: "month11-cataclysm", surface: "montage-crew", dread: 1.0 },
   })
   .shot({
-    id: "climax-epidemics",
-    code: "SHOT 09C",
-    title: "Climax Beat 3 — Wearing Off Surge",
-    durationMs: 300,
-    surfaceLabel: "Climax Cut 3 · 5 Vandalized Epidemics",
-    camera: [{ t: 0, pose: cameraPose3D([34, 82, 42], [38, 0, -18]) }],
-    cameraNote: "300ms tight smash-cut onto all 5 taped Epidemic cards pulsing crimson.",
-    actionSummary: "Beat-locked flash cut #3: all 5 vandalized Epidemic cards flashing red.",
-    audioNote: "Booming war-drum + brass staccato hit #3.",
-    meta: { scenario: "month11-cataclysm", surface: "montage-epidemics", dread: 1.0 },
+    id: "climax-hollow",
+    code: "SHOT 10B",
+    title: "Climax Callback 2 — Hollow Men Gather",
+    durationMs: 290,
+    surfaceLabel: "Callback 2 · Hollow Men Gather Alarm",
+    camera: [{ t: 0, pose: cameraPose3D([24, 72, 34], [24, 0, -18]) }],
+    cameraNote: "290ms smash-cut onto the Hollow Men Gather card pulsing in crimson alarm.",
+    actionSummary: "Accelerating callback #2: Hollow Men Gather slams full-screen.",
+    audioNote: "War drum + ascending brass stab #2.",
+    meta: { scenario: "month11-cataclysm", surface: "montage-hollow", dread: 1.0 },
   })
   .shot({
-    id: "climax-eruption",
-    code: "SHOT 09D",
-    title: "Climax Beat 4 — Triple Global Eruption",
-    durationMs: 300,
-    surfaceLabel: "Climax Cut 4 · Eurasia Triple Detonation",
+    id: "climax-incident",
+    code: "SHOT 10C",
+    title: "Climax Callback 3 — Final Incident Skull Pip",
+    durationMs: 250,
+    surfaceLabel: "Callback 3 · Incident Track 8/8 Final Skull Lit",
+    camera: [{ t: 0, pose: cameraPose3D([14, 48, 6], [12, 0, -22]) }],
+    cameraNote: "250ms smash-cut onto the Incident Track slamming its final 8/8 SKULL pip lit in crimson.",
+    actionSummary: "Accelerating callback #3: Shot 05's Incident Track pays off as the fatal final skull pip ignites.",
+    audioNote: "War drum + ascending brass stab #3 + alarm bell.",
+    meta: { scenario: "month11-cataclysm", surface: "montage-incident", dread: 1.0 },
+  })
+  .shot({
+    id: "climax-crater",
+    code: "SHOT 10D",
+    title: "Climax Callback 4 — Global Eruption",
+    durationMs: 230,
+    surfaceLabel: "Callback 4 · Triple 3D Board Detonation",
     camera: [
-      { t: 0, pose: cameraPose3D([38, 92, 46], [42, 0, -18]) },
-      { t: 1, pose: cameraPose3D([44, 78, 36], [46, 0, -20]), ease: "linear" },
+      { t: 0, pose: cameraPose3D([36, 90, 44], [40, 0, -18]) },
+      { t: 1, pose: cameraPose3D([42, 78, 36], [44, 0, -20]), ease: "linear" },
     ],
-    cameraNote: "300ms smash-cut as three simultaneous 3D explosions detonate across Utopia, Shanghai & Lake Baikal.",
-    actionSummary: "Beat-locked flash cut #4: Eurasia erupts into triple shockwaves accelerating straight into the title braam.",
-    audioNote: "Booming war-drum + brass staccato hit #4 + detonation surge.",
+    cameraNote: "230ms smash-cut across three simultaneous 3D shockwaves detonating across Eurasia.",
+    actionSummary: "Accelerating callback #4: Eurasia erupts into triple shockwaves.",
+    audioNote: "War drum + ascending brass stab #4 + detonation roar.",
     meta: { scenario: "month12-finale", surface: "board", dread: 1.0 },
   })
-
-  // ACT V — GRAND FINALE TITLE SLAM
   .shot({
-    id: "title-slam",
-    code: "SHOT 10",
-    title: "Grand Finale — Pandemic Legacy: Season 2",
-    durationMs: 3550,
-    surfaceLabel: "Full 52-City 3D Globe Pull-Back + Gilded Title Lockup",
-    camera: [
-      { t: 0, pose: cameraPose3D([12, 134, 92], [8, 0, -6]) },
-      { t: 1, pose: cameraPose3D([4, 184, 124], [4, 0, -4]), ease: "easeOutCubic" },
-    ],
-    cameraNote: "Regal pull-back revealing the entire charted 52-location world from San Francisco to Tokyo & PEARL.",
-    actionSummary: "PANDEMIC LEGACY: SEASON 2 slams in with OPAL, JADE, TOPAZ & PEARL lab emblems, co-op tagline, and clean fade to black.",
-    audioNote: "Colossal maritime foghorn braam + iron ship bell toll, Chronicler finale splice ('The fate of humanity... was in your hands.'), lingering minor-9th ocean tail.",
-    meta: { scenario: "month12-finale", surface: "board", dread: [0.6, 0.2] },
+    id: "climax-maren",
+    code: "SHOT 10E",
+    title: "Climax Callback 5 — Maren in Storm Shadow",
+    durationMs: 200,
+    surfaceLabel: "Callback 5 · Maren Half-Lit in Crimson Shadow",
+    camera: [{ t: 0, pose: cameraPose3D([3, 70, 26], [1, 0, -26]) }],
+    cameraNote: "200ms razor cut to Maren (survivor-2) half-lit in storm shadow—haunting callback to 'Think you can keep up?'",
+    actionSummary: "Accelerating callback #5: Maren stares back out of crimson shadow right before the slam to black.",
+    audioNote: "Final sharp war-drum + brass climax stab #5 cutting to 180ms black suction.",
+    meta: { scenario: "month12-finale", surface: "montage-maren", dread: 1.0 },
   })
 
-  // TRACK 2 — SPLICED REAL GAME VOICE LINES & SCREAM
+  // ACT V — 180MS BLACK BREATH -> GRAND FINALE TITLE SLAM (35.10s – 40.30s)
+  .shot({
+    id: "title-slam",
+    code: "SHOT 11",
+    title: "Grand Finale — Pandemic Legacy: Season 2",
+    durationMs: 5200,
+    surfaceLabel: "180ms Black Breath → Frankfurt Crater Pull-Back to 52-City Globe",
+    camera: [
+      { t: 0, pose: cameraPose3D([3, 70, 26], [1, 0, -26]) },
+      { t: 1, pose: cameraPose3D([4, 184, 124], [4, 0, -4]), ease: "easeOutCubic" },
+    ],
+    cameraNote: "180ms suction black, then sweeps majestically upward from Frankfurt's permanent crater scar to unveil the full 52-city globe.",
+    actionSummary: "PANDEMIC LEGACY: SEASON 2 slams in with OPAL, JADE, TOPAZ & PEARL lab emblems, co-op tagline, and clean fade to black.",
+    audioNote: "180ms silence gate -> Foghorn Motif #3 COLOSSAL BRAAM + iron ship bell toll + Chronicler finale splice + Dm9 ocean tail.",
+    meta: { scenario: "month12-finale", surface: "board", dread: [0.64, 0.2] },
+  })
+
+  // TRACK 2 — CURATED SPLICED REAL GAME VOICE LINES (5 DISTINCT VOICES + SCREAM, ZERO REPEATS)
   .voice({
     id: "vo-71-years",
     src: "/voices/01_01_01.mp3",
@@ -280,26 +313,25 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     quote: "Seventy-one years after the Fall.",
     clipStartSec: 1.76,
     clipEndSec: 5.28,
-    at: { shot: "cold-open", offsetMs: 40 },
+    at: { shot: "cold-open", offsetMs: 360 },
     gain: 1.08,
     pan: 0,
-    duckMusic: 0.38,
+    duckMusic: 0.44,
     accentColor: CAST.chronicler.accent,
   })
   .voice({
-    id: "vo-city-connected",
-    src: "/voices/bark_connected_1.mp3",
-    speaker: "tomas",
-    speakerLabel: "Dr. Tomas Renn",
-    quote: "Another city on the grid… They can hear us again.",
-    clipStartSec: 0.24,
-    clipEndSec: 3.7,
-    at: { shot: "part-the-fog", offsetMs: 320 },
-    gain: 1.06,
-    pan: -0.08,
+    id: "vo-hi-companion",
+    src: "/voices/characters/survivor-2_companion.mp3",
+    speaker: "maren",
+    speakerLabel: "Maren (Survivor)",
+    quote: "Ooh, hello! Think you can keep up?",
+    clipStartSec: 0.0,
+    clipEndSec: 2.52,
+    at: { shot: "search-companion", offsetMs: 1100 },
+    gain: 1.12,
+    pan: 0.08,
     duckMusic: 0.36,
-    radio: true,
-    accentColor: CAST.tomas.accent,
+    accentColor: SEAT_HEX.A,
   })
   .voice({
     id: "sfx-exposure-scream",
@@ -311,99 +343,28 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     quote: "[SCAR REVEALED — SCREAM]",
     clipStartSec: 0.0,
     clipEndSec: 1.12,
-    at: { shot: "forge-your-crew", offsetMs: 1700 },
+    at: { shot: "forge-your-crew", offsetMs: 1650 },
     gain: 0.72,
     pan: 0.05,
-    duckMusic: 0.45,
+    duckMusic: 0.48,
     fadeInMs: 12,
     fadeOutMs: 140,
     accentColor: "#cf5b3e",
   })
   .voice({
-    id: "vo-hollow-scopes",
-    src: "/voices/bark_hollow_1.mp3",
+    id: "vo-one-city-down",
+    src: "/voices/bark_firstIncident_3.mp3",
     speaker: "kai",
     speakerLabel: 'Kai "Sparks" Osei',
-    quote: "Movement on the scopes. Hollow Men—and they're not passing through.",
-    clipStartSec: 0.24,
-    clipEndSec: 3.32,
-    at: { shot: "unseal-legacy", offsetMs: 140 },
-    gain: 1.04,
-    pan: 0.1,
-    duckMusic: 0.34,
-    radio: true,
-    accentColor: CAST.kai.accent,
-  })
-  .voice({
-    id: "vo-scanner-live",
-    src: "/voices/08_04_01.mp3",
-    speaker: "kai",
-    speakerLabel: 'Kai "Sparks" Osei',
-    quote: "The Frequency Scanner is live.",
-    clipStartSec: 1.84,
-    clipEndSec: 3.16,
-    at: { shot: "frequency-scanner", offsetMs: 280 },
-    gain: 1.08,
-    pan: 0.04,
-    duckMusic: 0.34,
-    radio: true,
-    accentColor: CAST.kai.accent,
-  })
-  .voice({
-    id: "vo-step2-unsafe",
-    src: "/voices/09_03_02.mp3",
-    speaker: "tomas",
-    speakerLabel: "Dr. Tomas Renn",
-    quote: "Step two is no longer safe!",
-    clipStartSec: 7.38,
-    clipEndSec: 9.24,
-    at: { shot: "wearing-off", offsetMs: 20 },
-    gain: 1.12,
-    pan: -0.05,
-    duckMusic: 0.32,
-    accentColor: CAST.tomas.accent,
-  })
-  .voice({
-    id: "vo-coming-back",
-    src: "/voices/09_03_02.mp3",
-    speaker: "tomas",
-    speakerLabel: "Dr. Tomas Renn",
-    quote: "They are coming back into play!",
-    clipStartSec: 9.7,
-    clipEndSec: 11.58,
-    at: { shot: "wearing-off", offsetMs: 1960 },
-    gain: 1.12,
-    pan: -0.05,
-    duckMusic: 0.32,
-    accentColor: CAST.tomas.accent,
-  })
-  .voice({
-    id: "vo-frankfurt-gone",
-    src: "/voices/door21_01.mp3",
-    speaker: "chronicler",
-    speakerLabel: "The Chronicler",
-    quote: "Frankfurt is gone—burned off the chart.",
-    clipStartSec: 4.94,
-    clipEndSec: 9.04,
-    at: { shot: "frankfurt-falls", offsetMs: 100 },
-    gain: 1.12,
-    pan: 0,
-    duckMusic: 0.36,
-    accentColor: CAST.chronicler.accent,
-  })
-  .voice({
-    id: "vo-no-utopia",
-    src: "/voices/pkg8_02.mp3",
-    speaker: "mara",
-    speakerLabel: "Captain Mara Vance",
-    quote: "This is no utopia.",
-    clipStartSec: 3.24,
-    clipEndSec: 4.6,
-    at: { shot: "utopia-betrayal", offsetMs: 130 },
-    gain: 1.14,
+    quote: "One city down. Don't let it be two.",
+    clipStartSec: 1.1,
+    clipEndSec: 2.66,
+    at: { shot: "infection-incident", offsetMs: 3420 },
+    gain: 1.1,
     pan: -0.06,
-    duckMusic: 0.24,
-    accentColor: CAST.mara.accent,
+    duckMusic: 0.36,
+    radio: true,
+    accentColor: CAST.kai.accent,
   })
   .voice({
     id: "vo-hell-on-earth",
@@ -413,10 +374,10 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     quote: "This is hell on Earth.",
     clipStartSec: 5.1,
     clipEndSec: 6.82,
-    at: { shot: "utopia-betrayal", offsetMs: 1450 },
+    at: { shot: "silence-betrayal", offsetMs: 340 },
     gain: 1.16,
-    pan: -0.04,
-    duckMusic: 0.24,
+    pan: 0,
+    duckMusic: 0.2,
     accentColor: CAST.mara.accent,
   })
   .voice({
@@ -427,7 +388,7 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     quote: "The fate of humanity…",
     clipStartSec: 12.9,
     clipEndSec: 14.82,
-    at: { shot: "title-slam", offsetMs: -340 },
+    at: { shot: "title-slam", offsetMs: 420 },
     gain: 1.1,
     pan: 0,
     duckMusic: 0.42,
@@ -441,7 +402,7 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     quote: "…was in your hands.",
     clipStartSec: 15.46,
     clipEndSec: 17.04,
-    at: { shot: "title-slam", offsetMs: 1660 },
+    at: { shot: "title-slam", offsetMs: 2620 },
     gain: 1.12,
     pan: 0,
     duckMusic: 0.42,
@@ -450,24 +411,107 @@ export const TRAILER_TIMELINE = createVideoTimeline<
 
   // TRACK 3 — UNIFIED 3D FX, EXPLOSIONS, CAMERA SHAKE & FOLEY HITS
   .cue({
+    id: "fx-search-scratch",
+    kind: "scratch",
+    at: { shot: "search-companion", offsetMs: 560 },
+    durationMs: 820,
+    pan: -0.15,
+    audioGain: 0.92,
+  })
+  .cue({
+    id: "fx-companion-chime",
+    kind: "companion-chime",
+    at: { shot: "search-companion", offsetMs: 1260 },
+    durationMs: 520,
+    flash: 0.16,
+    flashTone: "warm",
+    pan: 0.12,
+    audioGain: 0.95,
+  })
+  .cue({
     id: "fx-scratch-scar",
     kind: "scratch",
-    at: { shot: "forge-your-crew", offsetMs: 1520 },
+    at: { shot: "forge-your-crew", offsetMs: 1280 },
     durationMs: 420,
     flash: 0.34,
     flashTone: "crimson",
   })
   .cue({
+    id: "fx-scar-drum",
+    kind: "drum-hit",
+    at: { shot: "forge-your-crew", offsetMs: 1650 },
+    durationMs: 360,
+    audioGain: 0.95,
+  })
+  // Shot 05: Infection Step -> Incident Animation
+  .cue({
+    id: "fx-infect-flip-1",
+    kind: "card-flip",
+    at: { shot: "infection-incident", offsetMs: 420 },
+    durationMs: 220,
+    pan: 0.42,
+    audioGain: 0.95,
+  })
+  .cue({
+    id: "fx-infect-shatter-istanbul",
+    kind: "shatter",
+    at: { shot: "infection-incident", offsetMs: 560 },
+    durationMs: 820,
+    shake: 0.35,
+    pan: -0.12,
+    audioGain: 0.92,
+    payload: { city: "istanbul", seed: 19, label: "−1" },
+  })
+  .cue({
+    id: "fx-infect-flip-2",
+    kind: "card-flip",
+    at: { shot: "infection-incident", offsetMs: 1620 },
+    durationMs: 240,
+    pan: 0.42,
+    flash: 0.18,
+    flashTone: "crimson",
+    audioGain: 1.08,
+  })
+  .cue({
+    id: "fx-incident-skull",
+    kind: "skull-swell",
+    at: { shot: "infection-incident", offsetMs: 1850 },
+    durationMs: 1050,
+    pan: -0.1,
+    audioGain: 1.05,
+  })
+  .cue({
+    id: "fx-incident-plague-istanbul",
+    kind: "plague",
+    color: CUE_COLOR.plague,
+    at: { shot: "infection-incident", offsetMs: 2880 },
+    durationMs: 1450,
+    shake: 0.95,
+    flash: 0.34,
+    flashTone: "plague",
+    pan: -0.08,
+    audioGain: 0.9,
+    payload: { city: "istanbul", seed: 31, label: "INCIDENT" },
+  })
+  .cue({
+    id: "fx-incident-track-slam",
+    kind: "incident-slam",
+    at: { shot: "infection-incident", offsetMs: 2920 },
+    durationMs: 450,
+    audioGain: 1.05,
+  })
+  // Shot 06: Unseal Legacy (J-cut crate pop slightly pre-lapped)
+  .cue({
     id: "fx-crate-pop",
     kind: "crate-pop",
-    at: { shot: "unseal-legacy", offsetMs: 260 },
+    at: { shot: "unseal-legacy", offsetMs: 220 },
     durationMs: 360,
     pan: -0.35,
   })
   .cue({
     id: "fx-door-tear-1",
     kind: "door-tear",
-    at: { shot: "unseal-legacy", offsetMs: 740 },
+    at: { shot: "unseal-legacy", offsetMs: 720 },
     durationMs: 340,
     pan: -0.15,
   })
@@ -481,45 +525,24 @@ export const TRAILER_TIMELINE = createVideoTimeline<
   .cue({
     id: "fx-hollow-card-slam",
     kind: "drum-hit",
-    at: { shot: "unseal-legacy", offsetMs: 2140 },
+    at: { shot: "unseal-legacy", offsetMs: 2100 },
     durationMs: 320,
     flash: 0.28,
     flashTone: "crimson",
-    audioGain: 0.9,
+    audioGain: 0.95,
   })
-  .cue({
-    id: "fx-scan-1",
-    kind: "scanner-ping",
-    at: { shot: "frequency-scanner", offsetMs: 420 },
-    durationMs: 220,
-    pan: -0.3,
-  })
-  .cue({
-    id: "fx-scan-2",
-    kind: "scanner-ping",
-    at: { shot: "frequency-scanner", offsetMs: 960 },
-    durationMs: 220,
-    pan: 0,
-  })
-  .cue({
-    id: "fx-scan-3",
-    kind: "scanner-ping",
-    at: { shot: "frequency-scanner", offsetMs: 1520 },
-    durationMs: 240,
-    pan: 0.3,
-    flash: 0.22,
-    flashTone: "warm",
-  })
-  .cue({ id: "fx-tape-1", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 480 }, durationMs: 260, pan: -0.45, flash: 0.14, flashTone: "crimson" })
-  .cue({ id: "fx-tape-2", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 960 }, durationMs: 260, pan: -0.22, flash: 0.16, flashTone: "crimson" })
-  .cue({ id: "fx-tape-3", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 1440 }, durationMs: 260, pan: 0, flash: 0.18, flashTone: "crimson" })
-  .cue({ id: "fx-tape-4", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 1920 }, durationMs: 260, pan: 0.22, flash: 0.2, flashTone: "crimson" })
-  .cue({ id: "fx-tape-5", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 2400 }, durationMs: 320, pan: 0.45, flash: 0.3, flashTone: "crimson" })
+  // Shot 07: Wearing Off (5 furious tape slaps)
+  .cue({ id: "fx-tape-1", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 340 }, durationMs: 240, pan: -0.45, flash: 0.14, flashTone: "crimson" })
+  .cue({ id: "fx-tape-2", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 680 }, durationMs: 240, pan: -0.22, flash: 0.16, flashTone: "crimson" })
+  .cue({ id: "fx-tape-3", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 1020 }, durationMs: 240, pan: 0, flash: 0.18, flashTone: "crimson" })
+  .cue({ id: "fx-tape-4", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 1360 }, durationMs: 240, pan: 0.22, flash: 0.22, flashTone: "crimson" })
+  .cue({ id: "fx-tape-5", kind: "tape-slap", at: { shot: "wearing-off", offsetMs: 1700 }, durationMs: 300, pan: 0.45, flash: 0.32, flashTone: "crimson" })
+  // Shot 08: Frankfurt Falls ("Don't let it be two.")
   .cue({
     id: "fx-shatter-london",
     kind: "shatter",
-    at: { shot: "frankfurt-falls", offsetMs: 260 },
-    durationMs: 1150,
+    at: { shot: "frankfurt-falls", offsetMs: 240 },
+    durationMs: 1120,
     shake: 0.45,
     pan: -0.32,
     payload: { city: "london", seed: 13, label: "−2" },
@@ -528,9 +551,9 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     id: "fx-crater-frankfurt",
     kind: "crater",
     color: CUE_COLOR.crater,
-    at: { shot: "frankfurt-falls", offsetMs: 780 },
+    at: { shot: "frankfurt-falls", offsetMs: 760 },
     durationMs: 2150,
-    shake: 1.45,
+    shake: 1.48,
     flash: 0.56,
     flashTone: "warm",
     audioGain: 1.15,
@@ -541,8 +564,8 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     id: "fx-plague-istanbul",
     kind: "plague",
     color: CUE_COLOR.plague,
-    at: { shot: "frankfurt-falls", offsetMs: 1780 },
-    durationMs: 1800,
+    at: { shot: "frankfurt-falls", offsetMs: 1760 },
+    durationMs: 1780,
     shake: 1.1,
     flash: 0.36,
     flashTone: "plague",
@@ -554,8 +577,8 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     id: "fx-plague-lagos",
     kind: "plague",
     color: CUE_COLOR.plague,
-    at: { shot: "frankfurt-falls", offsetMs: 2460 },
-    durationMs: 1550,
+    at: { shot: "frankfurt-falls", offsetMs: 2440 },
+    durationMs: 1500,
     shake: 0.85,
     flash: 0.28,
     flashTone: "plague",
@@ -563,15 +586,16 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     pan: -0.2,
     payload: { city: "lagos", seed: 61 },
   })
-  .cue({ id: "fx-climax-1", kind: "drum-hit", at: { shot: "climax-vehicles", offsetMs: 0 }, durationMs: 280, flash: 0.24, flashTone: "warm" })
-  .cue({ id: "fx-climax-2", kind: "drum-hit", at: { shot: "climax-crew", offsetMs: 0 }, durationMs: 280, flash: 0.3, flashTone: "crimson" })
-  .cue({ id: "fx-climax-3", kind: "drum-hit", at: { shot: "climax-epidemics", offsetMs: 0 }, durationMs: 280, flash: 0.32, flashTone: "crimson" })
+  // Shot 10A-E: 5 Accelerating Callback Climax Cuts
+  .cue({ id: "fx-climax-1", kind: "drum-hit", at: { shot: "climax-scar", offsetMs: 0 }, durationMs: 280, flash: 0.28, flashTone: "crimson" })
+  .cue({ id: "fx-climax-2", kind: "drum-hit", at: { shot: "climax-hollow", offsetMs: 0 }, durationMs: 260, flash: 0.3, flashTone: "crimson" })
+  .cue({ id: "fx-climax-3", kind: "incident-slam", at: { shot: "climax-incident", offsetMs: 0 }, durationMs: 240, flash: 0.42, flashTone: "crimson", audioGain: 1.15 })
   .cue({
     id: "fx-climax-utopia",
     kind: "crater",
     color: CUE_COLOR.crater,
-    at: { shot: "climax-eruption", offsetMs: 0 },
-    durationMs: 1500,
+    at: { shot: "climax-crater", offsetMs: 0 },
+    durationMs: 1200,
     shake: 1.65,
     flash: 0.52,
     flashTone: "crimson",
@@ -582,8 +606,8 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     id: "fx-climax-shanghai",
     kind: "plague",
     color: CUE_COLOR.plague,
-    at: { shot: "climax-eruption", offsetMs: 30 },
-    durationMs: 1400,
+    at: { shot: "climax-crater", offsetMs: 20 },
+    durationMs: 1100,
     audioGain: 0.5,
     pan: 0.35,
     payload: { city: "shanghai", seed: 83 },
@@ -592,129 +616,112 @@ export const TRAILER_TIMELINE = createVideoTimeline<
     id: "fx-climax-baikal",
     kind: "hollow",
     color: CUE_COLOR.hollow,
-    at: { shot: "climax-eruption", offsetMs: 60 },
-    durationMs: 1350,
+    at: { shot: "climax-crater", offsetMs: 40 },
+    durationMs: 1050,
     audioGain: 0.5,
     pan: -0.25,
     payload: { city: "lake-baikal", seed: 97 },
   })
+  .cue({ id: "fx-climax-5", kind: "drum-hit", at: { shot: "climax-maren", offsetMs: 0 }, durationMs: 190, flash: 0.36, flashTone: "warm", audioGain: 1.05 })
+  // Shot 11: Grand Finale Title Slam (after 180ms black suction breath)
   .cue({
     id: "fx-title-braam",
     kind: "braam",
     color: CUE_COLOR.braam,
-    at: { shot: "title-slam", offsetMs: 0 },
-    durationMs: 2800,
+    at: { shot: "title-slam", offsetMs: 180 },
+    durationMs: 3200,
     flash: 0.62,
     flashTone: "warm",
     audioGain: 1.2,
   })
 
   // TRACK 4 — 3D VEHICLES & GOLDEN SUPPLY CUBE FLIGHTS
-  .span({ id: "deal-1", track: "cube", at: { shot: "cold-open", offsetMs: 920 }, durationMs: 1150, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "sao-paulo" } })
-  .span({ id: "deal-2", track: "cube", at: { shot: "cold-open", offsetMs: 1180 }, durationMs: 1250, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "lagos" } })
-  .span({ id: "deal-3", track: "cube", at: { shot: "cold-open", offsetMs: 1450 }, durationMs: 1450, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "new-york" } })
-  .span({ id: "deal-4", track: "cube", at: { shot: "cold-open", offsetMs: 1720 }, durationMs: 1500, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "london" } })
-  .span({ id: "deal-5", track: "cube", at: { shot: "cold-open", offsetMs: 1960 }, durationMs: 1380, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "cairo" } })
+  .span({ id: "deal-1", track: "cube", at: { shot: "cold-open", offsetMs: 1800 }, durationMs: 1550, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "sao-paulo" } })
+  .span({ id: "deal-2", track: "cube", at: { shot: "cold-open", offsetMs: 2250 }, durationMs: 1650, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "lagos" } })
+  .span({ id: "deal-3", track: "cube", at: { shot: "cold-open", offsetMs: 2700 }, durationMs: 1750, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "new-york" } })
+  .span({ id: "deal-4", track: "cube", at: { shot: "cold-open", offsetMs: 3150 }, durationMs: 1800, ease: "easeInOutCubic", payload: { kind: "cube", from: "pile", to: "london" } })
   .span({
     id: "veh-ship-atlantic",
     track: "vehicle",
-    at: { shot: "part-the-fog", offsetMs: 120 },
-    durationMs: 2450,
+    at: { shot: "part-the-fog", offsetMs: 140 },
+    durationMs: 2650,
     ease: "easeInOutCubic",
-    payload: { kind: "vehicle", from: "haven-north-atlantic", to: "london", mode: "sea", color: SEAT_HEX.A },
+    payload: { kind: "vehicle", from: "haven-north-atlantic", to: "london", mode: "sea", color: SEAT_HEX.B },
   })
   .span({
-    id: "veh-truck-europe",
+    id: "veh-truck-paris",
     track: "vehicle",
-    at: { shot: "part-the-fog", offsetMs: 560 },
-    durationMs: 2550,
+    at: { shot: "part-the-fog", offsetMs: 880 },
+    durationMs: 2850,
     ease: "easeInOutCubic",
-    payload: { kind: "vehicle", from: "paris", to: "istanbul", mode: "land", color: SEAT_HEX.B },
+    payload: { kind: "vehicle", from: "london", to: "paris", mode: "land", color: SEAT_HEX.A },
   })
   .span({
     id: "veh-plane-med",
     track: "vehicle",
-    at: { shot: "part-the-fog", offsetMs: 1050 },
-    durationMs: 2150,
+    at: { shot: "part-the-fog", offsetMs: 1200 },
+    durationMs: 2450,
     ease: "easeInOutCubic",
     payload: { kind: "vehicle", from: "haven-mediterranean", to: "cairo", mode: "air", color: SEAT_HEX.C },
   })
-  .span({
-    id: "veh-climax-plane",
-    track: "vehicle",
-    at: { shot: "climax-vehicles", offsetMs: -260 },
-    durationMs: 900,
-    ease: "linear",
-    payload: { kind: "vehicle", from: "london", to: "istanbul", mode: "air", color: SEAT_HEX.A },
-  })
 
-  // TRACK 5 — KINETIC EDITORIAL SUPERCARD TYPOGRAPHY
+  // TRACK 5 — KINETIC EDITORIAL SUPERCARD TYPOGRAPHY (TAPERS OFF AS PANIC PEAKS)
   .superCard({
     id: "sup-cold",
     kicker: "YEAR 71 · POST-FALL",
     headline: "THE HAVENS ARE ALL THAT REMAIN.",
     accent: "vellum",
-    at: { shot: "cold-open", offsetMs: 1250 },
-    durationMs: 2050,
+    at: { shot: "cold-open", offsetMs: 2550 },
+    durationMs: 2650,
   })
   .superCard({
     id: "sup-fog",
     kicker: "RECON · SEA LANES · SUPPLY LINES",
-    headline: "PART THE FOG. RECONNECT THE WORLD.",
+    headline: "PART THE FOG.",
     accent: "haven",
-    at: { shot: "part-the-fog", offsetMs: 360 },
-    durationMs: 2880,
+    at: { shot: "part-the-fog", offsetMs: 420 },
+    durationMs: 3100,
+  })
+  .superCard({
+    id: "sup-search",
+    kicker: "SEARCH THE MAINLAND · RECRUIT ALLIES",
+    headline: "FIND SURVIVORS.",
+    accent: "amber",
+    at: { shot: "search-companion", offsetMs: 420 },
+    durationMs: 2950,
   })
   .superCard({
     id: "sup-crew",
     kicker: "EXPOSURE · ABILITIES · SCARS",
-    headline: "FORGE YOUR CREW. RISK EVERYTHING.",
-    accent: "amber",
+    headline: "RISK EVERYTHING.",
+    accent: "danger",
     align: "bottom-right",
     at: { shot: "forge-your-crew", offsetMs: 260 },
-    durationMs: 2320,
+    durationMs: 2300,
+  })
+  .superCard({
+    id: "sup-incident",
+    kicker: "INFECTION STEP · INCIDENT TRACK",
+    headline: "RUN OUT. WATCH IT SPREAD.",
+    accent: "plague",
+    at: { shot: "infection-incident", offsetMs: 260 },
+    durationMs: 2520,
   })
   .superCard({
     id: "sup-legacy",
     kicker: "8 PACKAGES · 69 DOSSIER DOORS",
-    headline: "UNSEAL A 12-MONTH MYSTERY.",
+    headline: "UNSEAL THE TRUTH.",
     accent: "vellum",
-    at: { shot: "unseal-legacy", offsetMs: 280 },
-    durationMs: 2680,
-  })
-  .superCard({
-    id: "sup-scanner",
-    kicker: "SATELLITE TOWERS · RADIO CIPHERS",
-    headline: "CRACK THEIR FREQUENCIES.",
-    accent: "scanner",
-    align: "bottom-right",
-    at: { shot: "frequency-scanner", offsetMs: 240 },
-    durationMs: 1760,
+    at: { shot: "unseal-legacy", offsetMs: 260 },
+    durationMs: 2600,
   })
   .superCard({
     id: "sup-wearing-off",
     kicker: "SEPTEMBER · DOOR 55",
-    headline: "THE CURE IS WEARING OFF.",
+    headline: "THE RULES WILL CHANGE.",
     accent: "danger",
-    at: { shot: "wearing-off", offsetMs: 360 },
-    durationMs: 3180,
-  })
-  .superCard({
-    id: "sup-cataclysm",
-    kicker: "INCIDENTS · HOLLOW MEN · PLAGUE",
-    headline: "CITIES WILL FALL FOREVER.",
-    accent: "plague",
-    at: { shot: "frankfurt-falls", offsetMs: 420 },
-    durationMs: 3320,
-  })
-  .superCard({
-    id: "sup-utopia",
-    kicker: "UTOPIA · PEARL LAB · THE TRUTH",
-    headline: "12 MONTHS. PERMANENT CONSEQUENCES.",
-    accent: "danger",
-    align: "bottom-right",
-    at: { shot: "utopia-betrayal", offsetMs: 260 },
-    durationMs: 2340,
+    at: { shot: "wearing-off", offsetMs: 260 },
+    durationMs: 2100,
   })
   .build();
 
@@ -738,4 +745,4 @@ TRAILER_TIMELINE.validate({
 export const TRAILER_DURATION_MS = TRAILER_TIMELINE.durationMs;
 export const TRAILER_TOTAL_FRAMES = TRAILER_TIMELINE.totalFrames;
 export const TRAILER_SHOTS: readonly TrailerShot[] = TRAILER_TIMELINE.shots;
-export const POSTER_TIME_MS = TRAILER_TIMELINE.shotById("title-slam").startMs + 1450;
+export const POSTER_TIME_MS = TRAILER_TIMELINE.shotById("title-slam").startMs + 1720;

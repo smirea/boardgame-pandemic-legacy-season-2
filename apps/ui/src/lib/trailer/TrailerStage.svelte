@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CityId } from "@repo/game";
   import {
     registerTrailerCapture,
     waitAnimationFrame,
@@ -6,19 +7,18 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { onMount, setContext, tick } from "svelte";
   import Board from "#lib/board/Board.svelte";
-  import type { CinemaBoard, CinemaBoardHandle } from "#lib/board/types.ts";
+  import type { BoardView, CinemaBoard, CinemaBoardHandle } from "#lib/board/types.ts";
+  import { BIOHAZARD } from "#lib/cards/icons.ts";
   import InfectionCard from "#lib/cards/InfectionCard.svelte";
   import Crate from "#lib/hud/Crate.svelte";
   import DossierDoor from "#lib/hud/DossierDoor.svelte";
   import LabGemIcon from "#lib/hud/LabGemIcon.svelte";
   import PlayerCard from "#lib/hud/PlayerCard.svelte";
-  import ScannerDialog from "#lib/hud/ScannerDialog.svelte";
   import CharacterSheet from "#lib/hud/characters/CharacterSheet.svelte";
   import { shownTrack } from "#lib/hud/characters/Exposure.svelte";
   import { CAST } from "#lib/story/cast.ts";
   import { evaluateTrailerFrame } from "./director.ts";
   import {
-    buildScannerCampaign,
     getScenarioBoardView,
     getScenarioWorld,
     TRAILER_CARDS,
@@ -45,10 +45,10 @@
 
   const preloadUrls = [
     "/cast/mara.webp",
-    "/cast/vey.webp",
-    "/figures/survivor-1.webp",
+    "/figures/survivor-2.webp",
     "/figures/survivor-5.webp",
     "/figures/immunologist.webp",
+    "/companions/engineer.webp",
     "/companions/localResistance.webp",
     "/events/airlift.webp",
     "/events/biodomePrototype.webp",
@@ -96,8 +96,30 @@
   });
 
   const frame = $derived(evaluateTrailerFrame(timeMs));
-  const boardView = $derived(getScenarioBoardView(frame.scenario));
-  const scannerCampaign = $derived(buildScannerCampaign(frame.scannerView.scratchedCount));
+
+  const boardView: BoardView = $derived.by(() => {
+    const base = getScenarioBoardView(frame.scenario);
+    if (!frame.infectionView.active) return base;
+    const istId = "istanbul" as CityId;
+    const ist = base.cities[istId];
+    if (!ist) return base;
+    return {
+      ...base,
+      cities: {
+        ...base.cities,
+        [istId]: {
+          ...ist,
+          supplies: frame.infectionView.istanbulSupplies,
+          plague: frame.infectionView.istanbulPlague,
+          infested: frame.infectionView.istanbulPlague > 0,
+          spot:
+            frame.infectionView.emptyPulse > 0
+              ? { tone: "danger", label: null }
+              : null,
+        },
+      },
+    };
+  });
 
   const cinemaBoard: CinemaBoard = $derived({
     camera: frame.camera,
@@ -107,6 +129,7 @@
     explosions: frame.explosions,
     vehicles: frame.vehicles,
     cubeFlights: frame.cubeFlights,
+    skull: frame.skull,
     onready: (h) => {
       boardHandle = h;
     },
@@ -140,8 +163,16 @@
     };
   });
 
+  const parisScratch = $derived({
+    box: 0,
+    stage: frame.searchView.scratchStage,
+    progress: frame.searchView.scratchProgress,
+  });
+
   const COLD_TELEGRAPH = "HAVEN LOGBOOK · YEAR 71 · ATLANTIC GRID";
   const TITLE_FOOTER = "12 MONTHS · 2–4 PLAYERS · WEBRTC CO-OP · PLAY NOW";
+  const INCIDENT_SKULL_PATH =
+    "M12 2.5C7.3 2.5 4 5.7 4 10c0 2.4 1.1 4.4 2.8 5.6V18c0 .8.7 1.5 1.5 1.5h7.4c.8 0 1.5-.7 1.5-1.5v-2.4C18.9 14.4 20 12.4 20 10c0-4.3-3.3-7.5-8-7.5Zm-3.1 9.2a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm6.2 0a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm-4.6 6.3v-2h1.2v2h-1.2Zm2.3 0v-2H14v2h-1.2Z";
 </script>
 
 <div
@@ -158,27 +189,170 @@
   <div
     class="stage-layer board-layer"
     class:dimmed={frame.titleLockup > 0.01}
-    class:blurred={frame.surface !== "board" && frame.surface !== "utopia"}
+    class:search-dim={frame.surface === "search"}
+    class:blurred={frame.surface !== "board" &&
+      frame.surface !== "search" &&
+      frame.surface !== "utopia"}
   >
     <Board view={boardView} preserveDrawingBuffer={captureMode} cinema={cinemaBoard} />
   </div>
 
-  <!-- LAYER 2: Shot 03 & 09B — Real Character Sheets + Live Exposure Scratch -->
+  <!-- LAYER 1B: Shot 05 — Real Infection Step (TurnDesk) & Real Incident Track (Objectives) -->
+  {#if frame.infectionView.active}
+    {@const inf = frame.infectionView}
+    <div class="stage-layer infection-hud">
+      <!-- Real Objectives.svelte Incident Track surging at top-center -->
+      <div
+        class="incident-track-wrap"
+        style:transform={`scale(${inf.trackScale})`}
+      >
+        <div class="incident-bar" class:surged={inf.trackScale > 1.08}>
+          {#if inf.trackFlash > 0.01}
+            <span class="incident-flash" style:opacity={inf.trackFlash * 0.85} aria-hidden="true"></span>
+          {/if}
+          {#each { length: inf.incidentLimit } as _, idx (idx)}
+            {@const on = idx < inf.incidentFilled}
+            {@const fresh = idx === inf.freshPipIndex && inf.trackFlash > 0.05}
+            <i
+              class="pip"
+              class:on
+              class:fresh
+              class:last={idx === inf.incidentLimit - 1}
+              style:transform={fresh
+                ? `rotate(45deg) scale(${1.12 + inf.trackFlash * 0.55})`
+                : undefined}
+            >
+              {#if idx === inf.incidentLimit - 1}
+                <svg class="skull-pip" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={INCIDENT_SKULL_PATH} />
+                </svg>
+              {/if}
+            </i>
+          {/each}
+        </div>
+        {#if inf.trackScale > 1.1}
+          <span class="incident-caption" style:opacity={Math.min(1, (inf.trackScale - 1.1) * 3)}>
+            INCIDENT · {inf.incidentLimit - inf.incidentFilled} LEFT BEFORE LOSS
+          </span>
+        {/if}
+      </div>
+
+      <!-- Real TurnDesk-styled Infection Deck & Stacked Flipped InfectionCards on right edge -->
+      <div
+        class="infect-desk"
+        style:opacity={inf.deskSlide}
+        style:transform={`translateX(${(1 - inf.deskSlide) * 120}px)`}
+      >
+        <div class="infect-stack">
+          {#each inf.cards as entry, idx (entry.id)}
+            {@const t = entry.flipProgress}
+            {@const card = TRAILER_CARDS[entry.cardKey]}
+            {@const dx = (1 - t) * 195}
+            {@const dy = (1 - t) * 42}
+            {@const sc = 0.34 + 0.66 * t}
+            {@const rotY = (1 - t) * 180}
+            <div class="infect-layer" style:--z={inf.cards.length - idx}>
+              <div
+                class="infect-card-shell"
+                class:alarm-card={entry.cardKey === "infectIstanbul2" && t > 0.7}
+                style:opacity={Math.min(1, t * 3)}
+                style:transform={`translate(${dx}px, ${dy}px) scale(${sc}) rotateY(${rotY}deg)`}
+              >
+                <InfectionCard {card} />
+              </div>
+            </div>
+          {/each}
+        </div>
+
+        <div class="infect-well">
+          <div class="infect-pile">
+            <svg class="bio-emblem" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+              <path d={BIOHAZARD} fill="currentColor" />
+            </svg>
+            <span class="pile-label">Infection</span>
+            <strong class="pile-count">{inf.deckCount}</strong>
+          </div>
+          <span class="desk-who"><i></i>Maren</span>
+          <span class="desk-badge" class:alarm={inf.alarm}>
+            {inf.alarm ? "INCIDENT!" : inf.cards.length === 0 ? "Infect · 2 left" : "Flip · 1 left"}
+          </span>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- LAYER 2A: Shot 03 — Search Paris & Reveal Engineer Companion + Maren Greeting -->
+  {#if frame.surface === "search"}
+    {@const sv = frame.searchView}
+    <div class="stage-layer search-stage">
+      <div class="search-tableau">
+        <div class="search-card-col">
+          {#if sv.sparkGlow > 0.01}
+            <div
+              class="companion-glint"
+              style:opacity={sv.sparkGlow * 0.9}
+              style:transform={`scale(${0.75 + sv.sparkGlow * 0.45})`}
+              aria-hidden="true"
+            ></div>
+          {/if}
+          <div
+            class="search-card-wrap"
+            style:opacity={sv.cardRise}
+            style:transform={`translateY(${(1 - sv.cardRise) * 110}px) scale(${0.62 + sv.cardRise * 0.38}) rotate(${(1 - sv.cardRise) * -6}deg)`}
+          >
+            <PlayerCard card={TRAILER_CARDS.searchParis} scratch={parisScratch} />
+          </div>
+          <span
+            class="search-pill"
+            class:found={sv.scratchStage === "open"}
+            style:opacity={sv.cardRise}
+          >
+            {sv.scratchStage === "open"
+              ? "COMPANION RECRUITED · ENGINEER"
+              : "SEARCHING PARIS · SCRATCH-OFF"}
+          </span>
+        </div>
+
+        <div
+          class="maren-greet"
+          style:opacity={sv.marenEnter}
+          style:transform={`translateX(${(1 - sv.marenEnter) * 90}px)`}
+        >
+          <div class="maren-figure-frame">
+            <img class="maren-figure" src="/figures/survivor-2.webp" alt="Maren Vance" />
+            <span class="maren-cut-line" aria-hidden="true"></span>
+          </div>
+          {#if sv.quoteShown > 0.02}
+            <div
+              class="greet-bubble"
+              style:opacity={sv.quoteShown}
+              style:transform={`translateY(${(1 - sv.quoteShown) * 16}px)`}
+            >
+              <span class="greet-name">MAREN VANCE · NORTHWATCH</span>
+              <p>“Ooh, hello! Think you can keep up?”</p>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- LAYER 2B: Shot 04 & Climax 10A — Real Character Sheets + Live Exposure Scratch -->
   {#if frame.surface === "crew" || frame.surface === "montage-crew"}
     <div class="stage-layer overlay-veil crew-stage">
       <div
         class="crew-triad"
         class:montage={frame.surface === "montage-crew"}
-        style:transform={`scale(${frame.surface === "montage-crew" ? 1.18 : frame.crewView.focusZoom})`}
+        style:transform={`scale(${frame.crewView.focusZoom})`}
       >
         {#each TRAILER_CREW as member, idx (member.character.id)}
           {@const enter = frame.surface === "montage-crew" ? 1 : frame.crewView.stagger[idx]!}
           {@const isCenter = idx === 1}
-          {@const isMontageHero = frame.surface === "montage-crew" && idx === 2}
-          {#if frame.surface === "crew" || isMontageHero}
+          {#if frame.surface === "crew" || isCenter}
             <div
               class="crew-slot"
-              class:hero={isCenter || isMontageHero}
+              class:hero={isCenter}
               class:scarred={isCenter && frame.crewView.scarSlam > 0.05}
               style:opacity={enter}
               style:transform={`translateY(${(1 - enter) * 44}px) scale(${isCenter ? 1.06 + frame.crewView.scarSlam * 0.04 : 0.94})`}
@@ -208,7 +382,7 @@
     </div>
   {/if}
 
-  <!-- LAYER 3: Shot 04 — Unseal the Legacy (Package 6 Crate, 3 Dossier Doors, City/Companion/Event Cards & Hollow Men Slam) -->
+  <!-- LAYER 3: Shot 06 — Unseal the Legacy (Package 6 Crate, 3 Dossier Doors, Cards & Hollow Men Slam) -->
   {#if frame.surface === "unseal"}
     <div class="stage-layer overlay-veil unseal-stage">
       <div class="unseal-layout">
@@ -270,22 +444,8 @@
     </div>
   {/if}
 
-  <!-- LAYER 4: Shot 05 — Real Frequency Scanner Dialog with Live Dial Sweep -->
-  {#if frame.surface === "scanner"}
-    <div class="stage-layer overlay-veil scanner-stage">
-      <div class="scanner-zoom" style:transform={`scale(${frame.scannerView.zoom})`}>
-        <ScannerDialog campaign={scannerCampaign} onclose={() => {}} />
-        <div
-          class="scanner-beam"
-          aria-hidden="true"
-          style:left={`${frame.scannerView.sweepX * 100}%`}
-        ></div>
-      </div>
-    </div>
-  {/if}
-
-  <!-- LAYER 5: Shot 06 & 09C — September 09-03 Twist ("2 - It's Wearing Off" on 5 Real Epidemic Cards) -->
-  {#if frame.surface === "wearing-off" || frame.surface === "montage-epidemics"}
+  <!-- LAYER 4: Shot 07 — September 09-03 Twist ("2 - It's Wearing Off" on 5 Real Epidemic Cards) -->
+  {#if frame.surface === "wearing-off"}
     <div class="stage-layer overlay-veil wearing-stage">
       <div class="wearing-alert">
         <span class="alert-dot" aria-hidden="true"></span>
@@ -317,34 +477,70 @@
     </div>
   {/if}
 
-  <!-- LAYER 6: Shot 08 — Utopia Betrayal Cast Noir Reveal (Mara Vance → Vey) -->
+  <!-- LAYER 5: Shot 09 — Silence Drop Noir Reveal (Captain Mara Vance, Spoiler-Free) -->
   {#if frame.surface === "utopia"}
-    {@const isMara = frame.utopiaView.speaker === "mara"}
-    {@const castDef = isMara ? CAST.mara : CAST.vey}
-    <div class="stage-layer utopia-stage" data-speaker={frame.utopiaView.speaker}>
+    {@const mara = CAST.mara}
+    <div class="stage-layer utopia-stage">
       <div class="utopia-noir" style:transform={`scale(${frame.utopiaView.slamScale})`}>
         <figure class="cast-portrait">
-          <img src={castDef.image!} alt={castDef.name} />
+          <img src={mara.image!} alt={mara.name} />
         </figure>
-        <div class="cast-copy">
-          <span class="cast-kicker">
-            {isMara ? "PACKAGE 8 · BEHIND THE WALLS OF UTOPIA" : "DOOR 17 · DEFECTED HOLLOW MAN"}
-          </span>
-          <h2>{castDef.name}</h2>
-          <p class="cast-role">{castDef.title}</p>
-          <blockquote>
-            {isMara ? "“This is no utopia.”" : "“This is hell on Earth.”"}
-          </blockquote>
+        <div class="cast-copy" style:opacity={frame.utopiaView.quoteOpacity}>
+          <span class="cast-kicker">MONTH 11 · ENCRYPTED DISPATCH</span>
+          <h2>{mara.name}</h2>
+          <p class="cast-role">{mara.title}</p>
+          <blockquote>“This is hell on Earth.”</blockquote>
           <div class="cast-tag">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <span>{isMara ? "UTOPIA PROTOCOL EXPOSED" : "PEARL LABORATORY · LAKE BAIKAL"}</span>
+            <span>WHAT LIES BEYOND THE WALLS?</span>
           </div>
         </div>
       </div>
     </div>
   {/if}
 
-  <!-- LAYER 7: Cold Open Cartographic Sea-Mist Iris (0..1.42s) -->
+  <!-- LAYER 6: Climax Callback Surfaces (10B Hollow Gather, 10C Final Incident Skull Pip, 10E Maren Shadow) -->
+  {#if frame.surface === "montage-hollow"}
+    <div class="stage-layer overlay-veil climax-hollow-stage">
+      <div class="climax-hollow-card">
+        <InfectionCard card={TRAILER_CARDS.hollowGather} />
+      </div>
+    </div>
+  {/if}
+
+  {#if frame.surface === "montage-incident"}
+    {@const inf = frame.infectionView}
+    <div class="stage-layer overlay-veil climax-incident-stage">
+      <div class="climax-incident-wrap" style:transform={`scale(${inf.trackScale})`}>
+        <div class="incident-bar surged fatal">
+          <span class="incident-flash" style:opacity={inf.trackFlash * 0.9} aria-hidden="true"></span>
+          {#each { length: inf.incidentLimit } as _, idx (idx)}
+            <i
+              class="pip on"
+              class:last={idx === inf.incidentLimit - 1}
+              class:fatal-skull={idx === inf.incidentLimit - 1}
+            >
+              {#if idx === inf.incidentLimit - 1}
+                <svg class="skull-pip" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={INCIDENT_SKULL_PATH} />
+                </svg>
+              {/if}
+            </i>
+          {/each}
+        </div>
+        <span class="fatal-label">INCIDENT TRACK FULL · GRID LOST</span>
+      </div>
+    </div>
+  {/if}
+
+  {#if frame.surface === "montage-maren"}
+    <div class="stage-layer climax-maren-stage">
+      <img class="climax-maren-img" src="/figures/survivor-2.webp" alt="Maren Vance" />
+      <div class="climax-maren-shadow" aria-hidden="true"></div>
+    </div>
+  {/if}
+
+  <!-- LAYER 7: Cold Open Cartographic Sea-Mist Iris -->
   {#if frame.irisOpen < 0.995}
     <div class="sea-iris" style:opacity={1 - Math.max(0, (frame.irisOpen - 0.6) / 0.4)}>
       <div class="iris-blade top" style:transform={`translateY(${-frame.irisOpen * 106}%)`}></div>
@@ -381,7 +577,7 @@
     </div>
   {/if}
 
-  <!-- LAYER 9: Grand Finale Title Slam (Shot 10: 26.45s – 29.90s) -->
+  <!-- LAYER 9: Grand Finale Title Slam (Shot 11, after 180ms black suction breath) -->
   {#if frame.titleLockup > 0.01}
     <div class="finale-lockup" style:opacity={frame.titleLockup}>
       <div
@@ -406,7 +602,10 @@
     </div>
   {/if}
 
-  <!-- LAYER 10: Pyrotechnic Flash Impulse + Cinema Vignette + Fade-to-Black -->
+  <!-- LAYER 10: 180ms Black Breath + Pyrotechnic Flash Impulse + Cinema Vignette + Fade-to-Black -->
+  {#if frame.blackHold}
+    <div class="suction-black" aria-hidden="true"></div>
+  {/if}
   {#if frame.flashOpacity > 0.005}
     <div class="blast-flash" data-tone={frame.flashTone} style:opacity={frame.flashOpacity}></div>
   {/if}
@@ -447,6 +646,10 @@
     filter: brightness(0.42) contrast(1.14) saturate(0.95);
   }
 
+  .board-layer.search-dim {
+    filter: brightness(0.46) saturate(0.88) contrast(1.06);
+  }
+
   .board-layer.blurred {
     filter: brightness(0.26) saturate(0.72) contrast(1.08);
   }
@@ -460,7 +663,383 @@
     overflow: hidden;
   }
 
-  /* ---- SHOT 03: CREW TRIAD ---- */
+  /* ---- SHOT 05: REAL INFECTION STEP & INCIDENT TRACK ---- */
+  .infection-hud {
+    z-index: 14;
+    pointer-events: none;
+  }
+
+  .incident-track-wrap {
+    position: absolute;
+    top: 3.4cqh;
+    left: 50%;
+    translate: -50% 0;
+    transform-origin: 50% 0;
+    display: grid;
+    justify-items: center;
+    gap: 0.55cqh;
+  }
+
+  .incident-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: 3px;
+    background: rgb(20 14 10 / 0.78);
+    border: 1px solid rgb(231 220 198 / 0.22);
+    box-shadow: 0 12px 30px rgb(0 0 0 / 0.58);
+  }
+
+  .incident-bar.surged {
+    border-color: rgb(207 91 62 / 0.72);
+    box-shadow:
+      0 0 28px rgb(207 91 62 / 0.45),
+      0 14px 36px rgb(0 0 0 / 0.75);
+  }
+
+  .incident-bar.fatal {
+    border-color: #ef4f34;
+    background: rgb(32 10 8 / 0.92);
+    box-shadow:
+      0 0 46px rgb(239 79 52 / 0.8),
+      0 18px 44px rgb(0 0 0 / 0.88);
+  }
+
+  .incident-flash {
+    position: absolute;
+    inset: 0;
+    border-radius: 3px;
+    background: var(--danger);
+    pointer-events: none;
+  }
+
+  .incident-bar .pip {
+    position: relative;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0 0.08rem;
+    border: 2px solid rgb(42 32 23 / 0.78);
+    background: rgb(239 230 210 / 0.58);
+    box-shadow: 0 1px 3px rgb(20 14 10 / 0.45);
+    transform: rotate(45deg);
+    display: block;
+  }
+
+  .incident-bar .pip.on {
+    border-color: #3b5210;
+    background: #93b236;
+    transform: rotate(45deg) scale(1.12);
+    box-shadow: 0 0 10px rgb(147 178 54 / 0.7);
+  }
+
+  .incident-bar .pip.last {
+    border-color: #3b5210;
+    display: grid;
+    place-items: center;
+  }
+
+  .incident-bar .pip.fatal-skull {
+    border-color: #ff9c82;
+    background: #ef4f34;
+    transform: rotate(45deg) scale(1.36);
+    box-shadow: 0 0 22px #ef4f34;
+  }
+
+  .skull-pip {
+    width: 0.84rem;
+    height: 0.84rem;
+    transform: rotate(-45deg);
+    fill: #241b13;
+  }
+
+  .incident-bar .pip.fatal-skull .skull-pip {
+    fill: #fff3de;
+  }
+
+  .incident-caption {
+    padding: 0.22rem 0.75rem;
+    border-radius: 2px;
+    background: rgb(168 38 28 / 0.92);
+    color: #fff3e6;
+    font-family: var(--font-ui);
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    box-shadow: 0 8px 20px rgb(0 0 0 / 0.6);
+  }
+
+  .infect-desk {
+    position: absolute;
+    right: 3.4cqw;
+    bottom: 6.5cqh;
+    display: flex;
+    align-items: flex-end;
+    gap: 1.1cqw;
+    perspective: 60rem;
+  }
+
+  .infect-stack {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-end;
+    width: 14.2cqw;
+    min-height: 22cqh;
+    --card-size: 1.24cqw;
+    perspective: 45rem;
+  }
+
+  .infect-layer {
+    position: relative;
+    z-index: var(--z);
+    flex: none;
+    width: 11em;
+    height: 3.1em;
+    font-size: var(--card-size);
+  }
+
+  .infect-card-shell {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    transform-style: preserve-3d;
+    filter: drop-shadow(0 14px 26px rgb(0 0 0 / 0.78));
+  }
+
+  .infect-card-shell.alarm-card {
+    filter:
+      drop-shadow(0 0 22px rgb(147 178 54 / 0.85))
+      drop-shadow(0 16px 32px rgb(0 0 0 / 0.85));
+  }
+
+  .infect-well {
+    display: grid;
+    justify-items: center;
+    gap: 0.55cqh;
+  }
+
+  .infect-pile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 7.4cqw;
+    height: 17.8cqh;
+    padding: 1.4cqh 0.6cqw 1.1cqh;
+    border: 2px solid rgb(147 178 54 / 0.78);
+    border-radius: 0.6rem;
+    background:
+      radial-gradient(circle at 50% 38%, rgb(147 178 54 / 0.24), transparent 62%),
+      repeating-linear-gradient(135deg, #2c2733 0 0.45rem, #262130 0.45rem 0.9rem);
+    color: #cfe38a;
+    box-shadow:
+      0.22rem 0.22rem 0 #1d1922,
+      0.44rem 0.44rem 0 #141118,
+      0 0 0 0.18rem rgb(147 178 54 / 0.35),
+      0 16px 34px rgb(0 0 0 / 0.7);
+  }
+
+  .bio-emblem {
+    width: 3cqw;
+    height: 3cqw;
+  }
+
+  .pile-label {
+    font-family: var(--font-ui);
+    font-size: 0.92cqw;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .pile-count {
+    font-family: var(--font-display);
+    font-size: 2.2cqw;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .desk-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4cqw;
+    padding: 0.22cqh 0.75cqw;
+    border-radius: 2px;
+    background: #d9573f;
+    color: #fff6ec;
+    font-family: var(--font-ui);
+    font-size: 0.95cqw;
+    font-weight: 700;
+  }
+
+  .desk-who i {
+    width: 0.45cqw;
+    height: 0.45cqw;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+  }
+
+  .desk-badge {
+    padding: 0.32cqh 0.8cqw;
+    border-radius: 2px;
+    background: rgb(20 16 12 / 0.92);
+    color: var(--paper);
+    font-family: var(--font-ui);
+    font-size: 0.95cqw;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: 0 8px 20px rgb(0 0 0 / 0.55);
+  }
+
+  .desk-badge.alarm {
+    background: #b9281d;
+    color: #fff4e8;
+    box-shadow: 0 0 22px rgb(207 58 40 / 0.8);
+  }
+
+  /* ---- SHOT 03: SEARCH & COMPANION REVEAL ---- */
+  .search-stage {
+    z-index: 12;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(ellipse at 38% 48%, rgb(214 165 73 / 0.14), rgb(12 10 8 / 0.72) 74%);
+  }
+
+  .search-tableau {
+    display: grid;
+    grid-template-columns: 36cqw 46cqw;
+    align-items: center;
+    justify-content: center;
+    gap: 3cqw;
+    width: 88cqw;
+    height: 82cqh;
+    padding-bottom: 5cqh;
+  }
+
+  .search-card-col {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 2.2cqh;
+  }
+
+  .companion-glint {
+    position: absolute;
+    inset: -12%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(246 208 118 / 0.58), rgb(214 165 73 / 0.18) 48%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .search-card-wrap {
+    position: relative;
+    z-index: 2;
+    --card-size: 2.65cqw;
+    filter:
+      drop-shadow(0 28px 54px rgb(0 0 0 / 0.85))
+      drop-shadow(0 0 28px rgb(214 165 73 / 0.25));
+  }
+
+  .search-pill {
+    position: relative;
+    z-index: 2;
+    padding: 0.5cqh 1.25cqw;
+    border: 1px solid rgb(231 220 198 / 0.32);
+    background: rgb(18 15 12 / 0.88);
+    color: #e7dcc6;
+    font-family: var(--font-ui);
+    font-size: 1.05cqw;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.55);
+  }
+
+  .search-pill.found {
+    border-color: #e6b852;
+    background: rgb(32 24 12 / 0.94);
+    color: #fbe29d;
+    box-shadow:
+      0 0 24px rgb(230 184 82 / 0.45),
+      0 10px 26px rgb(0 0 0 / 0.65);
+  }
+
+  .maren-greet {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: end;
+    height: 76cqh;
+  }
+
+  .maren-figure-frame {
+    position: relative;
+    height: 62cqh;
+    width: 100%;
+    overflow: hidden;
+    display: grid;
+    place-items: end center;
+  }
+
+  /* Standing on the right of the tableau, mirrored so Maren looks IN toward the Paris card. */
+  .maren-figure {
+    height: 112%;
+    width: auto;
+    object-fit: contain;
+    transform: translateY(10%) scaleX(-1);
+    filter:
+      drop-shadow(0 22px 44px rgb(0 0 0 / 0.88))
+      drop-shadow(0 0 24px rgb(217 87 63 / 0.28));
+  }
+
+  .maren-cut-line {
+    position: absolute;
+    left: 4%;
+    right: 4%;
+    bottom: 0;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, #d9573f 14%, #f08970 50%, #d9573f 86%, transparent);
+    box-shadow: 0 0 18px rgb(217 87 63 / 0.85);
+  }
+
+  .greet-bubble {
+    position: relative;
+    z-index: 4;
+    margin-top: 1.4cqh;
+    padding: 1.5cqh 2cqw;
+    background: rgb(16 13 10 / 0.92);
+    border: 1px solid rgb(217 87 63 / 0.68);
+    border-left: 4px solid #d9573f;
+    box-shadow: 0 18px 40px rgb(0 0 0 / 0.78);
+    min-width: 34cqw;
+  }
+
+  .greet-name {
+    display: block;
+    font-family: var(--font-ui);
+    font-size: 0.95cqw;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: #ee8972;
+    margin-bottom: 0.45cqh;
+  }
+
+  .greet-bubble p {
+    margin: 0;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 2.35cqw;
+    line-height: 1.15;
+    color: #fff2dc;
+  }
+
+  /* ---- SHOT 04 & CLIMAX 10A: CREW TRIAD ---- */
   .crew-stage {
     padding: 3.5cqh 2.4cqw 9cqh;
   }
@@ -484,7 +1063,7 @@
   }
 
   .crew-triad.montage .crew-slot {
-    width: 34cqw;
+    width: 35cqw;
     height: 82cqh;
   }
 
@@ -510,7 +1089,7 @@
     box-shadow: 0 0 30px rgb(207 91 62 / 0.75);
   }
 
-  /* ---- SHOT 04: UNSEAL LEGACY ---- */
+  /* ---- SHOT 06: UNSEAL LEGACY ---- */
   .unseal-layout {
     display: grid;
     grid-template-columns: 27cqw minmax(0, 1fr);
@@ -578,31 +1157,7 @@
       drop-shadow(0 24px 48px rgb(0 0 0 / 0.9));
   }
 
-  /* ---- SHOT 05: FREQUENCY SCANNER ---- */
-  .scanner-stage {
-    padding: 3cqh 5cqw 7cqh;
-  }
-
-  .scanner-zoom {
-    position: relative;
-    width: min(74cqw, 920px);
-    filter: drop-shadow(0 24px 60px rgb(0 0 0 / 0.82));
-    overflow: hidden;
-    border-radius: 6px;
-  }
-
-  .scanner-beam {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: linear-gradient(180deg, transparent, #f3d27a 25%, #fff5d4 50%, #f3d27a 75%, transparent);
-    box-shadow: 0 0 24px 6px rgb(243 210 122 / 0.55);
-    pointer-events: none;
-    z-index: 25;
-  }
-
-  /* ---- SHOT 06: "2 - IT'S WEARING OFF" ---- */
+  /* ---- SHOT 07: "2 - IT'S WEARING OFF" ---- */
   .wearing-stage {
     display: flex;
     flex-direction: column;
@@ -673,14 +1228,14 @@
     pointer-events: none;
   }
 
-  /* ---- SHOT 08: UTOPIA CAST NOIR ---- */
+  /* ---- SHOT 09: SILENCE DROP NOIR (MARA VANCE, SPOILER-FREE) ---- */
   .utopia-stage {
     z-index: 12;
     display: grid;
     place-items: center;
     background:
-      linear-gradient(90deg, rgb(10 8 7 / 0.92) 0%, rgb(14 10 8 / 0.86) 52%, rgb(10 8 7 / 0.94) 100%),
-      radial-gradient(ellipse at 32% 48%, rgb(148 36 22 / 0.34), transparent 72%);
+      linear-gradient(90deg, rgb(8 7 6 / 0.94) 0%, rgb(12 9 8 / 0.88) 52%, rgb(8 7 6 / 0.96) 100%),
+      radial-gradient(ellipse at 32% 72%, rgb(168 42 24 / 0.36), transparent 64%);
   }
 
   .utopia-noir {
@@ -689,7 +1244,6 @@
     align-items: center;
     gap: 3.5cqw;
     width: 84cqw;
-    padding-bottom: 5cqh;
   }
 
   .cast-portrait {
@@ -698,8 +1252,8 @@
     aspect-ratio: 3 / 4;
     overflow: visible;
     filter:
-      drop-shadow(0 24px 46px rgb(0 0 0 / 0.92))
-      drop-shadow(0 0 36px rgb(207 91 62 / 0.28));
+      drop-shadow(0 28px 50px rgb(0 0 0 / 0.95))
+      drop-shadow(0 16px 38px rgb(207 72 48 / 0.34));
   }
 
   .cast-portrait img {
@@ -707,14 +1261,14 @@
     height: 100%;
     object-fit: contain;
     display: block;
-    filter: contrast(1.12) saturate(0.95);
+    filter: contrast(1.18) brightness(0.92) saturate(0.88);
   }
 
   .cast-copy {
     display: grid;
     gap: 1.2cqh;
     padding: 2.6cqh 2.8cqw;
-    background: rgb(14 11 9 / 0.74);
+    background: rgb(12 10 9 / 0.78);
     border-left: 2px solid rgb(231 220 198 / 0.18);
     box-shadow: 0 20px 54px rgb(0 0 0 / 0.65);
     color: var(--ink);
@@ -753,8 +1307,8 @@
     border-left: 4px solid #cf5b3e;
     font-family: var(--font-display);
     font-style: italic;
-    font-size: 3.1cqw;
-    line-height: 1.18;
+    font-size: 3.3cqw;
+    line-height: 1.16;
     color: #fff3de;
   }
 
@@ -776,6 +1330,63 @@
     border-radius: 999px;
     background: #cf5b3e;
     box-shadow: 0 0 12px #cf5b3e;
+  }
+
+  /* ---- CLIMAX CALLBACK SURFACES (10B, 10C, 10E) ---- */
+  .climax-hollow-stage {
+    background: radial-gradient(ellipse at 50% 50%, rgb(146 38 24 / 0.45), rgb(10 8 7 / 0.94) 74%);
+  }
+
+  .climax-hollow-card {
+    --card-size: 2.75cqw;
+    transform: rotate(-3deg) scale(1.06);
+    filter:
+      drop-shadow(0 0 56px rgb(207 72 48 / 0.82))
+      drop-shadow(0 28px 54px rgb(0 0 0 / 0.92));
+  }
+
+  .climax-incident-stage {
+    background: radial-gradient(ellipse at 50% 50%, rgb(168 32 22 / 0.52), rgb(10 7 6 / 0.96) 72%);
+  }
+
+  .climax-incident-wrap {
+    display: grid;
+    justify-items: center;
+    gap: 0.9rem;
+  }
+
+  .fatal-label {
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.24em;
+    color: #ffbeb0;
+    text-transform: uppercase;
+    text-shadow: 0 0 14px rgb(239 79 52 / 0.85);
+  }
+
+  .climax-maren-stage {
+    z-index: 12;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse at 42% 38%, rgb(162 42 26 / 0.46), #080605 70%);
+    overflow: hidden;
+  }
+
+  .climax-maren-img {
+    height: 118cqh;
+    width: auto;
+    object-fit: contain;
+    transform: translateY(10cqh) scale(1.06);
+    filter: contrast(1.38) brightness(0.76) saturate(0.72)
+      drop-shadow(0 0 42px rgb(207 58 40 / 0.55));
+  }
+
+  .climax-maren-shadow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(108deg, transparent 28%, rgb(6 5 4 / 0.88) 64%, #050404 92%);
+    pointer-events: none;
   }
 
   /* ---- LAYER 7: COLD OPEN SEA-MIST IRIS ---- */
@@ -886,7 +1497,6 @@
   .super-card[data-accent="amber"] .super-rule { background: #e2b04b; }
   .super-card[data-accent="plague"] .super-rule { background: #93b236; }
   .super-card[data-accent="danger"] .super-rule { background: #cf5b3e; }
-  .super-card[data-accent="scanner"] .super-rule { background: #7ec9c2; }
 
   .super-lines {
     display: grid;
@@ -905,7 +1515,6 @@
   .super-card[data-accent="danger"] .super-kicker { color: #ee7c5c; }
   .super-card[data-accent="plague"] .super-kicker { color: #b7d855; }
   .super-card[data-accent="haven"] .super-kicker { color: #78cfb4; }
-  .super-card[data-accent="scanner"] .super-kicker { color: #8adbd3; }
 
   .super-headline {
     font-family: var(--font-display);
@@ -1013,7 +1622,15 @@
     color: #d6a549;
   }
 
-  /* ---- LAYER 10: FLASH, VIGNETTE & FADE ---- */
+  /* ---- LAYER 10: BLACK SUCTION, FLASH, VIGNETTE & FADE ---- */
+  .suction-black {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    background: #050404;
+    pointer-events: none;
+  }
+
   .blast-flash {
     position: absolute;
     inset: 0;

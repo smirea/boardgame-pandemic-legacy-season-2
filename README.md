@@ -1,6 +1,6 @@
 # Pandemic Legacy: Season 2
 
-https://github.com/user-attachments/assets/5e8da259-8bb4-4f36-a949-7b4d1b774007
+https://github.com/user-attachments/assets/5c0f7b7b-5461-4fce-ba7d-1afdd8399029
 
 A co-op legacy board game for two to four friends, played in the browser on a 3D world map. Full rules, printed story, voice-acted narrative sequences, procedural sound effects, and adaptive ambient music. One player hosts and owns the campaign. Everyone else connects straight to the host over WebRTC. There is no game server.
 

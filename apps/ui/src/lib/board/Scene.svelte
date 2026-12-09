@@ -1210,7 +1210,13 @@
   <Flags at={layout[city]!} {flags} name={anchors.get(city)} />
 {/each}
 
-{#if view.skull}
+{#if cinema?.skull}
+  <Skull
+    at={layout[cinema.skull.city]!}
+    slot={cinema.skull.at}
+    progress={cinema.skull.progress}
+  />
+{:else if view.skull}
   {#key view.skull.key}
     <Skull at={layout[view.skull.city]!} slot={view.skull.at} />
   {/key}

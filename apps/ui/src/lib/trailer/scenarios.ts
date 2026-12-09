@@ -10,7 +10,6 @@ import {
   SEAT_IDS,
 } from "@repo/game";
 import type {
-  Campaign,
   CardId,
   Character,
   CharacterId,
@@ -150,6 +149,40 @@ const DECORATORS: Record<ScenarioId, BoardDecorator> = {
     ],
     stockpile: 14,
   },
+  "month8-infection": {
+    supplies: {
+      "new-york": 2,
+      london: 2,
+      paris: 2,
+      frankfurt: 2,
+      istanbul: 1,
+      cairo: 2,
+      tripoli: 1,
+      lagos: 2,
+      baghdad: 1,
+      moscow: 2,
+    },
+    plague: {
+      tripoli: 1,
+      lagos: 1,
+    },
+    hollow: {
+      baghdad: 1,
+    },
+    structures: {
+      london: ["center"],
+      paris: ["center"],
+      cairo: ["center", "tower"],
+      tripoli: ["tower"],
+    },
+    pawns: [
+      { id: "A", city: "paris", name: "Maren", carried: 2, active: true },
+      { id: "B", city: "london", name: "Kael", carried: 1 },
+      { id: "C", city: "cairo", name: "Sora", carried: 2 },
+      { id: "D", city: "lagos", name: "Taro", carried: 1 },
+    ],
+    stockpile: 9,
+  },
   "month9-crisis": {
     supplies: {
       "new-york": 2,
@@ -267,6 +300,7 @@ const DECORATORS: Record<ScenarioId, BoardDecorator> = {
       utopia: 2,
       riyadh: 1,
     },
+    forsaken: ["frankfurt"],
     structures: {
       washington: ["center"],
       london: ["center"],
@@ -296,6 +330,7 @@ function buildWorld(id: ScenarioId): World {
   const monthMap: Record<ScenarioId, number> = {
     "month1-atlantic": 1,
     "month4-expansion": 6,
+    "month8-infection": 8,
     "month9-crisis": 9,
     "month11-cataclysm": 11,
     "month12-finale": 12,
@@ -466,7 +501,7 @@ export const TRAILER_CREW: readonly {
       job: "radioOperator",
       jobScar: null,
       home: cid("haven-north-atlantic"),
-      portrait: 1,
+      portrait: 2,
       slots: [
         { kind: "ability", id: "helmsman" },
         { kind: "ability", id: "navigator" },
@@ -557,6 +592,20 @@ export const TRAILER_CARDS = {
     search: [],
     companion: null,
   } satisfies PlayerCard,
+  searchParis: {
+    id: "tr-search-paris" as CardId,
+    kind: "city",
+    city: "paris" as CityId,
+    improvement: null,
+    search: [
+      {
+        scope: "land",
+        result: { t: "companion", companion: "engineer" },
+        scratched: true,
+      },
+    ],
+    companion: null,
+  } satisfies PlayerCard,
   companionOsaka: {
     id: "tr-osaka" as CardId,
     kind: "city",
@@ -591,18 +640,16 @@ export const TRAILER_CARDS = {
     city: "frankfurt" as CityId,
     improvement: null,
   } satisfies InfectionCard,
+  infectIstanbul1: {
+    id: "tr-inf-ist-1" as CardId,
+    kind: "city",
+    city: "istanbul" as CityId,
+    improvement: null,
+  } satisfies InfectionCard,
+  infectIstanbul2: {
+    id: "tr-inf-ist-2" as CardId,
+    kind: "city",
+    city: "istanbul" as CityId,
+    improvement: null,
+  } satisfies InfectionCard,
 };
-
-/** Builds a Campaign snapshot for `ScannerDialog.svelte` with `scratchedCount` (0..3) triangulated frequencies scratched. */
-export function buildScannerCampaign(scratchedCount: number): Campaign {
-  const base = getScenarioWorld("month9-crisis").campaign;
-  // Triangulated Hollow Men frequencies from Door 35: indices 3 (9.2), 4 (9.31), 9 (11.88).
-  const order = [3, 4, 9];
-  const frequenciesUsed = order.slice(0, Math.max(0, Math.min(order.length, scratchedCount)));
-  const opened = base.opened.includes("door:35") ? base.opened : [...base.opened, "door:35" as const];
-  return {
-    ...base,
-    opened,
-    frequenciesUsed,
-  };
-}

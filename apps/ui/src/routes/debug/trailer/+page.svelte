@@ -30,7 +30,7 @@
   {initialMs}
   {stageReady}
   title="Launch Trailer Director"
-  lede="30-second blockbuster launch trailer built on @stefan.inc/boardgame-engine's declarative multi-track timeline using the real 3D chart, live fog-of-war erosion, 3D vehicles & explosions, real character sheets, cards, Frequency Scanner, and 12 sample-accurate spliced game voice lines."
+  lede="40.3-second slow-burn escalating launch trailer built on @stefan.inc/boardgame-engine's declarative multi-track timeline using the real 3D chart, live fog erosion, Paris search & Engineer companion reveal, CharacterSheet exposure scar, Infection Step → 3D Skull Incident Track surge, Package 6 & Wearing Off, Cataclysm, and a 5-beat callback climax."
 >
   {#snippet stage({ timeMs, captureMode: isCapture, seekTo })}
     <TrailerStage
