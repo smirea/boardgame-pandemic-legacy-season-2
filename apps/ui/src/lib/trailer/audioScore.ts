@@ -1,134 +1,30 @@
+import {
+  createAudioRng as makeRng,
+  encodeWav16,
+  masterVideoMix,
+  midiToHz,
+  mixSplicedVoices,
+  StereoBus,
+  VIDEO_AUDIO_SAMPLE_RATE,
+  type DecodedAudioClip,
+  type RenderedVideoAudio,
+} from "@stefan.inc/boardgame-engine";
 import { TRAILER_DURATION_MS, TRAILER_TIMELINE } from "./storyboard.ts";
-import type { CompiledVoiceClip } from "./timeline.ts";
 
-export const AUDIO_SAMPLE_RATE = 48_000;
-
-export type DecodedPcm = {
-  sampleRate: number;
-  mono: Float32Array;
-};
-
-export type RenderedAudio = {
-  sampleRate: number;
-  length: number;
-  left: Float32Array;
-  right: Float32Array;
-  /** Separated stereo stems so `/debug/trailer` can solo/mute Music, Voices, and SFX instantaneously! */
-  stems: {
-    musicL: Float32Array;
-    musicR: Float32Array;
-    sfxL: Float32Array;
-    sfxR: Float32Array;
-    voiceL: Float32Array;
-    voiceR: Float32Array;
-  };
-};
-
-export type StemToggles = {
-  music: boolean;
-  sfx: boolean;
-  voice: boolean;
-};
-
-function midiToHz(midi: number): number {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
-/** Deterministic PRNG (Mulberry32) so ocean swells, thunder, shatters, and static sweeps are 100% reproducible. */
-function makeRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-class StemBus {
-  readonly sr: number;
-  readonly length: number;
-  readonly dryL: Float32Array;
-  readonly dryR: Float32Array;
-  readonly revL: Float32Array;
-  readonly revR: Float32Array;
-
-  constructor(length: number, sr: number) {
-    this.sr = sr;
-    this.length = length;
-    this.dryL = new Float32Array(length);
-    this.dryR = new Float32Array(length);
-    this.revL = new Float32Array(length);
-    this.revR = new Float32Array(length);
-  }
-
-  add(idx: number, sample: number, pan = 0, revSend = 0.24) {
-    if (idx < 0 || idx >= this.length) return;
-    const p = (Math.max(-1, Math.min(1, pan)) + 1) * 0.25 * Math.PI;
-    const gl = Math.cos(p);
-    const gr = Math.sin(p);
-    this.dryL[idx] = this.dryL[idx]! + sample * gl;
-    this.dryR[idx] = this.dryR[idx]! + sample * gr;
-    if (revSend > 0) {
-      this.revL[idx] = this.revL[idx]! + sample * gl * revSend;
-      this.revR[idx] = this.revR[idx]! + sample * gr * revSend;
-    }
-  }
-
-  /** Renders stable, lush multi-tap maritime hall reverb (feedback sum < 0.72 + DC blocker) and returns stereo arrays. */
-  renderReverb(wetGain = 0.32): { left: Float32Array; right: Float32Array } {
-    const outL = new Float32Array(this.length);
-    const outR = new Float32Array(this.length);
-    const tapsL = [
-      { d: Math.floor(0.031 * this.sr), g: 0.24 },
-      { d: Math.floor(0.053 * this.sr), g: 0.2 },
-      { d: Math.floor(0.089 * this.sr), g: 0.15 },
-      { d: Math.floor(0.143 * this.sr), g: 0.11 },
-    ];
-    const tapsR = [
-      { d: Math.floor(0.037 * this.sr), g: 0.24 },
-      { d: Math.floor(0.061 * this.sr), g: 0.2 },
-      { d: Math.floor(0.097 * this.sr), g: 0.15 },
-      { d: Math.floor(0.151 * this.sr), g: 0.11 },
-    ];
-    const wetBufL = new Float32Array(this.length);
-    const wetBufR = new Float32Array(this.length);
-    let lpL = 0;
-    let lpR = 0;
-    let dcL = 0;
-    let dcR = 0;
-    for (let i = 0; i < this.length; i++) {
-      let sL = this.revL[i]!;
-      let sR = this.revR[i]!;
-      for (const tap of tapsL) if (i >= tap.d) sL += wetBufL[i - tap.d]! * tap.g;
-      for (const tap of tapsR) if (i >= tap.d) sR += wetBufR[i - tap.d]! * tap.g;
-      // Dark maritime hull low-pass damping + gentle DC blocker
-      lpL += 0.32 * (sL - lpL);
-      lpR += 0.32 * (sR - lpR);
-      dcL += 0.002 * (lpL - dcL);
-      dcR += 0.002 * (lpR - dcR);
-      const wL = lpL - dcL;
-      const wR = lpR - dcR;
-      wetBufL[i] = wL;
-      wetBufR[i] = wR;
-      outL[i] = this.dryL[i]! + wL * wetGain;
-      outR[i] = this.dryR[i]! + wR * wetGain;
-    }
-    return { left: outL, right: outR };
-  }
-}
+export { encodeWav16 };
+export const AUDIO_SAMPLE_RATE = VIDEO_AUDIO_SAMPLE_RATE;
 
 class TrailerSynthesizer {
   readonly sr: number;
   readonly length: number;
-  readonly music: StemBus;
-  readonly sfx: StemBus;
+  readonly music: StereoBus;
+  readonly sfx: StereoBus;
 
   constructor(durationSec: number, sr: number) {
     this.sr = sr;
     this.length = Math.ceil(durationSec * sr);
-    this.music = new StemBus(this.length, sr);
-    this.sfx = new StemBus(this.length, sr);
+    this.music = new StereoBus(this.length, sr);
+    this.sfx = new StereoBus(this.length, sr);
   }
 
   /** Deep maritime foghorn / sub-bass brass pedal. */
@@ -516,82 +412,14 @@ class TrailerSynthesizer {
 }
 
 /**
- * Splices every voice clip on `TRAILER_TIMELINE.voices` into the stereo voice bus with sample-accurate
- * resampling, cosine edge fades, and optional maritime shortwave radio EQ.
- */
-function mixVoiceClips(
-  clips: readonly CompiledVoiceClip[],
-  decoded: ReadonlyMap<string, DecodedPcm>,
-  length: number,
-  sr: number,
-): { left: Float32Array; right: Float32Array } {
-  const voiceBus = new StemBus(length, sr);
-
-  for (const clip of clips) {
-    const pcm = decoded.get(clip.src);
-    if (!pcm || pcm.mono.length === 0) continue;
-
-    const srcSr = pcm.sampleRate;
-    const dstStart = Math.floor((clip.startMs / 1000) * sr);
-    const clipDurSec = Math.max(0.02, clip.clipEndSec - clip.clipStartSec);
-    const dstCount = Math.floor(clipDurSec * sr);
-    const fadeInSamples = Math.max(1, Math.floor((clip.fadeInMs / 1000) * sr));
-    const fadeOutSamples = Math.max(1, Math.floor((clip.fadeOutMs / 1000) * sr));
-    const rng = makeRng(dstStart ^ clip.id.length * 7919);
-
-    // Optional 1st-order shortwave radio bandpass state (HPF ~340 Hz + LPF ~3200 Hz).
-    let hpY = 0;
-    let hpXPrev = 0;
-    let lpY = 0;
-    const hpRc = 1 / (2 * Math.PI * 340);
-    const hpAlpha = hpRc / (hpRc + 1 / sr);
-    const lpAlpha = Math.min(0.85, (2 * Math.PI * 3200) / sr);
-
-    for (let i = 0; i < dstCount; i++) {
-      const dstIdx = dstStart + i;
-      if (dstIdx < 0 || dstIdx >= length) continue;
-
-      const srcSec = clip.clipStartSec + i / sr;
-      const srcPos = srcSec * srcSr;
-      const i0 = Math.floor(srcPos);
-      if (i0 < 0 || i0 >= pcm.mono.length - 1) continue;
-      const frac = srcPos - i0;
-      let sample = pcm.mono[i0]! * (1 - frac) + pcm.mono[i0 + 1]! * frac;
-
-      if (clip.radio) {
-        hpY = hpAlpha * (hpY + sample - hpXPrev);
-        hpXPrev = sample;
-        lpY += lpAlpha * (hpY - lpY);
-        const air = (rng() * 2 - 1) * 0.008;
-        sample = Math.tanh((lpY * 1.45 + air) * 1.25) * 0.92;
-      }
-
-      // Smooth cosine fades on splice edges so cuts never click.
-      let env = 1;
-      if (i < fadeInSamples) env *= 0.5 - 0.5 * Math.cos((Math.PI * i) / fadeInSamples);
-      if (i > dstCount - fadeOutSamples) {
-        const rem = Math.max(0, dstCount - i);
-        env *= 0.5 - 0.5 * Math.cos((Math.PI * rem) / fadeOutSamples);
-      }
-
-      // Chronicler & Mara get lush cinema hall ambience; radio barks stay tighter & dry.
-      const revSend = clip.speaker === "sfx" ? 0.34 : clip.radio ? 0.14 : 0.24;
-      voiceBus.add(dstIdx, sample * env * clip.gain, clip.pan, revSend);
-    }
-  }
-
-  return voiceBus.renderReverb(0.26);
-}
-
-/**
  * Renders the complete 48 kHz stereo launch trailer audio (Procedural Maritime Score + Frame-Locked Foley +
- * Real Spliced Game Voice Lines with Automatic Music Sidechain Ducking).
+ * Real Spliced Game Voice Lines with Automatic O(N) Music Sidechain Ducking).
  * Runs identically in both the browser (`/debug/trailer`) and Bun CLI (`./scripts/export-trailer.ts`).
  */
 export function renderTrailerAudio(
-  decodedClips: ReadonlyMap<string, DecodedPcm>,
+  decodedClips: ReadonlyMap<string, DecodedAudioClip>,
   sampleRate = AUDIO_SAMPLE_RATE,
-): RenderedAudio {
+): RenderedVideoAudio {
   const durationSec = TRAILER_DURATION_MS / 1000;
   const synth = new TrailerSynthesizer(durationSec, sampleRate);
   const beatSec = 60 / 112; // 112 BPM (~0.5357s per quarter note)
@@ -693,9 +521,9 @@ export function renderTrailerAudio(
   }
 
   // =========================================================================
-  // 2. FRAME-LOCKED FOLEY GENERATED DIRECTLY FROM `TRAILER_TIMELINE.fx`
+  // 2. FRAME-LOCKED FOLEY GENERATED DIRECTLY FROM `TRAILER_TIMELINE.cues`
   // =========================================================================
-  for (const fx of TRAILER_TIMELINE.fx) {
+  for (const fx of TRAILER_TIMELINE.cues) {
     const t = fx.startMs / 1000;
     const g = fx.audioGain;
     switch (fx.kind) {
@@ -734,258 +562,16 @@ export function renderTrailerAudio(
     }
   }
 
-  // Render reverb tails for each stem
-  const musicRaw = synth.music.renderReverb(0.32);
-  const sfxStem = synth.sfx.renderReverb(0.24);
-  const voiceStem = mixVoiceClips(TRAILER_TIMELINE.voices, decodedClips, synth.length, sampleRate);
-
-  // Apply automatic sample-accurate sidechain ducking to the Music stem around every Voice clip!
-  const musicL = new Float32Array(synth.length);
-  const musicR = new Float32Array(synth.length);
-  const left = new Float32Array(synth.length);
-  const right = new Float32Array(synth.length);
-
-  const fadeOutSamples = Math.floor(0.45 * sampleRate);
-  for (let i = 0; i < synth.length; i++) {
-    const tSec = i / sampleRate;
-    const duck = TRAILER_TIMELINE.musicDuckAt(tSec);
-    const tail = i > synth.length - fadeOutSamples ? (synth.length - i) / fadeOutSamples : 1;
-
-    const mL = musicRaw.left[i]! * duck * 0.78 * tail;
-    const mR = musicRaw.right[i]! * duck * 0.78 * tail;
-    const sL = sfxStem.left[i]! * 0.86 * tail;
-    const sR = sfxStem.right[i]! * 0.86 * tail;
-    const vL = voiceStem.left[i]! * 1.05 * tail;
-    const vR = voiceStem.right[i]! * 1.05 * tail;
-
-    musicL[i] = mL;
-    musicR[i] = mR;
-    // Soft-clipping mastering limiter (warm analog saturation above 0.82)
-    left[i] = Math.tanh((mL + sL + vL) * 0.94);
-    right[i] = Math.tanh((mR + sR + vR) * 0.94);
-  }
-
-  // Peak normalize master cleanly to -1.0 dBFS (~0.89)
-  let peak = 0;
-  for (let i = 0; i < synth.length; i++) {
-    const a = Math.abs(left[i]!);
-    const b = Math.abs(right[i]!);
-    if (a > peak) peak = a;
-    if (b > peak) peak = b;
-  }
-  const norm = peak > 0.01 ? Math.min(1.15, 0.89 / peak) : 1;
-  for (let i = 0; i < synth.length; i++) {
-    left[i] = left[i]! * norm;
-    right[i] = right[i]! * norm;
-  }
-
-  return {
+  return masterVideoMix({
     sampleRate,
-    length: synth.length,
-    left,
-    right,
-    stems: {
-      musicL,
-      musicR,
-      sfxL: sfxStem.left,
-      sfxR: sfxStem.right,
-      voiceL: voiceStem.left,
-      voiceR: voiceStem.right,
-    },
-  };
-}
-
-/** Encodes stereo Float32 arrays into a standard 16-bit PCM Stereo RIFF WAV binary (`Uint8Array`). */
-export function encodeWav16(audio: Pick<RenderedAudio, "sampleRate" | "length" | "left" | "right">): Uint8Array {
-  const numChannels = 2;
-  const bitsPerSample = 16;
-  const blockAlign = (numChannels * bitsPerSample) / 8;
-  const byteRate = audio.sampleRate * blockAlign;
-  const dataSize = audio.length * blockAlign;
-  const buf = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buf);
-
-  const writeAscii = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
-  };
-
-  writeAscii(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeAscii(8, "WAVE");
-  writeAscii(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, audio.sampleRate, true);
-  view.setUint32(28, byteRate, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, bitsPerSample, true);
-  writeAscii(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  let ptr = 44;
-  for (let i = 0; i < audio.length; i++) {
-    const l = Math.max(-1, Math.min(1, audio.left[i]!));
-    const r = Math.max(-1, Math.min(1, audio.right[i]!));
-    view.setInt16(ptr, l < 0 ? l * 0x8000 : l * 0x7fff, true);
-    ptr += 2;
-    view.setInt16(ptr, r < 0 ? r * 0x8000 : r * 0x7fff, true);
-    ptr += 2;
-  }
-  return new Uint8Array(buf);
-}
-
-/**
- * Browser-side synchronized 3-stem audio player for `/debug/trailer`.
- * Fetches and decodes all referenced real game MP3 voice clips once, mixes them with the procedural
- * score & foley using the exact same `renderTrailerAudio` engine, and supports instant mute/solo per stem.
- */
-export class TrailerAudioPlayer {
-  #ctx: AudioContext | null = null;
-  #buffers: { music: AudioBuffer; sfx: AudioBuffer; voice: AudioBuffer } | null = null;
-  #sources: { music: AudioBufferSourceNode; sfx: AudioBufferSourceNode; voice: AudioBufferSourceNode } | null = null;
-  #gains: { master: GainNode; music: GainNode; sfx: GainNode; voice: GainNode } | null = null;
-  #muted = false;
-  #stems: StemToggles = { music: true, sfx: true, voice: true };
-  #rate = 1;
-  #loading: Promise<void> | null = null;
-
-  async #ensureReady(): Promise<void> {
-    if (this.#buffers && this.#ctx) return;
-    if (this.#loading) return this.#loading;
-
-    this.#loading = (async () => {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new Ctx({ sampleRate: AUDIO_SAMPLE_RATE });
-      this.#ctx = ctx;
-
-      const uniqueSrcs = [...new Set(TRAILER_TIMELINE.voices.map((v) => v.src))];
-      const decoded = new Map<string, DecodedPcm>();
-      await Promise.all(
-        uniqueSrcs.map(async (src) => {
-          try {
-            const res = await fetch(src);
-            if (!res.ok) return;
-            const arr = await res.arrayBuffer();
-            const audioBuf = await ctx.decodeAudioData(arr);
-            const ch0 = audioBuf.getChannelData(0);
-            const mono = new Float32Array(audioBuf.length);
-            if (audioBuf.numberOfChannels > 1) {
-              const ch1 = audioBuf.getChannelData(1);
-              for (let i = 0; i < audioBuf.length; i++) mono[i] = (ch0[i]! + ch1[i]!) * 0.5;
-            } else {
-              mono.set(ch0);
-            }
-            decoded.set(src, { sampleRate: audioBuf.sampleRate, mono });
-          } catch {
-            // Skip undecodable clip in degraded environments
-          }
-        }),
-      );
-
-      const rendered = renderTrailerAudio(decoded, ctx.sampleRate);
-
-      const toBuf = (l: Float32Array, r: Float32Array) => {
-        const b = ctx.createBuffer(2, rendered.length, rendered.sampleRate);
-        b.getChannelData(0).set(l);
-        b.getChannelData(1).set(r);
-        return b;
-      };
-      this.#buffers = {
-        music: toBuf(rendered.stems.musicL, rendered.stems.musicR),
-        sfx: toBuf(rendered.stems.sfxL, rendered.stems.sfxR),
-        voice: toBuf(rendered.stems.voiceL, rendered.stems.voiceR),
-      };
-
-      const master = ctx.createGain();
-      const music = ctx.createGain();
-      const sfx = ctx.createGain();
-      const voice = ctx.createGain();
-      music.connect(master);
-      sfx.connect(master);
-      voice.connect(master);
-      master.connect(ctx.destination);
-      this.#gains = { master, music, sfx, voice };
-      this.#syncGains();
-    })();
-
-    return this.#loading;
-  }
-
-  #syncGains() {
-    if (!this.#gains || !this.#ctx) return;
-    const t = this.#ctx.currentTime;
-    this.#gains.master.gain.setTargetAtTime(this.#muted ? 0 : 0.92, t, 0.015);
-    this.#gains.music.gain.setTargetAtTime(this.#stems.music ? 1 : 0, t, 0.015);
-    this.#gains.sfx.gain.setTargetAtTime(this.#stems.sfx ? 0.86 : 0, t, 0.015);
-    this.#gains.voice.gain.setTargetAtTime(this.#stems.voice ? 1.05 : 0, t, 0.015);
-  }
-
-  setMuted(muted: boolean) {
-    this.#muted = muted;
-    this.#syncGains();
-  }
-
-  setStems(stems: StemToggles) {
-    this.#stems = { ...stems };
-    this.#syncGains();
-  }
-
-  setRate(rate: number) {
-    this.#rate = rate;
-    if (this.#sources) {
-      this.#sources.music.playbackRate.value = rate;
-      this.#sources.sfx.playbackRate.value = rate;
-      this.#sources.voice.playbackRate.value = rate;
-    }
-  }
-
-  async playFrom(ms: number) {
-    await this.#ensureReady();
-    if (!this.#ctx || !this.#buffers || !this.#gains) return;
-    if (this.#ctx.state === "suspended") await this.#ctx.resume();
-    this.stop();
-
-    const offsetSec = Math.max(0, Math.min(TRAILER_DURATION_MS / 1000 - 0.05, ms / 1000));
-    const mk = (buf: AudioBuffer, dest: GainNode) => {
-      const src = this.#ctx!.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = this.#rate;
-      src.connect(dest);
-      return src;
-    };
-    const music = mk(this.#buffers.music, this.#gains.music);
-    const sfx = mk(this.#buffers.sfx, this.#gains.sfx);
-    const voice = mk(this.#buffers.voice, this.#gains.voice);
-    this.#sources = { music, sfx, voice };
-
-    const when = this.#ctx.currentTime + 0.015;
-    music.start(when, offsetSec);
-    sfx.start(when, offsetSec);
-    voice.start(when, offsetSec);
-  }
-
-  stop() {
-    if (!this.#sources) return;
-    for (const s of Object.values(this.#sources)) {
-      try {
-        s.stop();
-        s.disconnect();
-      } catch {
-        // already stopped
-      }
-    }
-    this.#sources = null;
-  }
-
-  dispose() {
-    this.stop();
-    if (this.#ctx) {
-      void this.#ctx.close();
-      this.#ctx = null;
-    }
-    this.#buffers = null;
-    this.#gains = null;
-    this.#loading = null;
-  }
+    music: synth.music.renderReverb(0.32),
+    sfx: synth.sfx.renderReverb(0.24),
+    voice: mixSplicedVoices(TRAILER_TIMELINE.voices, decodedClips, synth.length, sampleRate),
+    duckEnvelope: TRAILER_TIMELINE.computeDuckEnvelope(sampleRate),
+    musicGain: 0.78,
+    sfxGain: 0.86,
+    voiceGain: 1.05,
+    fadeOutSec: 0.45,
+    targetPeak: 0.89,
+  });
 }

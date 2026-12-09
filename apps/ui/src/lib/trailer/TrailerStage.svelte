@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    registerTrailerCapture,
+    waitAnimationFrame,
+  } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { onMount, setContext, tick } from "svelte";
   import Board from "#lib/board/Board.svelte";
@@ -108,31 +112,22 @@
     },
   });
 
-  // Expose deterministic frame-capture API on `window.__trailer` for `./scripts/export-trailer.ts`.
-  $effect(() => {
-    if (typeof window === "undefined") return;
-    const api = {
+  $effect(() =>
+    registerTrailerCapture({
       durationMs: TRAILER_DURATION_MS,
       fps: TRAILER_FPS,
       totalFrames: TRAILER_TOTAL_FRAMES,
       isReady: () => ready,
-      getShot: (ms: number) => evaluateTrailerFrame(ms).shot.id,
-      seek: async (ms: number) => {
+      getShot: (ms) => evaluateTrailerFrame(ms).shot.id,
+      seek: async (ms) => {
         onseek?.(ms);
         await tick();
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
+        boardHandle?.renderNow();
+        await waitAnimationFrame(1);
         boardHandle?.renderNow();
       },
-    };
-    (window as unknown as Record<string, unknown>).__trailer = api;
-    return () => {
-      if ((window as unknown as Record<string, unknown>).__trailer === api) {
-        delete (window as unknown as Record<string, unknown>).__trailer;
-      }
-    };
-  });
+    }),
+  );
 
   const kaelExposure = $derived.by(() => {
     const kael = TRAILER_CREW[1]!.character;

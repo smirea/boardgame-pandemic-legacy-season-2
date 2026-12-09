@@ -22,7 +22,7 @@ import type {
 } from "@repo/game";
 import type { BoardView, CityView, LabInfo, PawnView } from "#lib/board/types.ts";
 import { seatColor } from "#lib/hud/labels.svelte.ts";
-import type { ScenarioId } from "./timeline.ts";
+import type { ScenarioId } from "./storyboard.ts";
 
 const cid = (id: string) => id as CityId;
 const SEAT_MAP: Record<string, SeatId> = {

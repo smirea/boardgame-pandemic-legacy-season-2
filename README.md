@@ -1,12 +1,6 @@
 # Pandemic Legacy: Season 2
 
-<video src="docs/media/trailer.mp4" poster="docs/media/trailer-poster.png" controls playsinline width="100%">
-  <a href="docs/media/trailer.mp4">
-    <img src="docs/media/trailer-poster.png" alt="Pandemic Legacy: Season 2 — Official Launch Trailer (30s · 1080p)" width="100%" />
-  </a>
-</video>
-
-> **Launch Trailer:** [docs/media/trailer.mp4](docs/media/trailer.mp4) (30s · 1920×1080 · 30 fps · 48 kHz procedural maritime score & spliced game voice lines) · **Storyboard:** [docs/TRAILER-STORYBOARD.md](docs/TRAILER-STORYBOARD.md) · **Director Workbench:** `/debug/trailer` · **Re-export:** `./scripts/export-trailer.ts` (`bun run trailer:export`)
+https://github.com/user-attachments/assets/5e8da259-8bb4-4f36-a949-7b4d1b774007
 
 A co-op legacy board game for two to four friends, played in the browser on a 3D world map. Full rules, printed story, voice-acted narrative sequences, procedural sound effects, and adaptive ambient music. One player hosts and owns the campaign. Everyone else connects straight to the host over WebRTC. There is no game server.
 
