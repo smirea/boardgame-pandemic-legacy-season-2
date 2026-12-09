@@ -30,6 +30,8 @@
   import type { PerspectiveCamera } from "three";
   import type { OrbitControls as OrbitControlsImpl } from "three/examples/jsm/controls/OrbitControls.js";
   import { sfxPiece } from "#lib/audio/sfx.ts";
+  import BoardExplosion from "./BoardExplosion.svelte";
+  import CinemaVehicles from "./CinemaVehicles.svelte";
   import CityMarker from "./CityMarker.svelte";
   import Flags from "./Flags.svelte";
   import { FogMask } from "./chart";
@@ -58,7 +60,15 @@
   import { CUBE, PILE, STOCKPILE, STOCKPILE_REACH, supplyMoves } from "./stockpile";
   import type { Holder, SupplySnapshot } from "./stockpile";
   import Trail from "./Trail.svelte";
-  import type { BoardView, Covered, CursorTool, Handover, ReconBoxView, ScreenSpot } from "./types";
+  import type {
+    BoardView,
+    CinemaBoard,
+    Covered,
+    CursorTool,
+    Handover,
+    ReconBoxView,
+    ScreenSpot,
+  } from "./types";
   import type { CameraPose } from "#lib/studio/scene.ts";
 
   type Props = {
@@ -97,6 +107,8 @@
     focus?: { city: CityId; x: number; y: number; glide?: number; zoom?: number } | null;
     /** Flies a supply cube that leaves or joins a character between its seat and the board, over the screen. */
     handover?: (flight: Handover) => Promise<void>;
+    /** Optional deterministic cinema overrides for `/debug/trailer`. */
+    cinema?: CinemaBoard | null;
   };
 
   let {
@@ -115,6 +127,7 @@
     covered = [],
     focus = null,
     handover,
+    cinema = null,
   }: Props = $props();
 
   onDestroy(restWhenStill(useThrelte().renderer));
@@ -805,6 +818,65 @@
         },
   );
   $effect(() => {
+    if (!cinema) return;
+    const handle = {
+      renderNow: () => {
+        if (camera && controls) {
+          camera.position.set(cinema.camera.position[0], cinema.camera.position[1], cinema.camera.position[2]);
+          controls.target.set(cinema.camera.target[0], cinema.camera.target[1], cinema.camera.target[2]);
+          controls.enableDamping = false;
+          controls.update();
+          controls.enableDamping = true;
+        }
+        renderer.render(stage, lens.current);
+      },
+      isReady: () =>
+        Boolean(
+          sheets &&
+            fonts.ready &&
+            pieceModels.hollow &&
+            pieceModels.tower &&
+            pieceModels.station &&
+            camera &&
+            controls,
+        ),
+    };
+    cinema.onready?.(handle);
+  });
+
+  $effect(() => {
+    if (!cinema || !camera || !controls) return;
+    const [px, py, pz] = cinema.camera.position;
+    const [tx, ty, tz] = cinema.camera.target;
+    untrack(() => {
+      userMoved = true;
+      camera!.position.set(px, py, pz);
+      controls!.target.set(tx, ty, tz);
+      controls!.enableDamping = false;
+      controls!.update();
+      controls!.enableDamping = true;
+      trackZoom();
+      invalidate();
+    });
+  });
+
+  const mixHex = (a: [number, number, number], b: [number, number, number], t: number) =>
+    `#${a
+      .map((v, i) =>
+        Math.round(v + (b[i]! - v) * t)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
+  const cinemaDread = $derived(Math.max(0, Math.min(1, cinema?.dread ?? 0)));
+  const hemiSky = $derived(mixHex([0xff, 0xf4, 0xdc], [0xd4, 0xb2, 0x98], cinemaDread));
+  const hemiGround = $derived(mixHex([0x3a, 0x2e, 0x20], [0x22, 0x14, 0x13], cinemaDread));
+  const hemiIntensity = $derived(2.6 - cinemaDread * 0.72);
+  const dirColor = $derived(mixHex([0xff, 0xf1, 0xd6], [0xf2, 0xb8, 0x92], cinemaDread));
+  const dirIntensity = $derived(2.9 - cinemaDread * 0.45);
+
+  $effect(() => {
+    if (cinema) return;
     const now = snapshot;
     untrack(() => {
       const before = held;
@@ -968,11 +1040,11 @@
   />
 </T.PerspectiveCamera>
 
-<T.HemisphereLight args={["#fff4dc", "#3a2e20", 2.6]} />
+<T.HemisphereLight args={[hemiSky, hemiGround, hemiIntensity]} />
 <T.DirectionalLight
   position={[-60, 120, 50]}
-  color="#fff1d6"
-  intensity={2.9}
+  color={dirColor}
+  intensity={dirIntensity}
   castShadow
   shadow.mapSize={[4096, 4096]}
   shadow.camera.left={-120}
@@ -1001,6 +1073,8 @@
   {bounds}
   mask={fogMask}
   hidden={(city) => !view.cities[city]!.revealed}
+  clockSec={cinema?.clockSec}
+  coverOverride={cinema?.coverOverride ?? null}
   onpaint={() => invalidate()}
 />
 
@@ -1009,7 +1083,7 @@
 {/each}
 
 {#each view.edges as route (routeKey(route))}
-  <RouteTube {route} animate={!initialEdges.has(routeKey(route))} />
+  <RouteTube {route} animate={!cinema && !initialEdges.has(routeKey(route))} />
 {/each}
 
 {#each visibleCities as city (city.id)}
@@ -1024,6 +1098,7 @@
     lit={hoverCity === city.id || hoveredRecon?.city === city.id}
     hinted={hoveredRecon?.city === city.id}
     landing={landing.get(city.id) ?? 0}
+    instant={Boolean(cinema)}
     onselect={() => oncity?.(city.id)}
     onhint={(part, event) => onhint?.(city.id, part, event, anchors.get(city.id))}
   />
@@ -1051,7 +1126,7 @@
 {/each}
 
 {#each pawnSlots as { pawn, slot, of, at } (pawn.id)}
-  <Pawn {pawn} {slot} {of} {at} onpick={() => onpawn?.(pawn.id)} />
+  <Pawn {pawn} {slot} {of} {at} instant={Boolean(cinema)} onpick={() => onpawn?.(pawn.id)} />
 {/each}
 
 {#if view.stockpile !== null}
@@ -1144,3 +1219,13 @@
 {#each view.fx as fx (fx.id)}
   <Pulse at={layout[fx.city]!} kind={fx.kind} delay={fx.delay} />
 {/each}
+
+{#if cinema?.explosions?.length}
+  {#each cinema.explosions as spec (spec.id)}
+    <BoardExplosion {spec} />
+  {/each}
+{/if}
+
+{#if cinema && (cinema.vehicles?.length || cinema.cubeFlights?.length)}
+  <CinemaVehicles vehicles={cinema.vehicles ?? []} cubeFlights={cinema.cubeFlights ?? []} />
+{/if}

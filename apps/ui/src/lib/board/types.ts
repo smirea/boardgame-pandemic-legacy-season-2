@@ -204,3 +204,55 @@ export type Handover = {
   onlaunch?: () => void;
   onarrive?: () => void;
 };
+
+export type BoardExplosionKind = "crater" | "plague" | "shatter" | "hollow";
+
+export type BoardExplosionSpec = {
+  id: string;
+  city: CityId;
+  kind: BoardExplosionKind;
+  /** 0 = inactive, 0..1 = deterministic detonation lifecycle (flash → shockwave → shards → plume). */
+  progress: number;
+  seed?: number;
+  label?: string;
+};
+
+export type CinemaVehicleSpec = {
+  id: string;
+  from: CityId;
+  to: CityId;
+  kind: Travel;
+  color: string;
+  /** 0..1 deterministic position along the route course or flight arc. */
+  progress: number;
+  course?: BoardPoint[] | null;
+};
+
+export type CinemaCubeFlightSpec = {
+  id: string;
+  from: CityId | "pile";
+  to: CityId | "pile";
+  /** 0..1 deterministic arc progress. */
+  progress: number;
+  lost?: boolean;
+  arc?: number;
+};
+
+export type CinemaBoardHandle = {
+  renderNow: () => void;
+  isReady: () => boolean;
+};
+
+/** Optional deterministic cinema overrides used exclusively by `/debug/trailer`. */
+export type CinemaBoard = {
+  camera: { position: readonly [number, number, number]; target: readonly [number, number, number] };
+  clockSec: number;
+  /** Optional 0..1 fog cover per city (0 = open, 1 = shrouded) for frame-accurate fog parting. */
+  coverOverride?: ((city: CityId) => number) | null;
+  /** 0 = warm sunlit survey chart, 1 = storm-lit crisis dread twilight. */
+  dread?: number;
+  explosions?: readonly BoardExplosionSpec[];
+  vehicles?: readonly CinemaVehicleSpec[];
+  cubeFlights?: readonly CinemaCubeFlightSpec[];
+  onready?: (handle: CinemaBoardHandle) => void;
+};

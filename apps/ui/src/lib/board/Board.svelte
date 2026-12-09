@@ -16,19 +16,13 @@
   import type { Placement } from "./labels";
   import type { BoardPoint } from "./projection";
   import Scene from "./Scene.svelte";
-  import type { BoardView, Covered, CursorTool, Handover } from "./types";
+  import type { BoardView, CinemaBoard, Covered, CursorTool, Handover } from "./types";
   import type { CameraPose } from "#lib/studio/scene.ts";
-
-  const createRenderer = (canvas: HTMLCanvasElement) =>
-    new WebGLRenderer({
-      canvas,
-      powerPreference: "high-performance",
-      antialias: true,
-      alpha: true,
-    });
 
   type Props = {
     view: BoardView;
+    preserveDrawingBuffer?: boolean;
+    cinema?: CinemaBoard | null;
     oncity?: (city: CityId) => void;
     onrecon?: (route: string) => void;
     /** A right click on a city, which takes back what a click put there. */
@@ -62,6 +56,8 @@
 
   let {
     view,
+    preserveDrawingBuffer = false,
+    cinema = null,
     oncity,
     onrecon,
     oncityback,
@@ -83,6 +79,15 @@
     onpawn,
     handover,
   }: Props = $props();
+
+  const createRenderer = (canvas: HTMLCanvasElement) =>
+    new WebGLRenderer({
+      canvas,
+      powerPreference: "high-performance",
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer,
+    });
 
   let element = $state<HTMLElement>();
   let scene = $state<Scene>();
@@ -347,6 +352,7 @@
         {covered}
         {focus}
         {handover}
+        {cinema}
       />
     </div>
   </Canvas>

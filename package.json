@@ -21,6 +21,7 @@
     "server:typecheck": "bun --filter @repo/server typecheck",
     "start": "bun --filter @repo/server start",
     "test": "bun test --pass-with-no-tests",
+    "trailer:export": "./scripts/export-trailer.ts",
     "typecheck": "bun --filter @repo/ui check && bun --filter @repo/server typecheck && bun --filter @repo/signal typecheck && bun --filter @repo/playtest typecheck && bun check",
     "ui:build": "bun --filter @repo/ui build",
     "ui:check": "bun --filter @repo/ui check",

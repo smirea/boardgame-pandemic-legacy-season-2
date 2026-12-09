@@ -127,9 +127,20 @@
     hidden: (city: CityId) => boolean;
     /** After each repaint of the mask, so whatever else reads it can upload it. */
     onpaint?: () => void;
+    /** Deterministic shader clock (seconds) for `/debug/trailer` frame capture. */
+    clockSec?: number;
+    /** Deterministic 0..1 cover per city for frame-accurate fog-of-war erosion. */
+    coverOverride?: ((city: CityId) => number) | null;
   };
 
-  let { bounds, mask: initialMask, hidden, onpaint }: Props = $props();
+  let {
+    bounds,
+    mask: initialMask,
+    hidden,
+    onpaint,
+    clockSec,
+    coverOverride = null,
+  }: Props = $props();
 
   const { invalidate, shouldRender } = useThrelte();
   const REVEAL_SECONDS = 2.6;
@@ -257,9 +268,39 @@
     },
     { autoStart: false, autoInvalidate: false },
   );
-  if (foggy()) start();
+  if (foggy() && untrack(() => clockSec === undefined)) start();
 
   $effect(() => {
+    if (clockSec !== undefined) {
+      stop();
+      uniforms.uTime.value = clockSec * 1.8;
+      if (coverOverride) {
+        for (const id of grounds) {
+          const city = groundCity(id);
+          const cover = city === null ? 1 : Math.max(0, Math.min(1, coverOverride(city)));
+          const source = sources.get(id)!;
+          source.cover = cover;
+          source.progress = cover;
+          source.target = cover;
+        }
+        paint();
+      } else {
+        let changed = false;
+        for (const id of grounds) {
+          const cover = hiddenGround(id) ? 1 : 0;
+          const source = sources.get(id)!;
+          if (source.cover !== cover) {
+            source.cover = cover;
+            source.progress = cover;
+            source.target = cover;
+            changed = true;
+          }
+        }
+        if (changed) paint();
+        else onpaint?.();
+      }
+      return;
+    }
     let changed = false;
     grounds.forEach((id, index) => {
       const source = sources.get(id)!;

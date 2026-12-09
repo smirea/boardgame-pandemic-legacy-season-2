@@ -59,6 +59,8 @@
     hinted?: boolean;
     /** Supply cubes still flying here, which stand in the block only once they land. */
     landing?: number;
+    /** Skip mount spring/ink fade-in so cinema scene cuts render at full scale immediately. */
+    instant?: boolean;
     onselect: () => void;
     /** A pointer over one of the city's parts, or off it when `event` is null. */
     onhint: (part: Part, event: PointerEvent | null) => void;
@@ -72,6 +74,7 @@
     lit,
     hinted = false,
     landing = 0,
+    instant = false,
     onselect,
     onhint,
   }: Props = $props();
@@ -100,13 +103,14 @@
   const highlight = $derived<CityHighlight>(state.highlight ?? (hinted ? "hint" : null));
   const { hovering, onPointerEnter, onPointerLeave } = useCursor();
   // Starting small makes a city rise out of the board when its region is revealed.
-  const scale = new Spring(0.05, { stiffness: 0.12, damping: 0.42 });
+  const scale = new Spring(untrack(() => (instant ? 1 : 0.05)), { stiffness: 0.12, damping: 0.42 });
   $effect(() => {
     scale.target = $hovering ? 1.12 : highlight === "target" ? 1.08 : 1;
   });
   // A name is inked in after its city appears.
-  const ink = new Tween(0, { duration: 700 });
+  const ink = new Tween(untrack(() => (instant ? 1 : 0)), { duration: 700 });
   onMount(() => {
+    if (instant) return;
     const timer = setTimeout(() => (ink.target = 1), 250);
     return () => clearTimeout(timer);
   });

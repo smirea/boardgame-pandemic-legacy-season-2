@@ -13,9 +13,16 @@
   import Vehicle from "./Vehicle.svelte";
 
   /** `slot` is this pawn's place among the `of` pawns in its city. */
-  type Props = { pawn: PawnView; slot: number; of: number; at: BoardPoint; onpick: () => void };
+  type Props = {
+    pawn: PawnView;
+    slot: number;
+    of: number;
+    at: BoardPoint;
+    instant?: boolean;
+    onpick: () => void;
+  };
 
-  let { pawn, slot, of, at, onpick }: Props = $props();
+  let { pawn, slot, of, at, instant = false, onpick }: Props = $props();
 
   // The city's hover boxes stand in front of a pawn and take the pointer first, so a pawn that can be picked is
   // clicked through a button over it. It stops `pointerdown` natively, before the camera controls capture the pointer.
@@ -73,6 +80,15 @@
     const course = pawn.course;
     untrack(() => {
       if (next.x === to.x && next.z === to.z) return;
+      if (instant) {
+        from = { ...next };
+        to = { ...next };
+        home = { ...at };
+        route = null;
+        trip = false;
+        void travel.set(1, { duration: 0 });
+        return;
+      }
       const t = travel.current;
       from = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t };
       to = { ...next };

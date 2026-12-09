@@ -3,6 +3,11 @@
 
   const TOOLS = [
     {
+      href: "/debug/trailer",
+      name: "Launch trailer",
+      text: "30-second blockbuster launch trailer director workbench with multi-track NLE timeline, spliced game voice lines, 3-stem audio mixer, live 3D board & fog erosion, and deterministic 1080p MP4 export.",
+    },
+    {
       href: "/debug/studio",
       name: "Studio",
       text: "The real game on one client, in a frame of a chosen size. Set the screen up exactly, play on from it, and capture it as a picture with the state that draws it again. Agents drive it through window.STUDIO.",
