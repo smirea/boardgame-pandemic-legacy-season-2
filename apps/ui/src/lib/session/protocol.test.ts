@@ -35,6 +35,15 @@ describe("session wire protocol", () => {
     ).toThrow();
   });
 
+  test("accepts save-meta messages with saveId and name and rejects missing fields", () => {
+    expect(parseMsg({ t: "save-meta", saveId: "save-1", name: "Friday Crew" })).toEqual({
+      t: "save-meta",
+      saveId: "save-1",
+      name: "Friday Crew",
+    });
+    expect(() => parseMsg({ t: "save-meta", saveId: "save-1" })).toThrow();
+  });
+
   test("accepts presence with optional drawing tool and rejects unknown tools", () => {
     expect(parsePresence(null)).toBeNull();
     expect(parsePresence({ x: 3, z: 4 })).toEqual({ x: 3, z: 4 });

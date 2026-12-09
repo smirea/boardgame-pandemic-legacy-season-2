@@ -20,8 +20,9 @@ export type SketchMsg =
 
 /** The game state itself is not a message: the session mirrors it from the host to every peer. */
 export type Msg =
-  /** A peer whose link just came up asks for what is drawn on the map. */
+  /** A peer whose link just came up asks for what is drawn on the map and the campaign's save id. */
   | { t: "draw-ask" }
+  | { t: "save-meta"; saveId: string; name: string }
   | { t: "command"; command: Command }
   | { t: "rejected"; reason: string }
   /** A peer asks for the host's recording of the game, which only the host keeps. */
@@ -57,6 +58,8 @@ export function parseMsg(raw: unknown): Msg {
       case "record-ask":
       case "draw-clear":
         return true;
+      case "save-meta":
+        return typeof raw["saveId"] === "string" && typeof raw["name"] === "string";
       case "command":
         return isRecord(raw["command"]) && typeof raw["command"]["type"] === "string";
       case "rejected":

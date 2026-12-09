@@ -6,7 +6,6 @@ import {
   grid,
   neighbours,
   pack,
-  scenarios,
   stackInfection,
   waitOn,
 } from "@repo/game";
@@ -101,7 +100,6 @@ export function tourSearches(seed?: number): Save {
 }
 
 export const labScenarios = {
-  ...scenarios,
   october: (seed?: number) => campaignAt(10, seed),
   "tour-october": tourOctober,
   "tour-november": tourNovember,

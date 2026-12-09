@@ -19,10 +19,10 @@ bun run trailer:export # deterministically renders docs/media/trailer.mp4 + post
 
 ## Play
 
-- **On one screen.** Open the UI and choose "Play on this screen", or go to `/debug/game`. This runs the real game with every seat on one client and no networking, so one person can play a whole campaign. The table turns each turn to seat the active character at the bottom right.
-- **With friends.** `bun run dev` starts a signaling Worker too. One player hosts and the others join with the same passphrase. Everyone is seated as they arrive, and the game starts when all have pressed Ready for the same one. A browser that arrives mid-game picks an open seat, and Vacate my seat in the menu frees yours.
+- **On one screen.** Set your name in the open lobby and choose "Play solo", or go to `/debug/game`. This runs the real game with every seat on one client and no networking, so one person can play a whole campaign. The table turns each turn to seat the active character at the bottom right.
+- **With friends.** `bun run dev` starts an open signaling Worker too. Set your name to enter the lobby, where everyone sees open games, who is in the lobby, and can draw together on the background. Create a fresh campaign or host any saved campaign from your browser (with an optional per-room password), or join any listed game or invite link (`?room=CODE`). Once you join a table you leave the lobby and talk only to your peers over WebRTC. Every player's browser stores the campaigns they play locally, so anyone can later host a saved campaign from their own browser.
 
-The passphrase is `DEV_SIGNAL_SECRET` (`pandemic`). The dev page reaches the Worker at `/signal` on its own address, so a browser on another machine plays through whatever host name serves the page. The Worker only introduces players to the host; game traffic goes peer to peer over WebRTC. A build (`bun run build`, the playtest lab) uses `SIGNAL_URL` instead, and `packages/net/README.md` has the steps to deploy the Worker on the Cloudflare free plan.
+The dev page reaches the Worker at `/signal` on its own address, so a browser on another machine plays through whatever host name serves the page. The Worker only introduces players to the host without storing game data; game traffic goes peer to peer over WebRTC. A build (`bun run build`, the playtest lab) uses `SIGNAL_URL` instead.
 
 To try several players in one browser, give each tab its own identity with `?DEBUG_ID=alice`, `?DEBUG_ID=bob`.
 
@@ -36,12 +36,12 @@ To try several players in one browser, give each tab its own identity with `?DEB
 
 ## Things to know
 
-- **Saves.** The host's browser stores the campaign as plain `{ v, world }` JSON. Every player holds the full state, so anyone can export a backup from the menu. Only the host can import one.
+- **Saves.** Every player's browser stores the campaigns they play (host, peer, or solo) in IndexedDB as plain `{ v, world }` JSON. Anyone can export a backup from the lobby or in-game menu, import one, or host any saved campaign directly from the lobby.
 - **Changing the map.** Edit `packages/game/src/content/world.ts`, then run `apps/ui/scripts/gen-geometry.ts`. It regenerates board positions and the city pairs players may join with a supply line or sea lane.
 - **Checking the rules.** `bun test` runs the rule tests and plays a full campaign with a random bot, checking that every command is legal and every invariant holds after it. `CAMPAIGNS=200 bun test packages/game/src/bot.test.ts` plays more seeds.
 - **Cards.** City cards have no hand-made art. `apps/ui/src/lib/cards/mapArt.ts` draws each one from the map data: a crop around the city with a pin on it. `/debug/cards` shows every generated Player and Infection card.
 - **Console helpers.** `window.DEBUG.getState()`, `saveState()`, `loadState()` and `setState(save)` are available while a game is open.
-- **The canonical save.** The menu loads our own campaign at the September lobby (`packages/game/src/canonical-save.json`). Tests and tools build a lobby of any month with `campaignAt(month)` in `packages/game/src/scenarios.ts`, for reaching late mechanics without playing nine months.
+- **Scenario builders.** Tests and tools build a lobby of any month with `campaignAt(month)` in `packages/game/src/scenarios.ts`, for reaching late mechanics without playing nine months.
 - **Playing a whole campaign with AI players.** `apps/playtest/README.md` covers the lab: configs, saves, player memories, and the parity report.
 - **Replaying a game.** The host records every game as it is played. The menu saves the recording to a file, and `/replay` plays one back on the real game screen, step by step.
 

@@ -108,6 +108,7 @@
     marks,
     announce = true,
     finaleStage = null,
+    onleave,
     corner,
     children,
   }: {
@@ -118,6 +119,8 @@
     announce?: boolean;
     /** Optional initial stage override for the Campaign End screen (used by /debug/finale). */
     finaleStage?: FinaleStage | null;
+    /** Leaves the current room and returns to the open lobby. */
+    onleave?: () => void;
     /** Draws a seat's corner in place of the live table's slip, as the replay does with its speech bubbles. */
     corner?: Snippet<[SeatId, Place]>;
     children?: Snippet;
@@ -208,6 +211,15 @@
   });
   function exportCampaignSave() {
     downloadJson(`campaign-${new Date().toISOString().slice(0, 10)}.json`, session.exportSave());
+  }
+  function copyInviteLink() {
+    if (!session.room || typeof location === "undefined") return;
+    const url = new URL(location.href);
+    url.searchParams.set("room", session.room);
+    void navigator.clipboard?.writeText(url.href).then(
+      () => toast(`Invite link copied for room ${session.room}`),
+      () => toast(`Share room code ${session.room}`),
+    );
   }
   function closeStory() {
     storyOpen = false;
@@ -1324,6 +1336,9 @@
     status={session.status}
     players={session.peers.filter((peer) => peer.connected).length}
     solo={session.mode === "solo" || spectator}
+    room={session.room}
+    locked={session.locked}
+    oncopyinvite={session.room ? copyInviteLink : undefined}
     legacyOut={legacyDeckOut}
     {canMonitor}
     {monitorReason}
@@ -1611,6 +1626,9 @@
           {send}
           player={session.player}
           rename={(name) => session.rename(name)}
+          room={session.room}
+          locked={session.locked}
+          oncopyinvite={session.room ? copyInviteLink : undefined}
           onintro={() => {
             storyInitial = STORY_SCENES.prelude ?? null;
             storyOpen = true;
@@ -1775,6 +1793,8 @@
         }}
         onhotkeys={() => (hotkeysOpen = true)}
         onvacate={() => send({ type: "LEAVE", player: session.player })}
+        {onleave}
+        oncopyinvite={session.room ? copyInviteLink : undefined}
       />
     {/if}
     {#if !spectator && game}

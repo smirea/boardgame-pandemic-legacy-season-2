@@ -201,8 +201,6 @@ const wrangler = Bun.spawn(
     "127.0.0.1",
     "--port",
     String(config.signalPort),
-    "--var",
-    `SIGNAL_SECRET:${config.passphrase}`,
     "--persist-to",
     mkdtempSync(join(tmpdir(), "playtest-signal-")),
     "--show-interactive-dev-session=false",
@@ -240,6 +238,7 @@ const identityOf = (player: { id: string; name: string }) => {
     ? { key: `legacy-DEBUG_ID=${config.run}-${player.id}:playerId`, player: seat.player }
     : undefined;
 };
+let hostRoom: string | undefined;
 for (const [index, player] of config.players.entries()) {
   browsers.push(await launch(config.headed, player.harness === "desktop" ? player.id : undefined));
   tabs.push(
@@ -249,11 +248,15 @@ for (const [index, player] of config.players.entries()) {
       name: player.name,
       passphrase: config.passphrase,
       host: index === 0,
+      ...(index > 0 && hostRoom ? { room: hostRoom } : {}),
       identity: identityOf(player),
       onError: (text) => journal({ kind: "tab-error", agent: player.id, text }),
     }),
   );
-  if (index === 0) await loadSave(tabs[0]!, initialSave);
+  if (index === 0) {
+    await loadSave(tabs[0]!, initialSave);
+    hostRoom = (await connection(tabs[0]!))?.room ?? undefined;
+  }
 }
 const host = tabs[0]!;
 

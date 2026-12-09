@@ -22,6 +22,9 @@
     status: string;
     players: number;
     solo: boolean;
+    room?: string | null;
+    locked?: boolean;
+    oncopyinvite?: () => void;
     /** True while the Legacy deck is lifted out onto the table during an interactive briefing. */
     legacyOut?: boolean;
     canMonitor?: boolean;
@@ -48,6 +51,9 @@
     status,
     players,
     solo,
+    room = null,
+    locked = false,
+    oncopyinvite,
     legacyOut = false,
     canMonitor = false,
     monitorReason = null,
@@ -86,6 +92,8 @@
     status,
     players,
     solo,
+    room,
+    locked,
     month: campaign.month,
     phase: snap.phase,
   }))}
@@ -186,6 +194,17 @@
         </div>
       {/if}
       {#if !solo}
+        {#if room && oncopyinvite}
+          <button
+            type="button"
+            class="room-pill"
+            onclick={oncopyinvite}
+            aria-label={`Copy invite link for room ${room}`}
+            data-testid="topbar-room-code"
+          >
+            {room}{#if locked} · locked{/if}
+          </button>
+        {/if}
         <span class="link" class:down={status !== "connected"}
           >{status === "connected" ? `${Math.max(1, players)} online` : status}</span
         >
@@ -348,6 +367,15 @@
 
   .link {
     color: var(--good);
+  }
+
+  .room-pill {
+    padding: 0.16rem 0.5rem;
+    border-color: var(--line);
+    color: var(--paper);
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
   }
 
   .peek {

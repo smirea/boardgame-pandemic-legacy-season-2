@@ -105,7 +105,6 @@
       finaleStage: mode === "upkeep" ? null : mode,
       session: new GameSession({
         mode: "solo",
-        secret: "",
         save,
         player: "finale-debug",
       }),

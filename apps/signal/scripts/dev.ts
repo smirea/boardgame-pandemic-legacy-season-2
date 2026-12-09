@@ -11,8 +11,6 @@ const wrangler = Bun.spawn(
     "127.0.0.1",
     "--port",
     String(env.DEV_SIGNAL_PORT),
-    "--var",
-    `SIGNAL_SECRET:${env.DEV_SIGNAL_SECRET}`,
     // With a TURN key in `.env.local`, the dev Worker hands out relays as the deployed one does.
     ...(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN
       ? [

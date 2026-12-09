@@ -5,7 +5,6 @@ import {
   createGameSession,
   nextDecision,
   phaseOf,
-  scenarios as saves,
   toSave,
 } from "@repo/game";
 import type { Command, PublicState, Save } from "@repo/game";
@@ -560,9 +559,9 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    // The lobby of our own campaign: every character card, the faces at its foot, the blank card and its havens.
+    // A late-campaign lobby: every character card, the faces at its foot, the blank card and its havens.
     id: "lobby",
-    save: () => saves.canonical(),
+    save: () => campaignAt(9),
     async run() {
       // The table agrees which game is next, and the characters come up.
       await page.evaluate(() => {

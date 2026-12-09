@@ -8,6 +8,6 @@ export default {
     // `/signal` is where the deployed site, which shares this Worker with the UI, sends players.
     if (pathname !== "/" && pathname !== "/signal")
       return new Response("Not found", { status: 404 });
-    return handleSignal(request, env);
+    return handleSignal(request, env, { open: true });
   },
 } satisfies ExportedHandler<Env>;

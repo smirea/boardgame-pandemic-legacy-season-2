@@ -12,9 +12,8 @@ import {
   readLegacy,
   resolveGameEnd,
 } from "./legacy";
-import { newWorld, parseSave, stackForPhase, toSave } from "./engine";
+import { newWorld, stackForPhase, toSave } from "./engine";
 import { createGame } from "./flow";
-import canonical from "./canonical-save.json";
 import type { Save } from "./engine";
 
 const CAST: [name: string, job: JobId][] = [
@@ -482,9 +481,3 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
   world.stack = stackForPhase("finished");
   return toSave(world);
 }
-
-/** Our own group's campaign at the September lobby, as the deployed game exported it. */
-export const canonicalSave = () => parseSave(structuredClone(canonical));
-
-/** The saves the game's menu can load. `campaignAt` is for tests and tools, which need a month of their choosing. */
-export const scenarios = { canonical: canonicalSave };

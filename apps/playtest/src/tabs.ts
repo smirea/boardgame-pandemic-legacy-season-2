@@ -4,10 +4,13 @@ import type { Command, GameRecord, PublicState, Save } from "@repo/game";
 
 type Connection = {
   mode: string;
+  room: string | null;
+  saveId: string | null;
   status: string;
   peers: number;
   notice: string | null;
   fatal: string | null;
+  errorCode: string | null;
 };
 
 declare const window: {
@@ -54,7 +57,7 @@ export async function launch(
   return { browser, context };
 }
 
-/** Opens one player's tab and brings it into the game the way a person would: passphrase, Host or Join, then a name. */
+/** Opens one player's tab and brings it into the game through the open lobby: name gate, then host or join the room. */
 export async function openTab(
   context: BrowserContext,
   options: {
@@ -63,6 +66,8 @@ export async function openTab(
     name: string;
     passphrase: string;
     host: boolean;
+    /** Room code created by the host tab, required when `host` is false. */
+    room?: string;
     /** Who this browser was the last time the lab ran, so a restart of the lab is not a stranger sitting down. */
     identity?: { key: string; player: string };
     onError: (text: string) => void;
@@ -86,8 +91,27 @@ export async function openTab(
   await page.goto(options.url);
   const resumed = await page.evaluate(() => Boolean(window.DEBUG));
   if (!resumed) {
-    await page.locator("[data-testid=passphrase]").fill(options.passphrase);
-    await page.locator(`[data-testid=${options.host ? "host" : "join"}]`).click();
+    const nameGate = page.locator("[data-testid=lobby-player-name-input]");
+    if (await nameGate.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await nameGate.fill(options.name);
+      await page.locator("[data-testid=lobby-name-submit]").click();
+    }
+    if (options.host) {
+      if (options.passphrase) {
+        await page.locator("[data-testid=create-room-password]").fill(options.passphrase);
+      }
+      await page.locator("[data-testid=create-online-game]").click();
+    } else if (options.room) {
+      const joinBtn = page.locator(`[data-testid="lobby-join-${options.room}"]`);
+      await joinBtn.waitFor({ state: "visible", timeout: 15_000 });
+      await joinBtn.click();
+      if (options.passphrase) {
+        await page.locator("[data-testid=room-password-input]").fill(options.passphrase);
+        await page.locator("[data-testid=room-password-submit]").click();
+      }
+    } else {
+      throw new Error("openTab requires `room` when `host` is false");
+    }
   }
   await page.waitForFunction(() => Boolean(window.DEBUG), null, { timeout: 30_000 });
   await page.evaluate((name) => window.DEBUG!.setName(name), options.name);

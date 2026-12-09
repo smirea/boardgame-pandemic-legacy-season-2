@@ -68,7 +68,7 @@ export type StudioApi = Pick<
   setViewport: (width: number, height: number) => Promise<void>;
   /** Builds a scene from a save, with the screen at rest unless told otherwise. */
   sceneOf: typeof sceneOf;
-  /** The saves the game's menu can load: `canonical()`. */
+  /** Named starter saves for Studio scenes. */
   scenarios: Record<string, () => Save>;
 };
 

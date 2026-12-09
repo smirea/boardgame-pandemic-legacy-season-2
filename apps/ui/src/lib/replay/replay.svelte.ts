@@ -45,6 +45,9 @@ export class ReplaySession implements SessionView {
   readonly uiPings = [];
   readonly notice = null;
   readonly mode = "join" as const;
+  readonly room = null;
+  readonly roomTitle = "";
+  readonly locked = false;
   readonly player = "" as PlayerId;
 
   send() {}

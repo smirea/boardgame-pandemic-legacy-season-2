@@ -1,5 +1,4 @@
 import { createSvelteLocalStorage } from "@stefan.inc/local-storage/svelte";
-import type { Mode } from "./session/session.svelte.ts";
 
 export const {
   LS,
@@ -8,20 +7,17 @@ export const {
 } = createSvelteLocalStorage<{
   playerId: string | null;
   name: string;
-  passphrase: string;
-  /** The mode to resume after a reload, cleared when the player leaves. */
-  mode: Mode | null;
-  /** The host's campaign save: plain `{ v, world }` JSON. */
+  /** Legacy single-campaign save from earlier builds, migrated once into IndexedDB SaveLibrary. */
   save: unknown;
   /** The save as an older build last wrote it, kept when this browser upgrades it, so a bad upgrade can be undone by hand. */
   saveOld: unknown;
-  /** The host's current-turn undo stack, kept alongside `save` so a reload does not drop Undo. */
-  undo: unknown[];
+  /** The host's current-turn undo stack, tagged by saveId so switching campaigns never mixes undo stacks. */
+  undo: { saveId: string; entries: unknown[] } | null;
   debugSnapshot: unknown;
   /** Named saves to return to (`DEBUG.checkpoint`), newest last. */
   checkpoints: { name: string; save: unknown }[];
-  /** What the host's table has drawn on the map, by player. Kept apart from `save`: it is not game state. */
-  drawings: Record<string, unknown[]>;
+  /** What the host's table has drawn on the map, keyed by saveId then player. Kept apart from saves: it is not game state. */
+  drawings: Record<string, Record<string, unknown[]>>;
   /** The host's recording of the game in progress, played back at `/replay`. */
   record: unknown;
   replay: { speed: number; panel: boolean; bubbles: boolean };
@@ -37,11 +33,9 @@ export const {
   getDefaults: () => ({
     playerId: null,
     name: "",
-    passphrase: "",
-    mode: null,
     save: null,
     saveOld: null,
-    undo: [],
+    undo: null,
     debugSnapshot: null,
     checkpoints: [],
     drawings: {},

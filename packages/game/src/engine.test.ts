@@ -34,8 +34,7 @@ import { legalActions, legalDecides, legalPlays } from "./options";
 import { applyUnlock, closeGame, newCampaign, openSeal, readLegacy, score } from "./legacy";
 import type { Purchase } from "./legacy";
 import { tablePlayers } from "./table";
-import { campaignAt, canonicalSave, finishedCampaign } from "./scenarios";
-import canonicalRaw from "./canonical-save.json";
+import { campaignAt, finishedCampaign } from "./scenarios";
 import { violations } from "./invariants";
 import type { Character, Game, Phase, World } from "./state";
 import {
@@ -2514,27 +2513,30 @@ test("the Pearl lab (door 22) opens on the first arrival at Lake Baikal only onc
   expect(reach(true)).toBe(true);
 });
 
-test("the canonical save loads in this build, at the September lobby with no invariant broken", () => {
-  expect(violations(canonicalRaw.world as unknown as World, new Map())).toEqual([]);
-  const save = canonicalSave();
-  expect(phaseOf(save.world)).toBe("lobby");
-  expect(save.world.campaign.month).toBe(9);
-  expect(violations(save.world, new Map())).toEqual([]);
-});
-
-test("reconning East Asia from the canonical save places Jakarta's Player card in discard and Infection card at Game End", () => {
-  const session = createGameSession({ seed: 7, save: canonicalSave() });
-  send(session, { type: "START_GAME", seating: worldOf(session).campaign.seating });
+test("reconning East Asia places Jakarta's Player card in discard and Infection card at Game End", () => {
+  const september = campaignAt(9, 7, {
+    unexplored: ["package:3"],
+    explore: [{ month: 8, seal: { t: "door", id: "52" } }],
+  });
+  const session = createGameSession({ seed: 7, save: september });
+  const chars = Object.values(worldOf(session).campaign.characters).map((entry) => entry.id);
+  send(session, {
+    type: "START_GAME",
+    seating: [
+      { seat: A, character: chars[0]! },
+      { seat: B, character: chars[1]! },
+      { seat: C, character: chars[2]! },
+    ],
+  });
   send(session, { type: "AUTO_SUPPLY" });
-  for (const player of tablePlayers(worldOf(session).table))
-    send(session, { type: "CONFIRM_SUPPLY", player, done: true });
+  send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
   while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
   send(session, { type: "CONFIRM_EVENTS" });
   expect(phase(session)).toBe("playing.actions");
 
   const save = structuredClone(toSave(session));
   const game = save.world.game!;
-  // Seat 3 (Anki) has neither Outrider nor Xenophobia, so East Asia's Recon costs the printed 5 unique black cards.
+  // Seat 3 has neither Outrider nor Xenophobia, so East Asia's Recon costs the printed 5 unique black cards.
   const seat = C;
   game.active = seat;
   game.actionsLeft = 4;
@@ -2582,15 +2584,28 @@ test("reconning East Asia from the canonical save places Jakarta's Player card i
 });
 
 test("parseSave repairs cities whose printed cards were omitted without resurrecting destroyed Infection cards or Door 21's Frankfurt", () => {
-  const session = createGameSession({ seed: 7, save: canonicalSave() });
-  send(session, { type: "START_GAME", seating: worldOf(session).campaign.seating });
+  const september = campaignAt(9, 7, { unexplored: ["package:3"] });
+  // Purge a few city Infection cards to verify repair does not resurrect destroyed cards.
+  for (const purged of ["cairo", "santiago", "tehran"]) {
+    for (const cardId of infectionCards(september.world, purged, 99)) {
+      delete september.world.campaign.infectionCards[cardId];
+    }
+  }
+  const session = createGameSession({ seed: 7, save: september });
+  const chars = Object.values(worldOf(session).campaign.characters).map((entry) => entry.id);
+  send(session, {
+    type: "START_GAME",
+    seating: [
+      { seat: A, character: chars[0]! },
+      { seat: B, character: chars[1]! },
+    ],
+  });
   send(session, { type: "AUTO_SUPPLY" });
-  for (const player of tablePlayers(worldOf(session).table))
-    send(session, { type: "CONFIRM_SUPPLY", player, done: true });
+  send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
   while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
   send(session, { type: "CONFIRM_EVENTS" });
 
-  // Simulate a live campaign branched from the broken canonical save after reconning East Asia.
+  // Simulate a live campaign whose printed East Asia / Utopia cards were omitted before reconning East Asia.
   const broken = structuredClone(toSave(session));
   const omitted = new Set(
     pack.cities
@@ -2650,7 +2665,7 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
   expect(violations(worldOf(connected), new Map())).toEqual([]);
 
   // A city already on the grid in setup.supply waits for setup to deal its cards instead of duplicating them.
-  const setupBroken = structuredClone(canonicalSave());
+  const setupBroken = campaignAt(9, 7, { unexplored: ["package:3"] });
   openSeal(setupBroken.world, { t: "package", id: 3 }, true);
   for (const [id, card] of Object.entries(setupBroken.world.campaign.playerCards))
     if (card.kind === "city" && omitted.has(card.city))
@@ -2659,14 +2674,19 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
     if (card.kind === "city" && omitted.has(card.city))
       delete setupBroken.world.campaign.infectionCards[id as CardId];
   const setupSession = createGameSession({ seed: 7, save: setupBroken });
-  send(setupSession, { type: "START_GAME", seating: worldOf(setupSession).campaign.seating });
+  send(setupSession, {
+    type: "START_GAME",
+    seating: [
+      { seat: A, character: chars[0]! },
+      { seat: B, character: chars[1]! },
+    ],
+  });
   const repairedSetup = parseSave(structuredClone(toSave(setupSession)));
   expect(repairedSetup.world.game!.playerDiscard).toEqual([]);
   expect(repairedSetup.world.game!.gameEndArea).toEqual([]);
   const resumedSetup = createGameSession({ seed: 7, save: repairedSetup });
   send(resumedSetup, { type: "AUTO_SUPPLY" });
-  for (const player of tablePlayers(worldOf(resumedSetup).table))
-    send(resumedSetup, { type: "CONFIRM_SUPPLY", player, done: true });
+  send(resumedSetup, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
   while (phase(resumedSetup) === "setup.infect") send(resumedSetup, { type: "INFECT" });
   send(resumedSetup, { type: "CONFIRM_EVENTS" });
   expect(violations(worldOf(resumedSetup), new Map())).toEqual([]);

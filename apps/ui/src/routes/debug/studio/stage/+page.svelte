@@ -51,7 +51,7 @@
     liftPointer();
     session?.close();
     player = as;
-    session = new StageSession({ mode: "solo", secret: "", save, player });
+    session = new StageSession({ mode: "solo", save, player });
     debug = session.debugApi();
     window.DEBUG = debug;
   }

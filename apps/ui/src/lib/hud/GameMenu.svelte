@@ -1,7 +1,6 @@
 <script lang="ts">
   import { downloadJson } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { scenarios } from "@repo/game";
   import { scale } from "svelte/transition";
   import { presentFeedback } from "#lib/feedback.ts";
   import { keepRecord } from "#lib/replay/library.ts";
@@ -21,10 +20,22 @@
     onstory: (scene: StoryScene | null) => void;
     onhotkeys: () => void;
     onvacate: () => void;
+    onleave?: () => void;
+    oncopyinvite?: () => void;
   };
 
-  let { session, spectator, canVacate, toast, onclose, onstory, onhotkeys, onvacate }: Props =
-    $props();
+  let {
+    session,
+    spectator,
+    canVacate,
+    toast,
+    onclose,
+    onstory,
+    onhotkeys,
+    onvacate,
+    onleave,
+    oncopyinvite,
+  }: Props = $props();
 
   /** The host's recording, which a peer has to ask the host for. Null, with the reason shown, when there is none. */
   async function fetchRecord(): Promise<string | null> {
@@ -112,6 +123,15 @@
       data-testid="open-hotkeys">Keyboard shortcuts <kbd>?</kbd></button
     >
   {/if}
+  {#if session.room && oncopyinvite}
+    <button
+      onclick={() => {
+        onclose();
+        oncopyinvite();
+      }}
+      data-testid="copy-invite-link">Copy invite link ({session.room})</button
+    >
+  {/if}
   {#if canVacate}
     <button
       onclick={() => {
@@ -134,16 +154,9 @@
   {#if session.mode !== "join"}
     <button onclick={() => fileInput?.click()}>Import campaign save</button>
     <button
-      onclick={() =>
-        confirm(
-          "Load the canonical campaign at the September lobby? The current one is erased unless you exported it.",
-        ) && session.importSave(scenarios.canonical())}
-      data-testid="scenario-canonical">Load canonical save</button
-    >
-    <button
       class="danger"
       onclick={() =>
-        confirm("Start a new campaign? The current one is erased unless you exported it.") &&
+        confirm("Start a new campaign? Your previous campaign stays in your saved games.") &&
         session.newCampaign()}>New campaign</button
     >
     <input
@@ -153,6 +166,15 @@
       hidden
       onchange={async (event) => session.importSave(await event.currentTarget.files![0]!.text())}
     />
+  {/if}
+  {#if onleave}
+    <button
+      onclick={() => {
+        onclose();
+        onleave();
+      }}
+      data-testid="leave-to-lobby">Back to lobby</button
+    >
   {/if}
 </div>
 

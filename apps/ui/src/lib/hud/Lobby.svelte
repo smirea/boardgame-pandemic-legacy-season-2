@@ -12,10 +12,14 @@
     player: PlayerId;
     send: (command: Command) => void;
     rename: (name: string) => void;
+    room?: string | null;
+    locked?: boolean;
+    oncopyinvite?: () => void;
     onintro?: () => void;
   };
 
-  let { snap, player, send, rename, onintro }: Props = $props();
+  let { snap, player, send, rename, room = null, locked = false, oncopyinvite, onintro }: Props =
+    $props();
 
   const campaign = $derived(snap.world.campaign);
   const table = $derived(snap.world.table);
@@ -110,7 +114,12 @@
   </div>
   <p class="hint" aria-live="polite">
     {#if table.seats.length < 2}
-      A game needs two seats. Others join with your passphrase, or play another seat here.
+      {#if room}
+        A game needs two seats. Share room <strong>{room}</strong>{#if locked} (password protected){/if}
+        so others can join from the lobby, or play another seat here.
+      {:else}
+        A game needs two seats. Play another seat on this screen to start.
+      {/if}
     {:else if split}
       Everyone has to pick the same game.
     {:else if waiting.length}
@@ -119,6 +128,11 @@
       Choosing characters.
     {/if}
   </p>
+  {#if room && oncopyinvite}
+    <button type="button" class="invite-btn" onclick={oncopyinvite} data-testid="lobby-copy-invite">
+      Copy invite link ({room})
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -311,5 +325,11 @@
     color: var(--slip-muted);
     font-size: 0.85rem;
     text-align: center;
+  }
+
+  .invite-btn {
+    align-self: center;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.8rem;
   }
 </style>

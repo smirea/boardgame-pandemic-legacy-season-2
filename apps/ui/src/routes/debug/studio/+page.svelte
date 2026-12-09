@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { newWorld, parseSave, phaseOf, scenarios, toSave } from "@repo/game";
+  import { campaignAt, newWorld, parseSave, phaseOf, toSave } from "@repo/game";
   import type { Save } from "@repo/game";
   import { parseScene, sceneOf, VIEWPORTS } from "#lib/studio/scene.ts";
   import type { StudioScene } from "#lib/studio/scene.ts";
@@ -188,9 +188,12 @@
   }
 
   const freshCampaign = (): Save => toSave(newWorld(Math.floor(Math.random() * 2 ** 31)));
+  const studioScenarios = {
+    september: () => campaignAt(9),
+  };
   const STARTS: Record<string, () => Save> = {
     "New campaign": freshCampaign,
-    "Canonical save (September lobby)": () => scenarios.canonical(),
+    "September lobby": studioScenarios.september,
   };
   function startFrom(choice: string) {
     if (choice === "file") return saveInput?.click();
@@ -231,7 +234,7 @@
     import: importFile,
     setViewport,
     sceneOf,
-    scenarios,
+    scenarios: studioScenarios,
   };
   window.STUDIO = api;
   onDestroy(() => delete window.STUDIO);

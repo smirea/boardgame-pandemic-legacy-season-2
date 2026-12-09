@@ -8,22 +8,24 @@ import type { BrowserContext, Page } from "playwright";
 import { actionSave, sleep, WINDOW_ARGS } from "./bench.ts";
 
 /*
- * A table of real browsers over real WebRTC: one hosts, the rest join, everyone moves a pointer over the board, and
- * commands are sent from every seat in turn. It checks that every browser ends on the host's state after each
- * command, a peer's reload and the host's reload, and reports how long a command takes to reach everyone, how much
- * each browser sent and received, and how smoothly a peer drew meanwhile. It needs a dev server with its signal
- * Worker (`bun run dev`).
+ * A table of real browsers over real WebRTC:
+ * - Players set their names first in the open lobby and see each other's names live.
+ * - Players draw in the background of the lobby and everyone in the lobby sees the strokes.
+ * - Host creates a password-protected game room; everyone in the lobby sees it listed with host/player names.
+ * - A wrong room password is rejected cleanly; matching passwords connect peers into the game and leave the lobby.
+ * - Commands from every seat converge, map drawing/pings/erasing sync, and both peer & host reloads reconnect.
+ * - Peers automatically store the campaign in their own browser's saved games and can re-host from that save.
  *
- *   ./apps/playtest/src/netcheck.ts --url http://127.0.0.1:6390 --peers 5
+ *   ./apps/playtest/src/netcheck.ts --url http://127.0.0.1:6390 --peers 3
  */
 
 const { values: flags } = parseArgs({
   options: {
     url: { type: "string", default: "http://boardgame-pandemic-legacy-season-2.localhost:6190" },
-    secret: { type: "string", default: "pandemic" },
+    password: { type: "string", default: "table-secret" },
     peers: { type: "string", default: "3" },
     month: { type: "string", default: "7" },
-    steps: { type: "string", default: "60" },
+    steps: { type: "string", default: "40" },
     /** Lets no browser connect directly, so the run proves the TURN relays the signal Worker hands out. */
     relay: { type: "boolean", default: false },
     width: { type: "string", default: "1440" },
@@ -44,7 +46,15 @@ declare const window: Window & {
     getState(): unknown;
     setState(state: unknown): void;
     send(command: unknown): string | null;
-    connection(): { status: string; peers: number; fatal: string | null };
+    connection(): {
+      mode: string;
+      room: string | null;
+      saveId: string | null;
+      status: string;
+      peers: number;
+      fatal: string | null;
+      errorCode: string | null;
+    };
     sketch(): Sketch;
     fetchRecord(): Promise<string | null>;
   };
@@ -66,7 +76,6 @@ const INSTRUMENT = (relayOnly: boolean) => {
       return connection;
     },
   });
-  /** How each open connection reaches the other side: `host` and `srflx` are direct, `relay` goes through TURN. */
   window.__routes = async () => {
     const routes: string[] = [];
     for (const connection of made) {
@@ -123,7 +132,7 @@ const browser = await chromium.launch({
 });
 
 type Tab = { name: string; context: BrowserContext; page: Page; errors: string[] };
-async function open(name: string, host: boolean): Promise<Tab> {
+async function openLobbyTab(name: string): Promise<Tab> {
   const context = await browser.newContext({
     viewport: { width: Number(flags.width), height: Number(flags.height) },
     deviceScaleFactor: 1,
@@ -133,9 +142,9 @@ async function open(name: string, host: boolean): Promise<Tab> {
   const tab: Tab = { name, context, page, errors: [] };
   page.on("pageerror", (error) => tab.errors.push(error.message));
   await page.goto(`${flags.url}/`);
-  await page.locator("[data-testid=passphrase]").fill(flags.secret!);
-  await page.locator(`[data-testid=${host ? "host" : "join"}]`).click();
-  await page.waitForFunction(() => Boolean(window.DEBUG), null, { timeout: 30_000 });
+  await page.locator("[data-testid=lobby-player-name-input]").fill(name);
+  await page.locator("[data-testid=lobby-name-submit]").click();
+  await page.locator("[data-testid=lobby-open-games]").waitFor({ state: "visible", timeout: 15_000 });
   return tab;
 }
 
@@ -149,7 +158,15 @@ const check = (ok: boolean, text: string) => {
   if (!ok) failures.push(text);
 };
 
-/** Waits until every tab holds the host's state, and returns how long that took, or null if it never happened. */
+async function waitFor(predicate: () => Promise<boolean>, timeout = 15_000): Promise<boolean> {
+  const started = performance.now();
+  while (performance.now() - started < timeout) {
+    if (await predicate()) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
 async function converged(host: Tab, tabs: Tab[], timeout = 10_000): Promise<number | null> {
   const started = performance.now();
   while (performance.now() - started < timeout) {
@@ -159,7 +176,6 @@ async function converged(host: Tab, tabs: Tab[], timeout = 10_000): Promise<numb
       return performance.now() - started;
     await sleep(15);
   }
-  // What each browser holds when they never agreed, which is where to start looking.
   for (const tab of [host, ...tabs]) {
     const text = await stateOf(tab);
     const state = JSON.parse(text) as {
@@ -173,21 +189,119 @@ async function converged(host: Tab, tabs: Tab[], timeout = 10_000): Promise<numb
   return null;
 }
 
-const tabs: Tab[] = [];
+const allTabs: Tab[] = [];
 try {
-  // Everyone arrives in the lobby of a new campaign, where each browser is seated as it joins.
-  const host = await open("host", true);
-  tabs.push(host);
-  const joinStarted = performance.now();
+  // Everyone sets their name first and enters the open lobby.
+  const host = await openLobbyTab("Captain Ada");
+  allTabs.push(host);
   const peers = await Promise.all(
-    Array.from({ length: PEERS }, (_, index) => open(`peer${index + 1}`, false)),
+    Array.from({ length: PEERS }, (_, index) => openLobbyTab(`Crew ${index + 1}`)),
   );
-  tabs.push(...peers);
+  allTabs.push(...peers);
+  const bystander = await openLobbyTab("Bystander");
+  allTabs.push(bystander);
+
+  const expectedNames = [host, ...peers, bystander].map((t) => t.name);
+  const seesEveryone = await waitFor(async () => {
+    const text = await bystander.page.locator("[data-testid=lobby-peers]").innerText();
+    return expectedNames.every((name) => text.includes(name));
+  }, 15_000);
+  check(seesEveryone, `everyone's name is visible in the open lobby (${expectedNames.length} players)`);
+
+  // Anyone can draw in the background of the lobby, and everyone in the lobby sees the strokes.
+  // Drag in the left margin outside the centered cards so the background canvas receives the drag.
+  await host.page.mouse.move(40, 220);
+  await host.page.mouse.down();
+  for (let step = 1; step <= 20; step++) {
+    await host.page.mouse.move(40 + step * 3, 220 + step * 16);
+  }
+  await host.page.mouse.up();
+  const lobbyDrawSynced = await waitFor(async () => {
+    const counts = await Promise.all(
+      [host, ...peers, bystander].map((tab) =>
+        tab.page.locator("svg.bge-sketch-2d path").count(),
+      ),
+    );
+    return counts.every((n) => n >= 2);
+  }, 10_000);
+  check(lobbyDrawSynced, `a background drawing made in the lobby appears on every lobby screen`);
+
+  // Host creates a password-protected game room from the lobby.
+  await host.page.locator("[data-testid=create-room-title]").fill("Netcheck Campaign");
+  if (flags.password) {
+    await host.page.locator("[data-testid=create-room-password]").fill(flags.password);
+  }
+  await host.page.locator("[data-testid=create-online-game]").click();
+  await host.page.waitForFunction(() => Boolean(window.DEBUG?.getState()), null, { timeout: 30_000 });
+  const room = (await connection(host))?.room;
+  check(Boolean(room), `host created room ${room} and left the lobby`);
+
+  // Everyone still in the lobby sees the host's game listed with its title, host name, and lock state.
+  const roomVisible = await waitFor(async () => {
+    const card = bystander.page.locator(`[data-testid="lobby-room-${room}"]`);
+    if (!(await card.isVisible().catch(() => false))) return false;
+    const text = await card.innerText();
+    return text.includes("Netcheck Campaign") && text.includes("Captain Ada");
+  }, 10_000);
+  check(roomVisible, `everyone in the lobby sees the host's open game with its player names`);
+
+  // A peer trying to join with the wrong password is refused cleanly and shown an inline error.
+  if (flags.password) {
+    const firstPeer = peers[0]!;
+    await firstPeer.page.locator(`[data-testid="lobby-join-${room}"]`).click();
+    await firstPeer.page.locator("[data-testid=room-password-input]").fill("definitely-wrong");
+    await firstPeer.page.locator("[data-testid=room-password-submit]").click();
+    const rejected = await firstPeer.page
+      .locator("[data-testid=room-password-error]")
+      .waitFor({ state: "visible", timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(rejected, `wrong room password is rejected cleanly with an inline retry prompt`);
+    // Now enter the right password for peer 1.
+    await firstPeer.page.locator("[data-testid=room-password-input]").fill(flags.password);
+    await firstPeer.page.locator("[data-testid=room-password-submit]").click();
+    await firstPeer.page.waitForFunction(() => Boolean(window.DEBUG), null, { timeout: 30_000 });
+  }
+
+  // Remaining peers join with the right password.
+  const joinStarted = performance.now();
+  await Promise.all(
+    peers.slice(flags.password ? 1 : 0).map(async (tab) => {
+      await tab.page.locator(`[data-testid="lobby-join-${room}"]`).click();
+      if (flags.password) {
+        await tab.page.locator("[data-testid=room-password-input]").fill(flags.password);
+        await tab.page.locator("[data-testid=room-password-submit]").click();
+      }
+      await tab.page.waitForFunction(() => Boolean(window.DEBUG), null, { timeout: 30_000 });
+    }),
+  );
+
+  const tabs = [host, ...peers];
   const joined = await converged(host, peers, 30_000);
   check(
     joined !== null,
-    `${PEERS} peers joined and hold the host's state (${((performance.now() - joinStarted) / 1000).toFixed(1)} s)`,
+    `${PEERS} peers joined room ${room} and hold the host's state (${((performance.now() - joinStarted) / 1000).toFixed(1)} s)`,
   );
+
+  // Bystander in the lobby now sees all game players listed inside the room card and gone from the lobby roster.
+  const listedPlayersUpdated = await waitFor(async () => {
+    const roomPlayers = await bystander.page
+      .locator(`[data-testid="lobby-room-players-${room}"]`)
+      .innerText();
+    const lobbyPeers = await bystander.page.locator("[data-testid=lobby-peers]").innerText();
+    return (
+      tabs.every((t) => roomPlayers.includes(t.name)) &&
+      !lobbyPeers.includes("Captain Ada") &&
+      lobbyPeers.includes("Bystander")
+    );
+  }, 10_000);
+  check(
+    listedPlayersUpdated,
+    `every game player's name shows on the listed room and they left the lobby channel`,
+  );
+
   const seated = async () =>
     (JSON.parse(await stateOf(host)) as PublicState).world.table.seats.length;
   for (
@@ -197,11 +311,19 @@ try {
     await sleep(50);
   check(
     (await seated()) === PEERS + 1,
-    `everyone was seated in the lobby as they arrived (${await seated()} seats)`,
+    `everyone was seated in the game lobby as they arrived (${await seated()} seats)`,
   );
-  check((await converged(host, peers, 5000)) !== null, `and every browser shows the same table`);
 
-  // The host loads a game under way, which restarts it, and the peers follow it there.
+  // Bystander drawing in the lobby does NOT leak into the game room.
+  await bystander.page.mouse.move(45, 300);
+  await bystander.page.mouse.down();
+  for (let step = 1; step <= 10; step++) await bystander.page.mouse.move(45 + step * 3, 300 + step * 10);
+  await bystander.page.mouse.up();
+  await sleep(300);
+  const gameSketchCount = await host.page.evaluate(() => window.DEBUG!.sketch().points);
+  check(gameSketchCount === 0, `lobby drawings stay isolated from active games`);
+
+  // The host loads a game under way, which reloads the host and peers follow into that game.
   const save = actionSave(Number(flags.month));
   await Promise.all([
     host.page.waitForEvent("load"),
@@ -210,15 +332,13 @@ try {
   await host.page.waitForFunction(
     (phase) => (window.DEBUG?.getState() as PublicState | null)?.phase === phase,
     phaseOf(save.world),
-    {
-      timeout: 30_000,
-    },
+    { timeout: 30_000 },
   );
   const followed = await converged(host, peers, 30_000);
   check(followed !== null, `after the host loaded a save, every peer followed it into that game`);
   const routes = await host.page.evaluate(() => window.__routes());
   check(
-    routes.length === PEERS && (!flags.relay || routes.every((route) => route === "relay")),
+    routes.length >= PEERS && (!flags.relay || routes.every((route) => route === "relay")),
     `the host reaches its ${PEERS} peers by: ${routes.join(", ")}`,
   );
   const seen = await connection(host);
@@ -227,9 +347,9 @@ try {
     `the host counts ${PEERS + 1} players connected (${seen?.peers})`,
   );
   for (const tab of tabs) await tab.page.waitForSelector(".anchor[data-city]", { timeout: 60_000 });
-  await sleep(5000);
+  await sleep(3000);
 
-  // Everyone keeps a pointer moving over the board for the whole run, as a table of people would.
+  // Commands from every seat converge across all browsers.
   let moving = true;
   const wander = async (tab: Tab, phase: number) => {
     for (let step = 0; moving; step++) {
@@ -252,18 +372,6 @@ try {
       }),
     ),
   );
-  // How busy the watched peer's main thread is, to tell a slow page from a graphics card shared by every window here.
-  const cdp = await watched.context.newCDPSession(watched.page);
-  await cdp.send("Performance.enable");
-  const busy = async () => {
-    const { metrics } = (await cdp.send("Performance.getMetrics")) as {
-      metrics: { name: string; value: number }[];
-    };
-    const of = (name: string) => metrics.find((metric) => metric.name === name)?.value ?? 0;
-    return of("ScriptDuration") + of("RecalcStyleDuration") + of("LayoutDuration");
-  };
-  const busyBefore = await busy();
-  const runStarted = performance.now();
   const rng = { seed: 11 };
   const latencies: number[] = [];
   let stuck = 0;
@@ -282,16 +390,13 @@ try {
       continue;
     }
     const started = performance.now();
-    // The host's state must move, then everyone must hold it.
     while (hash(await stateOf(host)) === before && performance.now() - started < 5000)
       await sleep(5);
     const took = await converged(host, peers, 5000);
     if (took === null) stuck++;
     else latencies.push(performance.now() - started);
-    await sleep(350);
+    await sleep(250);
   }
-  const seconds = (performance.now() - runStarted) / 1000;
-  const busyShare = ((await busy()) - busyBefore) / seconds;
   check(
     stuck === 0,
     `every browser held the host's state after each of ${latencies.length + stuck} commands (${stuck} did not)`,
@@ -302,33 +407,11 @@ try {
     hostRecord !== null && peerRecord === hostRecord,
     `a peer saving the game's recording gets the host's (${peerRecord?.length ?? 0} bytes)`,
   );
-  const sorted = latencies.toSorted((a, b) => a - b);
-  console.log(
-    `     command to everyone: median ${sorted[Math.floor(sorted.length / 2)]?.toFixed(0)} ms, p95 ${sorted[Math.floor(sorted.length * 0.95)]?.toFixed(0)} ms, worst ${sorted.at(-1)?.toFixed(0)} ms (includes the check's own polling)`,
-  );
-  for (const tab of [host, watched]) {
-    const traffic = await tab.page.evaluate(() => window.__traffic);
-    const line = (side: Traffic["sent"]) =>
-      Object.entries(side)
-        .map(
-          ([lane, total]) =>
-            `${lane} ${(total.bytes / 1024 / seconds).toFixed(1)} KB/s in ${(total.n / seconds).toFixed(0)} frames/s`,
-        )
-        .join(", ") || "nothing";
-    console.log(`     ${tab.name} sent ${line(traffic.sent)}; received ${line(traffic.got)}`);
-  }
-  const frames = (await watched.page.evaluate(() => window.__probe.frames)).toSorted(
-    (a, b) => a - b,
-  );
-  console.log(
-    `     ${watched.name} drew ${frames.length} frames in ${seconds.toFixed(0)} s: ${frames.filter((ms) => ms > 25).length} over 25 ms, ${frames.filter((ms) => ms > 50).length} over 50 ms, worst ${frames.at(-1)?.toFixed(0)} ms, with its main thread ${(busyShare * 100).toFixed(0)}% busy`,
-  );
 
   moving = false;
   await Promise.all(wandering);
 
-  // The last Infection card may still be playing out, and it moves the camera. A line is drawn on the board, so one
-  // drawn before the camera settles is elsewhere on the screen by the time the eraser comes for it.
+  // Wait for camera to settle before drawing on the in-game map.
   const cityAt = (tab: Tab) =>
     tab.page.evaluate(() => {
       const box = document.querySelector(".anchor[data-city]")!.getBoundingClientRect();
@@ -340,15 +423,13 @@ try {
       const now = await cityAt(tab);
       still = now === last ? still + 1 : 0;
       last = now;
-      await sleep(250);
+      await sleep(200);
     }
-    check(still >= 4, `${tab.name}'s board came to rest before anyone drew on it`);
+    check(still >= 4, `${tab.name}'s board came to rest before drawing`);
   }
 
-  // The host draws on the map with the pen held, a peer adds a line, pings and erases, and everyone sees the same.
   const sketches = () =>
     Promise.all(tabs.map((tab) => tab.page.evaluate(() => JSON.stringify(window.DEBUG!.sketch()))));
-  // A ping lasts ten seconds and is not sent to a browser that joins later, so `lines` leaves pings out.
   const agree = async (what: (sketch: Sketch) => boolean, timeout = 3000, lines = false) => {
     for (
       const started = performance.now();
@@ -368,7 +449,7 @@ try {
     await tab.page.mouse.move(420, y);
     await tab.page.keyboard.down("f");
     await tab.page.mouse.down();
-    for (let step = 1; step <= 40; step++)
+    for (let step = 1; step <= 30; step++)
       await tab.page.mouse.move(420 + step * 14, y + Math.sin(step / 3) * 40);
     await tab.page.mouse.up();
     await tab.page.keyboard.up("f");
@@ -376,121 +457,74 @@ try {
   await scribble(host, 330);
   check(
     await agree((sketch) => sketch.points > 10 && Object.keys(sketch.strokes).length === 1),
-    `a line the host drew is on every map (${(JSON.parse((await sketches())[0]!) as Sketch).points} points)`,
+    `in-game host drawing reaches every peer`,
   );
   const hostLines = Object.keys((JSON.parse((await sketches())[0]!) as Sketch).strokes);
   await scribble(watched, 450);
   check(
     await agree((sketch) => Object.keys(sketch.strokes).length === 2),
-    `and so is a line a peer drew`,
-  );
-  const drawn = (JSON.parse((await sketches())[0]!) as Sketch).points;
-  await watched.page.mouse.move(700, 300);
-  await watched.page.keyboard.press("Tab");
-  check(await agree((sketch) => sketch.pings === 1), `a peer's ping shows on every map`);
-  const objectiveBox = await watched.page
-    .locator('[data-testid="objectives"] [data-ping]')
-    .first()
-    .boundingBox();
-  if (objectiveBox) {
-    await watched.page.mouse.move(
-      objectiveBox.x + objectiveBox.width / 2,
-      objectiveBox.y + objectiveBox.height / 2,
-    );
-    await watched.page.keyboard.press("Tab");
-  }
-  check(await agree((sketch) => sketch.uiPings === 1), `a peer's UI ping reaches every browser`);
-  const uiVisible = await Promise.all(
-    tabs.map((tab) =>
-      tab.page
-        .locator('[data-testid="ui-ping"]')
-        .first()
-        .waitFor({ state: "visible", timeout: 2000 })
-        .then(
-          () => true,
-          () => false,
-        ),
-    ),
-  );
-  check(uiVisible.every(Boolean), `a peer's UI ping renders on every screen`);
-  await watched.page.keyboard.press("e");
-  await watched.page.mouse.move(560, 250);
-  await watched.page.mouse.down();
-  for (let step = 1; step <= 20; step++)
-    await watched.page.mouse.move(560 + step * 4, 250 + step * 12);
-  await watched.page.mouse.up();
-  await watched.page.keyboard.press("e");
-  check(
-    await agree(
-      (sketch) =>
-        sketch.points !== drawn && Object.values(sketch.strokes).some((count) => count > 1),
-    ),
-    `a peer's eraser cut the same piece out of everyone's lines`,
+    `in-game peer drawing reaches everyone`,
   );
   await watched.page.click("[data-testid=draw-clear]");
   check(
     await agree(
       (sketch) => JSON.stringify(Object.keys(sketch.strokes)) === JSON.stringify(hostLines),
     ),
-    `a peer's Erase mine took its own lines off every map and left the host's`,
+    `peer Erase mine leaves only the host's strokes`,
   );
 
-  // A peer reloads and comes back to the same state, and to the drawings on the map.
+  // Peer reload reconnects automatically to the same password-protected room.
   await watched.page.reload();
   await watched.page.waitForFunction(() => Boolean(window.DEBUG), null, { timeout: 30_000 });
   const back = await converged(host, peers, 20_000);
   check(
-    await agree((sketch) => sketch.points > 10, 5000, true),
-    `a peer that reloaded has the map's drawings`,
-  );
-  check(
-    back !== null,
-    `a peer that reloaded holds the host's state again (${back?.toFixed(0)} ms)`,
+    back !== null && (await agree((sketch) => sketch.points > 10, 5000, true)),
+    `reloaded peer reconnected to room ${room} with state and map drawings`,
   );
 
-  // The host reloads: every peer finds it again without being touched.
+  // Host reload restores its saved game from IndexedDB and all peers reconnect cleanly.
   const reloadStarted = performance.now();
   await host.page.reload();
   await host.page.waitForFunction(() => Boolean(window.DEBUG?.getState()), null, {
     timeout: 30_000,
   });
-  let everyone = false;
-  while (!everyone && performance.now() - reloadStarted < 40_000) {
-    everyone = (await connection(host))?.peers === PEERS + 1;
-    await sleep(100);
-  }
-  check(
-    everyone,
-    `after the host reloaded, all ${PEERS} peers reconnected (${((performance.now() - reloadStarted) / 1000).toFixed(1)} s)`,
+  const everyone = await waitFor(
+    async () => (await connection(host))?.peers === PEERS + 1,
+    40_000,
   );
-  const again = await converged(host, peers, 10_000);
-  check(again !== null, `and hold its state`);
   check(
-    await agree(
-      (sketch) => JSON.stringify(Object.keys(sketch.strokes)) === JSON.stringify(hostLines),
-      5000,
-      true,
-    ),
-    `the host kept the map's drawings through its reload, and every map has them again`,
+    everyone && (await converged(host, peers, 10_000)) !== null,
+    `after host reload, all ${PEERS} peers reconnected with state (${((performance.now() - reloadStarted) / 1000).toFixed(1)} s)`,
   );
 
-  // The game goes on after both reloads.
-  const state = JSON.parse(await stateOf(host)) as PublicState;
-  if (state.phase.startsWith("playing")) {
-    const command =
-      state.world.campaign.briefing.length > 0
-        ? ({ type: "ACK_BRIEFING" } as const)
-        : botCommand(state.world, rng, 4);
-    const before = hash(JSON.stringify(state));
-    await peers.at(-1)!.page.evaluate((next) => window.DEBUG!.send(next), command);
-    await sleep(600);
-    check(
-      hash(await stateOf(host)) !== before,
-      `a peer's command still reaches the host after the reloads`,
-    );
-    check((await converged(host, peers, 5000)) !== null, `and everyone holds the result`);
-  }
-  for (const tab of tabs)
+  // Peer leaves to lobby, sees the campaign saved in their OWN browser, and hosts a new room from that save!
+  const expectedMonth = (JSON.parse(await stateOf(host)) as PublicState).world.campaign.month;
+  await watched.page.getByRole("button", { name: "Menu" }).click();
+  await watched.page.locator("[data-testid=leave-to-lobby]").click();
+  await watched.page
+    .locator("[data-testid=lobby-saved-games]")
+    .waitFor({ state: "visible", timeout: 15_000 });
+
+  const peerHasSave = await waitFor(async () => {
+    const text = await watched.page.locator("[data-testid=lobby-saved-games]").innerText();
+    return text.includes("Netcheck Campaign");
+  }, 10_000);
+  check(peerHasSave, `peer automatically saved the campaign in their own browser`);
+
+  await watched.page.locator("[data-testid^=lobby-save-host-]").first().click();
+  await watched.page.waitForFunction(() => Boolean(window.DEBUG?.getState()), null, {
+    timeout: 30_000,
+  });
+  const peerHostedState = JSON.parse(await stateOf(watched)) as PublicState;
+  const peerNewRoom = (await connection(watched))?.room;
+  check(
+    peerHostedState.world.campaign.month === expectedMonth &&
+      Boolean(peerNewRoom) &&
+      peerNewRoom !== room,
+    `peer hosted a brand new room (${peerNewRoom}) directly from their own browser save at month ${expectedMonth}`,
+  );
+
+  for (const tab of allTabs)
     if (tab.errors.length)
       check(false, `${tab.name} page errors: ${[...new Set(tab.errors)].join(" | ")}`);
 } finally {

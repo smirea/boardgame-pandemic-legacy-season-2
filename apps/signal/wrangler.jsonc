@@ -3,7 +3,6 @@
   "name": "net-signal",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-15",
-  "secrets": { "required": ["SIGNAL_SECRET"] },
   "durable_objects": {
     "bindings": [{ "name": "SIGNAL_HUB", "class_name": "SignalHub" }],
   },
@@ -19,7 +18,6 @@
     "production": {
       "name": "pandemic-legacy-s2",
       "routes": [{ "pattern": "pandemic-legacy-s2.stf.lol", "custom_domain": true }],
-      "secrets": { "required": ["SIGNAL_SECRET"] },
       "workers_dev": false,
       "preview_urls": false,
       "assets": {

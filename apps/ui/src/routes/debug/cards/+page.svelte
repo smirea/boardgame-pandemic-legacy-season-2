@@ -185,7 +185,7 @@
     stopAnimating();
     scrolled = scrollY;
     const { save, card, box } = searchAt(city, scope);
-    const session = new GameSession({ mode: "solo", secret: "", save, player: "cards-debug" });
+    const session = new GameSession({ mode: "solo", save, player: "cards-debug" });
     animating = { title: `${cityDef(city).name}: the ${scope} search`, session };
     searching = setTimeout(
       () => session.send({ type: "ACTION", seat: "seat-1" as SeatId, action: { a: "search", card, box } }),

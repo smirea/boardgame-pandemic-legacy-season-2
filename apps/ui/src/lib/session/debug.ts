@@ -27,10 +27,13 @@ export type DebugApi = {
   send: (command: Command) => string | null;
   connection: () => {
     mode: Mode;
+    room: string | null;
+    saveId: string | null;
     status: ConnectionStatus;
     peers: number;
     notice: string | null;
     fatal: string | null;
+    errorCode: string | null;
   };
   /** What is drawn on the map and pointed at, as this browser holds it: strokes and their points by player, and pings. */
   sketch: () => { strokes: Record<string, number>; points: number; pings: number; uiPings: number };
@@ -72,7 +75,7 @@ export function createDebugApi(session: GameSession): DebugApi {
     upgrade: (name) => {
       const found = name
         ? checkpoints().find((entry) => entry.name === name)?.save
-        : LS.get("save");
+        : (session.save() ?? LS.get("save"));
       if (!found) throw new Error(name ? `No checkpoint named ${name}` : "No save to upgrade");
       session.importSave(fillSave(found));
     },
@@ -84,10 +87,13 @@ export function createDebugApi(session: GameSession): DebugApi {
     },
     connection: () => ({
       mode: session.mode,
+      room: session.room,
+      saveId: session.saveId,
       status: session.status,
       peers: session.peers.filter((peer) => peer.connected).length,
       notice: session.notice?.text ?? null,
       fatal: session.fatal,
+      errorCode: session.errorCode,
     }),
     sketch: () => ({
       strokes: Object.fromEntries(

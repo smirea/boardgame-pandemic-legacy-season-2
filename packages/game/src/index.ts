@@ -161,7 +161,7 @@ export {
 } from "./helpers";
 export { freeCharacters, scarCandidates, scarTargets } from "./flow";
 export { botCommand } from "./bot";
-export { campaignAt, finishedCampaign, legacyQuestions, readingFrom, scenarios } from "./scenarios";
+export { campaignAt, finishedCampaign, legacyQuestions, readingFrom } from "./scenarios";
 export type { FinaleOptions, LegacyQuestion, ReadingChoices } from "./scenarios";
 export { give, searchAt, showReveals, stackInfection, waitOn } from "./testkit";
 export type {

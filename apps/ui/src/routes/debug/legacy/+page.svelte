@@ -129,7 +129,6 @@
       index,
       session: new GameSession({
         mode: "solo",
-        secret: "",
         save: readingFrom(index, choices()),
         player: "legacy-debug",
       }),

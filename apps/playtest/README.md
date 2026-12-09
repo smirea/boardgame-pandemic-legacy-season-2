@@ -19,7 +19,7 @@ Runs AI players through the real game, each in its own browser tab, and keeps a 
 
 Then start one agent per player with the task "Read `apps/playtest/runs/<run>/briefs/<id>.md` and follow it". Each agent plays one game, writes a report, rewrites its memory file, and stops. Run `lab brief` again for the next game. The lab resumes where it stopped, so it can be restarted between games to pick up a fix.
 
-Watch a live game from your own browser at the address `lab start` prints, with the passphrase from the config.
+Watch a live game from your own browser by opening the address `lab start` prints and joining the listed room (with the room password if the config sets one).
 
 ## How it is put together
 
@@ -80,7 +80,7 @@ Each reading waits for the rest of the machine to go quiet (`--quiet <cores>`, 1
 
 ## Cost of playing
 
-`./apps/playtest/src/interact.ts` measures the game while it is played. It stands a real, GPU-backed Chromium window on a July game and makes each interaction with real input: the pointer crossing cities, the hand, the seats and the decks, a pan, a zoom, a line drawn and erased, the ring over a city, the Box and Legacy deck dialogs, each action aimed and put down, a deck's cards laid out section by section, moves, forty steps of turns, and undo. It then loads the canonical save's lobby and crosses its characters, and replays moments of a bot's own game of that month, found by playing it offline first: the opening deal, an Epidemic, an exposure, and the last turn through the time lapse and the spending. For each it prints the frames drawn and how many ran long, the script, style and layout time on the main thread, and the scripts behind any long frame. No interaction may draw a frame over 50 ms. Run it against a built app, since a dev server compiles while it runs.
+`./apps/playtest/src/interact.ts` measures the game while it is played. It stands a real, GPU-backed Chromium window on a July game and makes each interaction with real input: the pointer crossing cities, the hand, the seats and the decks, a pan, a zoom, a line drawn and erased, the ring over a city, the Box and Legacy deck dialogs, each action aimed and put down, a deck's cards laid out section by section, moves, forty steps of turns, and undo. It then loads a September campaign lobby and crosses its characters, and replays moments of a bot's own game of that month, found by playing it offline first: the opening deal, an Epidemic, an exposure, and the last turn through the time lapse and the spending. For each it prints the frames drawn and how many ran long, the script, style and layout time on the main thread, and the scripts behind any long frame. No interaction may draw a frame over 50 ms. Run it against a built app, since a dev server compiles while it runs.
 
 ```sh
 bun run ui:build && bun run ui:preview -- --host 127.0.0.1 --port 6490 &
