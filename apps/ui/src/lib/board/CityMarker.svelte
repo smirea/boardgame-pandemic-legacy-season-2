@@ -404,7 +404,9 @@
 
   <!-- Stands upright on the screen, sitting on the top of the ring, so no piece or print on the board covers it. -->
   {#if state.spot?.label}
-    <HTML position={[0, DISC, -AIM_RADIUS]} center pointerEvents="none" zIndexRange={[20, 11]}>
+    <!-- An empty occluder list keeps the label visible without Threlte measuring a
+         blending mesh for each city. The odds counter shows dozens at once. -->
+    <HTML position={[0, DISC, -AIM_RADIUS]} center pointerEvents="none" zIndexRange={[20, 11]} occlude={[]}>
       <b class="spot-label {state.spot.tone}" aria-hidden="true">{state.spot.label}</b>
     </HTML>
   {/if}
@@ -634,6 +636,21 @@
     color: #c9c3b8;
     font-size: 1.7rem;
     text-shadow: none;
+  }
+
+  /* The odds counter can label the entire network at once. */
+  @media (max-width: 1100px) {
+    .spot-label {
+      font-size: 1.15rem;
+    }
+
+    .spot-label.warn {
+      font-size: 1.05rem;
+    }
+
+    .spot-label.muted {
+      font-size: 0.95rem;
+    }
   }
 
   @keyframes rise {

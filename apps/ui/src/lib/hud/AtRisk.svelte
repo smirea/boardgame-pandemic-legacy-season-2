@@ -169,6 +169,15 @@
     gap: 0.7rem;
   }
 
+  /* A tapped list can sit over the action column, leaving the percentages it
+     explains visible. The top layer normally sets its left edge inline. */
+  @media (max-width: 1100px) {
+    :global([data-hover-menu][data-top-layer]):has(> .parts) {
+      left: 0.7rem !important;
+      max-width: 14rem;
+    }
+  }
+
   .risk.none .icon {
     color: var(--muted);
   }
