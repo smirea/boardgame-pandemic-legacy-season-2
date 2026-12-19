@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { BIOHAZARD } from "#lib/cards/icons.ts";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import Beacon from "#lib/Beacon.svelte";
@@ -221,7 +222,7 @@
     {/if}
   </div>
   <!-- A drawn Player card is laid over this by `CardFlights`, which finds it by its mark. -->
-  <div class="slot" data-turn-slot data-testid="infection-draw">
+  <div class="slot" {@attach touchPreview(".layer")} data-turn-slot data-testid="infection-draw">
     {#each stack as entry, index (entry.key)}
       <div class="layer" style:--z={stack.length - index} data-order={index} in:fromDeck out:leave>
         <div class="whole" data-ping={`infection:${entry.card.id}`}>
@@ -535,11 +536,11 @@
   }
 
   /* A card under the others comes to the front while the pointer rests on its name. */
-  .layer:hover {
+  .layer:is(:hover, :global([data-touch-preview])) {
     z-index: 40;
   }
 
-  .layer:hover .whole {
+  .layer:is(:hover, :global([data-touch-preview])) .whole {
     translate: 0 -0.3em;
   }
 </style>

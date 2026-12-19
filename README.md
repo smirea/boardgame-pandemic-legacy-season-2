@@ -13,6 +13,8 @@ bun run trailer:export # deterministically renders docs/media/trailer.mp4 + post
 
 ## Play
 
+On an unfolded iPhone Duo, turn the screen to landscape. Drag to pan the map, pinch to zoom and use Fit to see the whole board. Hold a city to inspect it. Tap a card or counter to see its details, then tap a listed action or tap the same item again to open it. Menu → Controls lists the touch and keyboard controls.
+
 - **On one screen.** Set your name in the open lobby and choose "Play solo", or go to `/debug/game`. This runs the real game with every seat on one client and no networking, so one person can play a whole campaign. The table turns each turn to seat the active character at the bottom right.
 - **With friends.** `bun run dev` starts an open signaling Worker too. Set your name to enter the lobby, where everyone sees open games, who is in the lobby, and can draw together on the background. Create a fresh campaign or host any saved campaign from your browser (with an optional per-room password), or join any listed game or invite link (`?room=CODE`). Once you join a table you leave the lobby and talk only to your peers over WebRTC. Every player's browser stores the campaigns they play locally, so anyone can later host a saved campaign from their own browser.
 

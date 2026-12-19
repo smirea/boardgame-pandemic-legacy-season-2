@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { getContext, onDestroy } from "svelte";
   import type { CardId } from "@repo/game";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
@@ -108,6 +109,7 @@
   // The whole character and its whole hand open while the pointer rests anywhere on the seat: the character or its
   // piles. Leaving waits a beat, so crossing the gap between them does not close it.
   let reading = $state(false);
+  let dismissSheet: (() => void) | undefined;
   const openSheet = $derived(reading && Boolean(character));
   let miniHovered = false;
   const enterMini = (ids: CardId[]) => {
@@ -129,6 +131,7 @@
     // Keep the corner card steady while Transfer is aimed or when targeting the cubes directly, so the cubes never jump under the pointer.
     if (cubeAction?.lit) return;
     if (event instanceof PointerEvent) {
+      if (event.pointerType === "touch") return;
       const hit = document.elementFromPoint(event.clientX, event.clientY);
       if (hit?.closest('[data-testid="transfer-cubes"]')) return;
     } else if ((event?.target as Element | null)?.closest?.('[data-testid="transfer-cubes"]')) {
@@ -140,7 +143,8 @@
   $effect(() => {
     if (cubeAction?.lit) reading = false;
   });
-  const close = () => {
+  const close = (event: Event) => {
+    if (event instanceof PointerEvent && event.pointerType === "touch") return;
     clearTimeout(closing);
     closing = setTimeout(() => (reading = false), 160);
   };
@@ -152,10 +156,19 @@
   data-testid="corner"
   data-player={name}
   data-ping-fallback={`seat:${seat}`}
+  {@attach !aimed && !cubeAction?.lit && character
+    ? touchPreview(".slip-hit, .hand .mini", (node, dismiss) => {
+        dismissSheet = node ? dismiss : undefined;
+        clearTimeout(closing);
+        reading = !!node;
+      })
+    : undefined}
   onpointerenter={open}
   onpointerleave={close}
-  onfocusin={open}
-  onfocusout={close}
+  onfocusin={(event) => (event.target as Element).matches(":focus-visible") && open(event)}
+  onfocusout={(event) => {
+    if (!dismissSheet) close(event);
+  }}
   role="group"
   aria-label="{name}'s seat"
   {@attach feedback(undefined, () => ({
@@ -221,8 +234,10 @@
             !(event.target as Element).closest(
               "button:not([aria-disabled='true']), input, [data-testid='character-journal']",
             )
-          )
+          ) {
+            dismissSheet?.();
             onselect();
+          }
         }}
         in:scale={{ start: 0.4, duration: 170, easing: cubicOut }}
         out:scale={{ start: 0.4, duration: 110, easing: cubicIn }}
@@ -464,6 +479,12 @@
     pointer-events: auto;
   }
 
+  @media (max-width: 1100px) {
+    .big {
+      width: min(31rem, 72vw, calc((100dvh - 16rem) * 1.2));
+    }
+  }
+
   .sheet-wrap {
     width: 100%;
     height: 100%;
@@ -635,6 +656,15 @@
     width: 100%;
   }
 
+  /* A short pile leaves empty space over the board. Only the cards catch taps there. */
+  .corner > .hand {
+    pointer-events: none;
+  }
+
+  .hand .mini {
+    pointer-events: auto;
+  }
+
   .tr .hand,
   .br .hand {
     justify-content: flex-end;
@@ -755,5 +785,27 @@
   .tl .bubbles,
   .bl .bubbles {
     align-items: flex-start;
+  }
+
+  @media (max-width: 1100px), (max-height: 660px) {
+    .corner {
+      gap: 0.25rem;
+    }
+
+    .slip {
+      height: clamp(6rem, 16dvh, 8.8rem);
+    }
+
+    .slip.active {
+      height: clamp(7.2rem, 19dvh, 10rem);
+    }
+
+    .hand {
+      --card: 2rem;
+    }
+
+    .mini {
+      height: 2.85rem;
+    }
   }
 </style>

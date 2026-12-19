@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { characterVoice } from "#lib/characters/voice.svelte.ts";
   import { handLimit, nextDecision, pack, reject, tablePlayers } from "@repo/game";
@@ -14,7 +15,8 @@
     Purchase,
     SeatId,
   } from "@repo/game";
-  import { untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
+  import { touchAvailable } from "#lib/input.ts";
   import { flip } from "svelte/animate";
   import { cubicIn } from "svelte/easing";
   import { fade, fly } from "svelte/transition";
@@ -199,6 +201,13 @@
     (game.players[other]?.hand ?? []).flatMap((id) => world.campaign.playerCards[id] ?? []);
   const handCards = $derived(sortHand(cardsOf(seat), (card) => cardName(world, card.id)));
   // The fan tightens as the hand grows, and further when its column is too narrow, so it never reaches the prompts.
+  const hoverCard = getContext<((card: CardId | null) => void) | undefined>("card-hover");
+  let dismissCard: (() => void) | undefined;
+  const preview = touchPreview("[data-preview-card]", (node, dismiss) => {
+    dismissCard = node ? dismiss : undefined;
+    hoverCard?.((node?.dataset.previewCard as CardId | undefined) ?? null);
+  });
+
   let handWidth = $state(0);
   let hand = $state<HTMLElement>();
   const cardWidth = $derived.by(() => {
@@ -546,8 +555,8 @@
       <div class="setup" data-testid="setup-infect-bar">
         <div>
           {#if opening > 0}
-            <strong>{opening}</strong> Infection card{opening === 1 ? "" : "s"} left to flip. Anyone can
-            click the Infection deck, or press Space.
+            <strong>{opening}</strong> Infection card{opening === 1 ? "" : "s"} left to flip.
+            {touchAvailable.current ? "Anyone can tap the Infection deck." : "Anyone can click the Infection deck, or press Space."}
             {#if hollowSetup}
               <span class="hollow-note" class:now={opening <= 3} data-testid="hollow-setup-note">
                 {#if opening <= 3}
@@ -633,9 +642,10 @@
             class:picking={handSelectionMode}
             data-testid="hand"
             data-ping-fallback={`seat:${seat}`}
+            {@attach preview}
             bind:this={hand}
             bind:clientWidth={handWidth}
-            style:--card-size={`${HAND_CARD_SIZE}rem`}
+            style:--hand-size={`${HAND_CARD_SIZE}rem`}
             style:--overlap={`${overlap}rem`}
             in:fade={{ duration: 220 }}
           >
@@ -703,7 +713,10 @@
                         style:--i={order}
                         data-use={tag.key}
                         aria-disabled={tag.disabled ? "true" : undefined}
-                        onclick={tag.run}
+                        onclick={() => {
+                          dismissCard?.();
+                          tag.run();
+                        }}
                       >
                         {#if tag.icon}<ActionIcon action={tag.icon} size="1.5rem" />{:else}<i
                             class="star">✦</i
@@ -715,6 +728,7 @@
                 {/if}
                 <div
                   class="lift"
+                  data-preview-card={!handSelectionMode || tags.length ? card.id : undefined}
                   data-ping={`card:${card.id}`}
                   style:--angle={`${fanAngle(index)}deg`}
                   style:--drop={`${Math.abs(fanAngle(index)) * 0.06}rem`}
@@ -746,7 +760,7 @@
             {#if handPick.a}<ActionIcon action={handPick.a} size="2.4rem" />{/if}
             <div class="say">
               <strong>{handPick.title}</strong>
-              <span>{handPick.prompt} Esc or a right click cancels.</span>
+              <span>{handPick.prompt}{touchAvailable.current ? "" : " Esc or a right click cancels."}</span>
               {#if handPickSeats.length > 1}
                 <div class="hand-switch" data-testid="hand-pick-seats">
                   <span>Hand:</span>
@@ -792,7 +806,7 @@
             {#if dockChoice.a}<ActionIcon action={dockChoice.a} size="2.4rem" />{/if}
             <div class="say">
               <strong>{dockChoice.title}</strong>
-              <span>{dockChoice.prompt} Esc or a right click cancels.</span>
+              <span>{dockChoice.prompt}{touchAvailable.current ? "" : " Esc or a right click cancels."}</span>
               <div class="chips beckoning">
                 {#each dockChoice.options as option (option.key)}
                   <button type="button" data-use={option.key} onclick={() => onchip?.(option.key)}
@@ -808,7 +822,7 @@
             {#if aiming.a}<ActionIcon action={aiming.a} size="2.4rem" />{/if}
             <div class="say">
               <strong>{aiming.label}</strong>
-              <span>{aiming.prompt}{aiming.held ? "" : " Esc or a right click cancels."}</span>
+              <span>{aiming.prompt}{aiming.held || touchAvailable.current ? "" : " Esc or a right click cancels."}</span>
             </div>
             <div class="step-actions">
               {#if aiming.confirm}
@@ -831,7 +845,7 @@
               {discarding.map((other) => seatName(world, other)).join(", ")} must discard down to the
               hand limit.
               {discarding.some(owns)
-                ? "Click a card in that hand, or play an event."
+                ? "Select a card in that hand, or play an event."
                 : "Waiting for them."}
             </p>
           </div>
@@ -847,9 +861,9 @@
             <p class="prompt">
               {decisionTitle(world, pending)}
               {#if pendingHandActive && pendingHandKind === "giveCard" && !pickedGiveCard}
-                Click a card in your hand to give{playable.size ? ", or play an event" : ""}.
+                Select a card in your hand to give{playable.size ? ", or play an event" : ""}.
               {:else if pendingHandActive && pendingHandKind !== "giveCard"}
-                Click a highlighted card in hand to discard.
+                Select a highlighted card in hand to discard.
               {/if}
             </p>
             {#if pendingHandSeats.length > 1}
@@ -1096,10 +1110,7 @@
     padding-bottom: 0.45rem;
   }
 
-  .slot:hover .tags,
-  .slot:has(:focus-visible) .tags,
-  .slot:has(:global(.focus-only):focus) .tags,
-  .slot:has(.tags :focus) .tags {
+  .slot:has(.lift:global([data-touch-preview]), :focus-visible) .tags {
     display: flex;
   }
 
@@ -1186,7 +1197,7 @@
     padding-bottom: 0.6rem;
   }
 
-  .dock :is(button, input, summary, .slot, .events, .free-list, .slip, .setup) {
+  .dock :is(button, summary, .slot, .events, .free-list, .slip, .setup) {
     pointer-events: auto;
   }
 
@@ -1274,7 +1285,7 @@
     left: 50%;
     width: max-content;
     max-width: calc(100vw - 4rem);
-    max-height: min(34rem, calc(100vh - 14rem));
+    max-height: min(34rem, calc(100dvh - 14rem));
     padding: 0.75rem 0.8rem 0.6rem;
     overflow: auto;
     translate: -50% 0;
@@ -1458,6 +1469,9 @@
     gap: 0.9rem;
     width: max-content;
     max-width: min(66rem, calc(100vw - 4rem));
+    max-height: calc(100dvh - 16rem);
+    overflow: auto;
+    overscroll-behavior: contain;
     padding: 0.9rem 1rem;
     border-radius: 2px;
     background: var(--document);
@@ -1529,6 +1543,7 @@
   }
 
   .hand {
+    --card-size: var(--hand-size);
     display: flex;
     align-self: stretch;
     justify-content: center;
@@ -1541,13 +1556,7 @@
     margin-inline: calc(var(--overlap) / -2);
   }
 
-  .slot:hover {
-    z-index: 6;
-  }
-
-  .slot:has(:focus-visible),
-  .slot:has(:global(.focus-only):focus),
-  .slot:has(.tags :focus) {
+  .slot:has(.lift:global([data-touch-preview]), :focus-visible) {
     z-index: 5;
   }
 
@@ -1559,19 +1568,30 @@
     transform: translateY(var(--drop)) rotate(var(--angle));
     transform-origin: 50% 140%;
     transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    --raised: translateY(-0.65rem) rotate(calc(var(--angle) * 0.15)) scale(1.22);
   }
 
-  /* A card pointed at rises out of the fan, mostly straightened and large enough to read. */
-  .slot:hover .lift,
-  .slot:has(:focus-visible) .lift,
-  .slot:has(:global(.focus-only):focus) .lift {
-    transform: translateY(-0.65rem) rotate(calc(var(--angle) * 0.15)) scale(1.22);
+  /* Lift without scaling sideways over adjacent cards while selecting from a tight fan. */
+  .picking .lift {
+    --raised: translateY(-1.15rem) rotate(calc(var(--angle) * 0.15)) scale(1.06);
   }
 
-  /* While picking cards to discard, lift cleanly without scaling sideways over adjacent cards in tight fans. */
-  .hand.picking .slot:hover .lift,
-  .hand.picking .slot:has(:focus-visible) .lift {
-    transform: translateY(-1.15rem) rotate(calc(var(--angle) * 0.15)) scale(1.06);
+  .slot:has(.lift:global([data-touch-preview]), :focus-visible) .lift {
+    transform: var(--raised);
+  }
+
+  @media (hover: hover) {
+    .slot:is(:hover, :has(:global(.focus-only):focus), :has(.tags :focus)) {
+      z-index: 6;
+    }
+
+    .slot:is(:hover, :has(:global(.focus-only):focus), :has(.tags :focus)) .tags {
+      display: flex;
+    }
+
+    .slot:is(:hover, :has(:global(.focus-only):focus)) .lift {
+      transform: var(--raised);
+    }
   }
 
   .empty,
@@ -1664,22 +1684,6 @@
     transform: translateY(1px);
   }
 
-  .chips small {
-    margin-left: 0.35rem;
-    color: var(--muted);
-    font-size: 0.74rem;
-  }
-
-  .chips small.free {
-    color: var(--good);
-  }
-
-  .chips small.count {
-    padding: 0 0.3rem;
-    border-radius: 2px;
-    background: rgb(231 220 198 / 0.12);
-  }
-
   button.primary,
   .setup button.primary {
     border-color: var(--paper);
@@ -1695,5 +1699,87 @@
   button:disabled {
     opacity: 0.35;
     cursor: default;
+  }
+
+  @media (max-width: 1100px) {
+    .hand {
+      --card-size: min(var(--hand-size), 2.2dvh);
+    }
+
+    /* Leave room for the rotated lower corners as the fan grows. */
+    .hand:has(.slot:nth-child(3)) {
+      padding-bottom: 0.85rem;
+    }
+
+    .hand:not(.picking) .lift {
+      --raised: translateY(-0.65rem) rotate(calc(var(--angle) * 0.15)) scale(1.4);
+    }
+
+    .hand:not(.picking) .tags {
+      bottom: calc(100% + 5.6rem);
+    }
+  }
+
+  /* Only the space between occupied seats counts as available hand width. */
+  .frame {
+    container: dock / inline-size;
+  }
+
+  @container dock (width < 37rem) {
+    .dock {
+      gap: 0.5rem;
+    }
+
+    .setup {
+      flex-wrap: wrap;
+      gap: 0.5rem 0.8rem;
+    }
+
+    .slip.step {
+      gap: 0.4rem;
+    }
+
+    .slip {
+      max-height: min(13rem, 36dvh);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    .say strong {
+      font-size: 1.08rem;
+    }
+
+    .say span {
+      font-size: 0.85rem;
+    }
+  }
+
+  /* When the slip would leave only a sliver of each card, give the fan the full span. */
+  @container dock (width < 30rem) {
+    .dock:has(.middle .slip) {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    .held {
+      flex: none;
+    }
+
+    .middle {
+      max-width: none;
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    .tags {
+      max-height: calc(100dvh - 25rem);
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding-inline: 0.6rem;
+    }
+
+    .tags button {
+      flex: none;
+    }
   }
 </style>

@@ -91,9 +91,7 @@
     data-dest="storage"
     data-ping="hud:storage"
     aria-label={`Package 6 — Inoculation deck: ${total} cards stored`}
-    aria-expanded={open}
-    onpointerenter={() => tip.show("storage")}
-    onfocus={() => tip.show("storage")}
+    {...tip.trigger("storage")}
   >
     <span class="pkg-icon" aria-hidden="true">
       <span class="pkg-lid"></span>

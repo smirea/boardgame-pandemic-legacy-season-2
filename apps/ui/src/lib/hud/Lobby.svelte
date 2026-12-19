@@ -332,4 +332,18 @@
     padding: 0.3rem 0.75rem;
     font-size: 0.8rem;
   }
+
+  @media (max-height: 700px) {
+    .lobby {
+      gap: 0.65rem;
+      max-height: calc(100dvh - 7rem);
+      padding: 1rem 1.3rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .lobby > * {
+      flex: none;
+    }
+  }
 </style>

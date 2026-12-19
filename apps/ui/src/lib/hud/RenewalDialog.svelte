@@ -173,7 +173,7 @@
     flex-direction: column;
     gap: 0.9rem;
     width: min(84rem, calc(100vw - 2.5rem));
-    height: min(50rem, calc(100vh - 5rem));
+    height: min(50rem, calc(100dvh - 5rem));
     padding: 1.2rem 1.4rem;
     overflow: hidden;
     border: 1px solid var(--line);

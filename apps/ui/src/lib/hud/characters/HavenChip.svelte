@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { CityId } from "@repo/game";
   import { cityName } from "../labels.svelte.ts";
@@ -116,7 +117,6 @@
       role="listbox"
       aria-label="Home haven"
       tabindex="-1"
-      onpointerleave={() => look?.(null)}
       onkeydown={(event) => event.key === "Escape" && (event.stopPropagation(), close())}
       {@attach (element) => {
         const away = (event: PointerEvent) => {
@@ -127,7 +127,11 @@
       }}
     >
       {#each options as city (city)}
-        <div class="haven" role="presentation" onpointerenter={() => look?.(city)}>
+        <div
+          class="haven"
+          role="presentation"
+          {@attach previewRegion('[role="option"]', (node) => look?.(node ? city : null))}
+        >
           {#if naming === city}
             {@render field(city)}
           {:else}
@@ -135,7 +139,6 @@
               type="button"
               role="option"
               aria-selected={home === city}
-              onfocus={() => look?.(city)}
               onclick={() => {
                 pick(city);
                 close();

@@ -133,7 +133,7 @@
 # Product principles
 
 - This is a private digital adaptation of Pandemic Legacy: Season 2 for playing with friends, including the full campaign story, flavor text, character portraits, voiced narrative sequences, procedural SFX, and adaptive ambient music. Holding O swaps a revealed card, door, or package to its scanned original for side-by-side reference. The legacy deck unlocks the exact campaign schedule at every point.
-- Laptop screens only, no mobile. The entire map is visible by default, and all the main UI fits on one screen with no page scroll.
+- Design for desktop first. Keep the same table, controls and information on an unfolded iPhone Duo in landscape. The entire map is visible by default, and all the main UI fits on one screen with no page scroll. Use shared touch previews for hover details and keep explicit actions directly tappable.
 - The UI is sleek, modern, and concise. Take layout cues from the physical game's table (tracks and decks along the edges, board in the middle).
 - Motion matters: state changes animate smoothly, and multi-step events (an epidemic, a route being built, a region revealed, a card played) get compound, sequenced animations instead of a snap.
 - Quality of life is a core value: track epidemics, count decks, show draw probabilities, and add similar aids wherever players would otherwise count by hand.

@@ -30,6 +30,8 @@
 </script>
 
 <script lang="ts">
+  import { clampToViewport } from "#lib/cards/fit.ts";
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import type { Campaign, Game } from "@repo/game";
   import { backOut } from "svelte/easing";
   import { fade, scale } from "svelte/transition";
@@ -62,16 +64,6 @@
     Boolean(detail && (detail.rule || detail.rows?.length || detail.routes?.length || detail.cards?.length || detail.footer)),
   );
   let showDetail = $state(false);
-
-  function clampToViewport(node: HTMLElement) {
-    const pad = 12;
-    const rect = node.getBoundingClientRect();
-    const maxRight = window.innerWidth - pad;
-    let shift = 0;
-    if (rect.right > maxRight) shift = maxRight - rect.right;
-    if (rect.left + shift < pad) shift = pad - rect.left;
-    if (shift !== 0) node.style.marginLeft = `${Math.round(shift)}px`;
-  }
 </script>
 
 {#snippet glyph(kind: Glyph)}
@@ -136,10 +128,7 @@
     class="tag-wrap"
     role="group"
     aria-label={objective.name}
-    onpointerenter={() => (showDetail = true)}
-    onpointerleave={() => (showDetail = false)}
-    onfocusin={() => (showDetail = true)}
-    onfocusout={() => (showDetail = false)}
+    {@attach previewRegion(".inspectable", (node) => (showDetail = !!node))}
   >
     <span
       class="objective inspectable"
@@ -267,6 +256,20 @@
     translate: -50% 0;
     white-space: normal;
     pointer-events: none;
+  }
+
+  @media (max-width: 1100px), (max-height: 660px) {
+    .obj-pop {
+      max-width: calc(100vw - 1.6rem);
+      max-height: calc(100dvh - 13rem);
+      overflow: auto;
+      overscroll-behavior: contain;
+      pointer-events: auto;
+    }
+
+    .obj-pop > :global(*) {
+      flex: none;
+    }
   }
 
   .obj-pop[data-align="left"] {
@@ -620,5 +623,26 @@
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  @media (max-width: 1100px) {
+    .tag-wrap,
+    .objective,
+    .face {
+      min-width: 0;
+      max-width: 100%;
+      line-height: 1.1;
+    }
+
+    .face {
+      gap: 0.25rem;
+    }
+
+    .objective {
+      padding-inline: 0.35rem;
+      min-height: 2.4rem;
+      white-space: normal;
+      text-align: center;
+    }
   }
 </style>

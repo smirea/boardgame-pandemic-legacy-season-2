@@ -9,6 +9,7 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { dossierView, stickerStock } from "@repo/game";
   import type { Campaign } from "@repo/game";
+  import { touchAvailable } from "#lib/input.ts";
   import { fitZoom } from "#lib/cards/fit.ts";
   import BoxSpread from "./box/BoxSpread.svelte";
   import { BOX_KINDS, boxContents, kindColor } from "./box/contents.ts";
@@ -77,7 +78,7 @@
   /** The seal laid out when a press began. Focus lays a seal out before its click arrives, so the click cannot tell. */
   let held: string | null = null;
   const look = (slot: BoxSlot) => ({
-    onpointerenter: () => (pointed = slot.key),
+    onpointerenter: (event: PointerEvent) => event.pointerType !== "touch" && (pointed = slot.key),
     onpointerdown: () => (held = chosen),
     onfocus: () => (chosen = slot.key),
     // A click on the one laid out puts it away.
@@ -191,7 +192,9 @@
             <i></i>{entry.label} <b>{counts[entry.id]}</b>
           </button>
         {/each}
-        <p class="how">Rest on anything to see it, click to keep it laid out.</p>
+        {#if !touchAvailable.current}
+          <p class="how">Rest on anything to see it, click to keep it laid out.</p>
+        {/if}
       </div>
       <!-- The last package or door crossed stays laid out until the pointer leaves them all, so the spread does not
 				flicker in the gaps between doors. -->
@@ -288,7 +291,7 @@
     flex-direction: column;
     gap: 0.8rem;
     width: min(94rem, calc(100vw - 2rem));
-    height: min(48rem, calc(100vh - 6rem));
+    height: min(48rem, calc(100dvh - 6rem));
     box-sizing: border-box;
     padding: 1rem 1.4rem 1.1rem;
     border-radius: 2px;
@@ -642,5 +645,48 @@
 
   .hint {
     color: var(--paper-muted);
+  }
+
+  @media (max-width: 1100px) {
+    .box {
+      gap: 0.6rem;
+      padding: 0.65rem 0.8rem;
+    }
+
+    header {
+      flex-wrap: wrap;
+      gap: 0.4rem 0.7rem;
+    }
+
+    h2 {
+      flex: none;
+      font-size: 1.6rem;
+    }
+
+    .tabs button {
+      flex: 1;
+      min-height: 2.35rem;
+      padding-inline: 0.6rem;
+    }
+
+    .tally {
+      flex: 1 1 6rem;
+      text-align: right;
+    }
+
+    .shelves {
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      gap: 0.5rem 0.8rem;
+    }
+
+    .kinds {
+      flex-wrap: wrap;
+    }
+
+    .kind {
+      flex: auto;
+      justify-content: center;
+      min-height: 2.1rem;
+    }
   }
 </style>

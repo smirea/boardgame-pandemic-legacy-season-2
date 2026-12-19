@@ -566,4 +566,10 @@
     color: #b7a98e;
     font-style: italic;
   }
+
+  @media (any-pointer: coarse) {
+    .char-rename .pen {
+      opacity: 1;
+    }
+  }
 </style>

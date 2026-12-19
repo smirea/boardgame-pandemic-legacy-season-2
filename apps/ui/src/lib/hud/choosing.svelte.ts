@@ -341,12 +341,12 @@ export function createChoosing(source: ChoosingSource) {
     const { takeFrom, giveTo } = transferOptions;
     let prompt: string;
     if (takeFrom.size && giveTo.size)
-      prompt = "Click lit cubes on a character to take or give one.";
-    else if (takeFrom.size) prompt = "Click a character's lit cubes to take one.";
+      prompt = "Select lit cubes on a character to take or give one.";
+    else if (takeFrom.size) prompt = "Select a character's lit cubes to take one.";
     else if (giveTo.size === 1) {
       const [onlyPartner] = [...giveTo.keys()];
-      prompt = `Click your lit cubes to give one to ${seatName(world, onlyPartner!)}.`;
-    } else prompt = "Click your lit cubes to choose who to give one to.";
+      prompt = `Select your lit cubes to give one to ${seatName(world, onlyPartner!)}.`;
+    } else prompt = "Select your lit cubes to choose who to give one to.";
     return {
       label: "Transfer",
       a: "transfer",
@@ -379,7 +379,7 @@ export function createChoosing(source: ChoosingSource) {
         cardPick: {
           title,
           prompt: runs.size
-            ? `Click one of the lit cards, or ${player ? "take none" : "set none aside"}.`
+            ? `Select one of the lit cards, or ${player ? "take none" : "set none aside"}.`
             : "The discard pile holds no card to take.",
           a: null,
           groups: [
@@ -413,7 +413,7 @@ export function createChoosing(source: ChoosingSource) {
           cities,
           pawns,
           held: true,
-          prompt: `Click any lit seat or pawn to add ${cardName(world, pending.card)} to their hand.`,
+          prompt: `Select any lit seat or pawn to add ${cardName(world, pending.card)} to their hand.`,
         },
       };
     }
@@ -434,13 +434,13 @@ export function createChoosing(source: ChoosingSource) {
         held: true,
         prompt:
           pending.t === "workerReturn"
-            ? "Click any lit haven on the grid to start your next turn there."
+            ? "Select any lit haven on the grid to start your next turn there."
             : pending.t === "freeEdge"
               ? cities.size
-                ? `Click a lit city to draw a free ${line} to it from ${cityName(from)}.`
+                ? `Select a lit city to draw a free ${line} to it from ${cityName(from)}.`
                 : `No ${line} can be drawn from ${cityName(from)}.`
               : cities.size
-                ? "Click a lit city to take one Hollow Man off it."
+                ? "Select a lit city to take one Hollow Man off it."
                 : "No Hollow Men stand on the board.",
         ...(pending.t === "workerReturn"
           ? {}
@@ -565,8 +565,8 @@ export function createChoosing(source: ChoosingSource) {
       prompt:
         prompt ??
         (runs.size === 1
-          ? "Click the lit pawn on the map, or its seat."
-          : `Click one of the ${runs.size} lit pawns on the map, or their seat.`),
+          ? "Select the lit pawn on the map, or its seat."
+          : `Select one of the ${runs.size} lit pawns on the map, or their seat.`),
     };
   }
 
@@ -576,7 +576,7 @@ export function createChoosing(source: ChoosingSource) {
     a: Action["a"] | null,
     groups: CardPick["groups"],
     runs: Map<CardId, () => void>,
-    prompt = runs.size === 1 ? "Click the lit card." : "Click one of the lit cards.",
+    prompt = runs.size === 1 ? "Select the lit card." : "Select one of the lit cards.",
   ) {
     if (!runs.size) return;
     only();
@@ -708,7 +708,7 @@ export function createChoosing(source: ChoosingSource) {
       handPick = {
         title: options.title,
         prompt: canConfirm
-          ? `${selected.length} card${selected.length === 1 ? "" : "s"} selected${laborerNote}. Click ${options.confirmLabel} or toggle cards.`
+          ? `${selected.length} card${selected.length === 1 ? "" : "s"} selected${laborerNote}. Select ${options.confirmLabel} or toggle cards.`
           : `Select City cards from your hand to discard${laborerNote} (${selected.length} selected).`,
         a: options.a,
         seat: activeSeat,
@@ -782,7 +782,7 @@ export function createChoosing(source: ChoosingSource) {
         title: ACTION_NAMES[name],
         prompt:
           selected.length === 2
-            ? `2 cards selected to discard. Click ${confirmLabel} or toggle cards.`
+            ? `2 cards selected to discard. Select ${confirmLabel} or toggle cards.`
             : `Select 2 cards from your hand to discard (${selected.length}/2).`,
         a: name,
         seat: activeSeat,
@@ -819,7 +819,7 @@ export function createChoosing(source: ChoosingSource) {
             new Map(
               readyTakes.map((take) => [take, () => act({ a: name, discard: discarded, take })]),
             ),
-            "Click the card to take.",
+            "Select the card to take.",
           );
         },
       };
@@ -869,12 +869,12 @@ export function createChoosing(source: ChoosingSource) {
     const eligibleIds = new Set(byCard.keys());
     const prompt =
       name === "transmit"
-        ? "Click a City card in your hand to transmit."
+        ? "Select a City card in your hand to transmit."
         : name === "produce"
-          ? "Click a Produce Supplies card in your hand."
+          ? "Select a Produce Supplies card in your hand."
           : name === "broker" || name === "trade" || name === "investigate"
-            ? "Click a card in your hand to discard for the swap."
-            : "Click a highlighted card in your hand to discard.";
+            ? "Select a card in your hand to discard for the swap."
+            : "Select a highlighted card in your hand to discard.";
     handPick = {
       title,
       prompt,
@@ -922,7 +922,7 @@ export function createChoosing(source: ChoosingSource) {
         name,
         [{ label: "Player discard pile", pile: "player", cards: takes.map(([take]) => take) }],
         new Map(takes),
-        "Click the card to take.",
+        "Select the card to take.",
       );
     }
     if (name === "share") return aimPartners(name, offered);
@@ -966,7 +966,7 @@ export function createChoosing(source: ChoosingSource) {
             "card" in action && action.card ? [[action.card, () => act(action)]] : [],
           ),
         ),
-        "Click the card to take.",
+        "Select the card to take.",
       );
     const giveFromHand = () => {
       if (!pickSingleHandCard(`Give a card to ${who}`, name, gives))
@@ -1146,8 +1146,8 @@ export function createChoosing(source: ChoosingSource) {
         recons: new Set(routeIds),
         prompt:
           routeIds.length === 1
-            ? "Click the lit recon box on the map."
-            : `Click one of the ${routeIds.length} lit recon boxes on the map.`,
+            ? "Select the lit recon box on the map."
+            : `Select one of the ${routeIds.length} lit recon boxes on the map.`,
       };
       return;
     }
@@ -1452,7 +1452,7 @@ export function createChoosing(source: ChoosingSource) {
       "Give a cube to …",
       "transfer",
       runs,
-      `Click one of the ${runs.size} lit players to give them a cube.`,
+      `Select one of the ${runs.size} lit players to give them a cube.`,
     );
     return true;
   }
@@ -1469,7 +1469,7 @@ export function createChoosing(source: ChoosingSource) {
       return {
         lit,
         label: `Take 1 supply cube from ${seatName(world, seat)}`,
-        hint: "Click cubes to take",
+        hint: "Select cubes to take",
         onclick: () => step({ t: "cube", seat }),
       };
     }
@@ -1479,14 +1479,14 @@ export function createChoosing(source: ChoosingSource) {
       return {
         lit,
         label: `Give 1 supply cube to ${partner}`,
-        hint: `Click cubes to give to ${partner}`,
+        hint: `Select cubes to give to ${partner}`,
         onclick: () => step({ t: "cube", seat }),
       };
     }
     return {
       lit,
       label: "Give 1 supply cube to another player",
-      hint: "Click cubes to give",
+      hint: "Select cubes to give",
       onclick: () => step({ t: "cube", seat }),
     };
   }
@@ -1656,8 +1656,8 @@ export function createChoosing(source: ChoosingSource) {
         ),
         lit,
         prompt: chosen.length
-          ? "Click a lit city to add it, or a ticked one to take it back."
-          : `Click up to ${several.max} of the lit cities.`,
+          ? "Select a lit city to add it, or a ticked one to take it back."
+          : `Select up to ${several.max} of the lit cities.`,
         multi: {
           picked: new Map(picks),
           verb: several.verb,
@@ -1704,8 +1704,8 @@ export function createChoosing(source: ChoosingSource) {
       cardPick = {
         title: aim.title,
         prompt: ordered
-          ? "Click the cards in the order they go back, top first. The rest keep their order below."
-          : `Click up to ${several.max} of the lit cards.`,
+          ? "Select the cards in the order they go back, top first. The rest keep their order below."
+          : `Select up to ${several.max} of the lit cards.`,
         a: null,
         groups: [
           {
@@ -1754,7 +1754,7 @@ export function createChoosing(source: ChoosingSource) {
       only();
       cardPick = {
         title: aim.title,
-        prompt: "Click a card in one hand, then a card in another.",
+        prompt: "Select a card in one hand, then a card in another.",
         a: null,
         groups: seats.map((seat) => ({
           label: `${seatName(world, seat)}'s hand`,
@@ -1792,7 +1792,7 @@ export function createChoosing(source: ChoosingSource) {
     dismiss();
     handPick = {
       title: `Lockdown: destroy ${cardName(world, card)}`,
-      prompt: "Click any Player card in your hand to discard.",
+      prompt: "Select any Player card in your hand to discard.",
       a: null,
       seat: null,
       eligible: (seat) => {
@@ -1900,7 +1900,7 @@ export function createChoosing(source: ChoosingSource) {
       null,
       [{ label: "Player discard pile", pile: "player", cards: targets }],
       new Map(targets.map((target) => [target, () => aimTarget(target)])),
-      "Click the event to play again.",
+      "Select the event to play again.",
     );
   }
 

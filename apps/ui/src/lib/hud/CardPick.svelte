@@ -4,6 +4,7 @@
 	with a tick, or its place when the order matters.
 -->
 <script lang="ts">
+  import { touchAvailable } from "#lib/input.ts";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { CardId, World } from "@repo/game";
   import { cubicOut } from "svelte/easing";
@@ -45,7 +46,7 @@
     {#if pick.a}<ActionIcon action={pick.a} size="2.2rem" />{/if}
     <div class="say">
       <strong>{pick.title}</strong>
-      <span>{pick.prompt}{pick.held ? "" : " Esc or a right click cancels."}</span>
+      <span>{pick.prompt}{pick.held || touchAvailable.current ? "" : " Esc or a right click cancels."}</span>
     </div>
     <div class="buttons">
       {#if pick.confirm}
@@ -135,8 +136,8 @@
     min-height: 0;
     align-self: stretch;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: safe center;
+    justify-content: safe center;
   }
 
   .piles {

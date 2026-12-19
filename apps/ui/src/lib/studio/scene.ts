@@ -83,6 +83,8 @@ export const VIEWPORTS = [
   { name: 'MacBook Pro 14"', width: 1512, height: 870 },
   { name: 'MacBook Pro 16"', width: 1728, height: 1000 },
   { name: "Full HD", width: 1920, height: 1080 },
+  { name: "iPhone Duo · landscape", width: 951, height: 585 },
+  { name: "iPhone Duo · landscape (collapsed toolbar)", width: 951, height: 620 },
 ] as const;
 
 export const restingUi = (): SceneUi => ({

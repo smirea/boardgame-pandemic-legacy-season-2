@@ -422,14 +422,14 @@
         <h3>{heading}</h3>
         <p class="hint">
           {#if activeAbility}
-            Adding <b>{activeAbility.name}</b> — click a {anyMultiPlace
+            Adding <b>{activeAbility.name}</b> — select a {anyMultiPlace
               ? "character or slot"
               : "character"}
           {:else if activePlace?.scarName}
-            Covering <b>{activePlace.scarName}</b> on <b>{activePlace.character.name}</b> — click an
+            Covering <b>{activePlace.scarName}</b> on <b>{activePlace.character.name}</b> — select an
             upgrade
           {:else if activePlace}
-            Adding to <b>{activePlace.character.name}</b> — click an upgrade
+            Adding to <b>{activePlace.character.name}</b> — select an upgrade
           {:else}
             Pick an upgrade or a character
           {/if}
@@ -494,7 +494,7 @@
           {:else if offer.reason}
             <small class="reason">{offer.reason}</small>
           {:else if selected}
-            <span class="action">Click a character slot to apply</span>
+            <span class="action">Select a character slot to apply</span>
           {/if}
         </button>
       {:else}

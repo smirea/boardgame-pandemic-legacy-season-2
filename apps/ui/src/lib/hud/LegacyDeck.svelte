@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchAvailable } from "#lib/input.ts";
   import { CloseButton } from "@stefan.inc/boardgame-engine/svelte";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack, sealKey } from "@repo/game";
@@ -104,7 +105,7 @@
     <div>
       <h3>Top of the deck</h3>
       <p>{when}</p>
-      <p class="hint">Hold O to see the printed original. Unread cards stay face down.</p>
+      <p class="hint">{touchAvailable.current ? "Menu → Show printed originals" : "Hold O to see the printed original"}. Unread cards stay face down.</p>
     </div>
   </div>
 
@@ -167,6 +168,18 @@
     display: flex;
     align-items: baseline;
     gap: 1.2rem;
+  }
+
+  @media (any-pointer: coarse) {
+    header {
+      position: sticky;
+      top: -1.2rem;
+      z-index: 1;
+      flex: none;
+      margin: -1.2rem -1.6rem 0;
+      padding: 0.65rem 1.6rem;
+      background: var(--document);
+    }
   }
 
   h2 {

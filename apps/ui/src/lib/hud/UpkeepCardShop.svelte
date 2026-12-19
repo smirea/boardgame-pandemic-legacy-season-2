@@ -344,11 +344,11 @@
         </span>
         <span class="text">{offer.text}</span>
         {#if canUnsetFromSelected && selectedEntry}
-          <span class="cue remove">Applied to {selectedEntry.cityName} · click to remove</span>
+          <span class="cue remove">Applied to {selectedEntry.cityName} · select to remove</span>
         {:else if canApplyToSelected && selectedEntry}
           <span class="cue apply">Apply to {selectedEntry.cityName}</span>
         {:else if isArmed}
-          <span class="cue armed">Selected · click a card below</span>
+          <span class="cue armed">Selected · select a card below</span>
         {:else if offer.reason}
           <span class="cue reason">{offer.reason}</span>
         {/if}
@@ -359,7 +359,7 @@
   <div class="bar">
     <p class="prompt" role="status">
       {#if armedOffer}
-        <b>{armedOffer.name}</b> selected — click an open card to apply, or a new {armedOffer.name} card
+        <b>{armedOffer.name}</b> selected — select an open card to apply, or a new {armedOffer.name} card
         to remove.
         <button type="button" class="link-btn" onclick={() => (selectedUpgrade = null)}
           >Cancel</button
@@ -382,11 +382,11 @@
           ? "An upgrade sticks to a city’s Player card."
           : "An upgrade sticks to a city’s Infection card."}
       {:else if !anyBuyable && view.placedCount > 0}
-        All placed or no units left. Click × on any new sticker to remove it.
+        All placed or no units left. Select × on any new sticker to remove it.
       {:else if !anyBuyable}
         No upgrades available to place right now.
       {:else}
-        Pick an upgrade above, or click a card below.
+        Pick an upgrade above or a card below.
       {/if}
     </p>
 

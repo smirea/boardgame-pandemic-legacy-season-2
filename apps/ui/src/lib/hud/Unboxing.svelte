@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { touchAvailable } from "#lib/input.ts";
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { changesMap, openings, pack, tablePlayers } from "@repo/game";
   import type { BriefingEntry, Campaign, Command, Opening, PlayerId, Table } from "@repo/game";
@@ -346,10 +348,15 @@
   // The story's panel stands over the foot of the table while it is read, so the opening steps up above it.
   // It only grows while a story is read, so a longer line never shuffles the table under it.
   let storyRoom = $state(0);
-  let roomGuess = 250;
+  let roomGuess: number | undefined;
   $effect(() => {
     if (!reading) storyRoom = 0;
-    else storyRoom = Math.max(untrack(() => storyRoom), roomGuess);
+    else {
+      // Estimate only until the first dialogue panel is measured. A fixed
+      // desktop allowance can consume most of a short table.
+      const estimate = roomGuess ?? Math.min(250, room.height * 0.25);
+      storyRoom = Math.max(untrack(() => storyRoom), estimate);
+    }
   });
   $effect(() => {
     const host = root;
@@ -957,8 +964,11 @@
           style:width={`${label.w}px`}
           style:transform={`translate(${label.align === "right" ? label.x - label.w : label.align === "center" ? label.x - label.w / 2 : label.x}px, ${label.y}px)`}
           in:fade={{ duration: 360, delay: still ? 0 : 600 }}
-          onpointerenter={() => {
-            if (label.pile && !progress.stowing) peek = { pile: label.pile };
+          {@attach label.pile && !progress.stowing
+            ? touchPreview(".pile", (node) => (peek = node && label.pile ? { pile: label.pile } : null))
+            : undefined}
+          onpointerenter={(event) => {
+            if (event.pointerType !== "touch" && label.pile && !progress.stowing) peek = { pile: label.pile };
           }}
           role={label.pile ? "button" : undefined}
           aria-label={label.pile ? `${label.text}: ${label.count} pieces in a pile` : undefined}
@@ -986,9 +996,16 @@
             ? `${current?.from.t === "seal" ? "Open" : "Turn over"} ${current?.title ?? ""}`
             : piece.tip}
           onclick={() => opens && step()}
-          onpointerenter={(event) => enter(item, event.currentTarget)}
-          onpointerleave={leave}
-          onfocus={(event) => enter(item, event.currentTarget)}
+          {@attach opens ? undefined : touchPreview(".piece", (node) => {
+            if (node) enter(item, node);
+            else {
+              leave();
+              peek = null;
+            }
+          })}
+          onpointerenter={(event) => event.pointerType !== "touch" && enter(item, event.currentTarget)}
+          onpointerleave={(event) => event.pointerType !== "touch" && leave()}
+          onfocus={(event) => event.currentTarget.matches(":focus-visible") && enter(item, event.currentTarget)}
           onblur={leave}
           {@attach measure}
         >
@@ -1091,7 +1108,11 @@
             Read on<kbd>Space</kbd><Beacon gap="0.15rem" />
           </button>
         {:else if !progress.stowing && prompt && !activeStory}
-          <span class="prompt">{prompt}<kbd>Space</kbd></span>
+          {#if touchAvailable.current}
+            <button class="chart-btn" onclick={press}>{prompt}</button>
+          {:else}
+            <span class="prompt">{prompt}<kbd>Space</kbd></span>
+          {/if}
         {/if}
       </div>
 

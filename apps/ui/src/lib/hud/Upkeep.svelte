@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { reject, tablePlayers } from "@repo/game";
   import type { CharacterId, Command, PlayerId, PublicState } from "@repo/game";
@@ -115,14 +116,10 @@
       data-resource={item.key}
       data-ping={`upkeep-resource:${item.key}`}
       onclick={() => (picked = item.section)}
-      onpointerenter={() => (hoveredResource = item.key)}
-      onpointerleave={() => {
-        if (hoveredResource === item.key) hoveredResource = null;
-      }}
-      onfocus={() => (hoveredResource = item.key)}
-      onblur={() => {
-        if (hoveredResource === item.key) hoveredResource = null;
-      }}
+      {@attach previewRegion(".resource", (node) => {
+        if (node) hoveredResource = item.key;
+        else if (hoveredResource === item.key) hoveredResource = null;
+      })}
     >
       {#if item.glyph === "ability"}
         <svg class="ability-icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -434,7 +431,7 @@
     flex-direction: column;
     gap: 0.9rem;
     width: min(68rem, calc(100vw - 4rem));
-    height: min(46rem, calc(100vh - 7rem));
+    height: min(46rem, calc(100dvh - 7rem));
     padding: 1.2rem 1.4rem;
     overflow: hidden;
     border: 1px solid var(--line);
@@ -447,7 +444,7 @@
 
   .upkeep.abilities-open {
     width: min(88rem, calc(100vw - 2.5rem));
-    height: min(56rem, calc(100vh - 5rem));
+    height: min(56rem, calc(100dvh - 5rem));
   }
 
   @keyframes laid {
@@ -861,7 +858,7 @@
   @media (max-width: 720px) {
     .upkeep:not(.aside) {
       width: calc(100vw - 1rem);
-      height: calc(100vh - 4rem);
+      height: calc(100dvh - 4rem);
       padding: 0.75rem;
       gap: 0.55rem;
     }

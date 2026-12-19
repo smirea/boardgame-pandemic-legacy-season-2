@@ -30,6 +30,7 @@
   import type { BoardMarks, CitySpot } from "#lib/board/types.ts";
   import type { SessionView } from "#lib/session/session.svelte.ts";
   import { LS } from "#lib/storage.ts";
+  import { rotateToPlay } from "#lib/input.ts";
   import { setContext, tick, untrack, onDestroy } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import type { Snippet } from "svelte";
@@ -363,6 +364,7 @@
   let leftColumn = $state<HTMLElement | null>();
   let rightColumn = $state<HTMLElement | null>();
   let goals = $state<HTMLElement | null>();
+  let goalsHeight = $state(0);
 
   // Everyone sits round the table in turn order, clockwise, with this browser's player at the bottom right.
   // A replay seats the first player there.
@@ -554,13 +556,21 @@
 
   /** Escape and a right click put down whatever was half-chosen. */
   function cancel() {
+    if (tools.pinging) {
+      tools.pinging = false;
+      return true;
+    }
+    if (tools.penHeld) {
+      tools.releasePen();
+      return true;
+    }
     return tools.dropEraser() || choosing.cancel();
   }
 
+  const returnCube = (city: CityId) => ({ type: "PLACE_SUPPLY", city, count: -1 }) as const;
+  const canTakeBack = (city: CityId) => !briefingUp && !spectator && !reject(world, returnCube(city));
   function takeBack(city: CityId) {
-    if (briefingUp) return;
-    const command = { type: "PLACE_SUPPLY", city, count: -1 } as const;
-    if (reject(world, command) === null) send(command);
+    if (canTakeBack(city)) send(returnCube(city));
   }
 
   const population = new PopulationShow(said.pulse);
@@ -947,15 +957,21 @@
       const seat = node.parentElement?.querySelector<HTMLElement>(
         ":scope > .place.bl, :scope > .place.br",
       );
-      const floor = seat ? seat.offsetTop - 10 : (node.parentElement?.clientHeight ?? 0) * 0.62;
       // The panel is as short as the actions left to take, so its foot can be high up the column. The deck still
       // has to stand clear of the seat above it and that seat's piles.
       const above = node.parentElement?.querySelector<HTMLElement>(
         ":scope > .place.tl, :scope > .place.tr",
       );
-      const deck = node.querySelector<HTMLElement>("[data-turn-well]")?.offsetHeight ?? 0;
-      const ceiling = above ? above.offsetTop + above.offsetHeight + 10 + deck : 0;
-      node.style.top = `${Math.min(Math.max(panelFoot[side] ?? floor, ceiling), floor)}px`;
+      const deck = node.querySelector<HTMLElement>("[data-turn-well]");
+      const place = () => {
+        const floor = seat ? seat.offsetTop - 10 : (node.parentElement?.clientHeight ?? 0) * 0.62;
+        const ceiling = above ? above.offsetTop + above.offsetHeight + 10 + (deck?.offsetHeight ?? 0) : 0;
+        node.style.top = `${Math.min(Math.max(panelFoot[side] ?? floor, ceiling), floor)}px`;
+      };
+      const observer = new ResizeObserver(place);
+      for (const part of [node.parentElement, above, seat, deck]) if (part) observer.observe(part);
+      place();
+      return () => observer.disconnect();
     };
 
   // Animate cards flying out of the Player/Infection deck into Package 6 when inoculated.
@@ -1315,8 +1331,14 @@
   {/if}
 {/snippet}
 
+{#if rotateToPlay.current}
+  <div class="rotate" role="status">Rotate your device to landscape to play.</div>
+{/if}
+
 <div
   class="game"
+  inert={rotateToPlay.current}
+  onclickcapture={tools.capturePing}
   class:peeking
   style:--left={`${panels.sides.left}px`}
   style:--right={`${panels.sides.right}px`}
@@ -1342,11 +1364,8 @@
     legacyOut={legacyDeckOut}
     {canMonitor}
     {monitorReason}
-    hasDrawings={!spectator && tools.hasDrawings}
-    hasOwnDrawings={!spectator && tools.hasOwnDrawings}
-    erasing={tools.tool === "eraser"}
-    oneraser={() => tools.toggleEraser()}
-    onclear={tools.clear}
+    tools={spectator ? null : tools}
+    onfit={() => resetView++}
     peek={covered ? { on: peeking, toggle: () => (peeking = !peeking) } : null}
     onmenu={() => (menu = !menu)}
     onbox={() => (boxOpen = !boxOpen)}
@@ -1355,12 +1374,13 @@
     onspot={(next) => (spots = next ?? NO_SPOTS)}
   />
 
-  <main class="stage" bind:this={stage} data-dest="map">
+  <main class="stage" bind:this={stage} style:--goals-height={`${goalsHeight}px`} data-dest="map">
     <Board
       view={boardView}
       bind:this={board}
       oncity={(city) => choosing.step({ t: "city", city })}
       onrecon={(route) => choosing.step({ t: "recon", route })}
+      {canTakeBack}
       oncityback={(city) => cancel() || takeBack(city)}
       oncancel={cancel}
       onmiss={choosing.closeRing}
@@ -1403,7 +1423,7 @@
       </div>
     {/if}
     {#if game && snap.phase !== "upkeep"}
-      <div class="goals" data-align={goalsAlign} bind:this={goals}>
+      <div class="goals" data-align={goalsAlign} bind:this={goals} bind:clientHeight={goalsHeight}>
         <Objectives
           {snap}
           align={goalsAlign}
@@ -1829,8 +1849,8 @@
               prompt:
                 choosing.targeting.prompt ??
                 (choosing.targeting.cities.size === 1
-                  ? "Click the lit city on the map."
-                  : `Click one of the ${choosing.targeting.cities.size} lit cities on the map.`),
+                  ? "Select the lit city on the map."
+                  : `Select one of the ${choosing.targeting.cities.size} lit cities on the map.`),
               confirm: choosing.targeting.multi
                 ? {
                     label: `${choosing.targeting.multi.verb}: ${choosing.targeting.multi.count} of up to ${choosing.targeting.multi.max}`,
@@ -1888,6 +1908,19 @@
 </div>
 
 <style>
+  .rotate {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-host);
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    background: var(--table);
+    color: var(--ink);
+    font: 1.6rem var(--font-display);
+    text-align: center;
+  }
+
   .game {
     position: fixed;
     /* A page that hosts the game beside something else, such as the replay viewer, sets the inset. */
@@ -1922,7 +1955,7 @@
   }
 
   /* A hand card's uses open over it on hover alone, so the hand rises while the pointer or keyboard is on it. */
-  .dock-layer:is(:hover, :has(:global(:focus-visible))) {
+  .dock-layer:is(:hover, :has(:global(:focus-visible)), :has(:global([data-touch-preview]))) {
     z-index: var(--z-hover);
   }
 
@@ -2193,5 +2226,39 @@
   .game > :global(:first-child) {
     grid-row: 1;
     grid-column: 1;
+  }
+
+  @media (max-width: 1100px), (max-height: 660px) {
+    .game {
+      --corner-width: clamp(9.2rem, 17vw, 10.3rem);
+    }
+
+    .column {
+      --seat-card: var(--corner-width);
+      width: 14rem;
+      gap: 0.4rem;
+    }
+
+    /* Empty space beside a seat's piles may be over a city. */
+    .column > .place:has(.seated):not(.open) {
+      pointer-events: none;
+    }
+
+    .column.below-goals {
+      top: max(5.2rem, var(--goals-height) + 1.2rem);
+    }
+
+    .actions-slot {
+      min-width: 0;
+    }
+
+    .goals {
+      width: max-content;
+      max-width: calc(100% - 2 * (var(--corner-width) + 2rem));
+    }
+
+    .goals:is([data-align="left"], [data-align="right"]) {
+      max-width: calc(100% - var(--corner-width) - 3rem);
+    }
   }
 </style>

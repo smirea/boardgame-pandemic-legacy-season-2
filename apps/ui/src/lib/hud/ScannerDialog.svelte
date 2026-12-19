@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchAvailable } from "#lib/input.ts";
   import { CloseButton } from "@stefan.inc/boardgame-engine/svelte";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack } from "@repo/game";
@@ -182,7 +183,7 @@
         Door 35 — Triangulated signals: <b>{hintedLabels.join(", ")}</b>
       </p>
     {/if}
-    <span class="hold-o">Hold O for printed card</span>
+    <span class="hold-o">{touchAvailable.current ? "Menu → Show printed originals" : "Hold O for printed card"}</span>
   </footer>
 </section>
 

@@ -559,4 +559,22 @@
       translate: -0.5rem 0;
     }
   }
+
+  @media (max-width: 1100px), (max-height: 660px) {
+    .panel {
+      min-width: 0;
+    }
+
+    .list {
+      min-height: 3rem;
+    }
+
+    .pips {
+      gap: 0.13rem;
+    }
+
+    footer button {
+      padding-inline: 0.4rem;
+    }
+  }
 </style>

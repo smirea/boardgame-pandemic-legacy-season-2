@@ -4,7 +4,8 @@
   import { Canvas } from "@threlte/core";
   import { untrack } from "svelte";
   import { NoToneMapping, PCFShadowMap, WebGLRenderer } from "three";
-  import { inkOn } from "@stefan.inc/boardgame-engine";
+  import { chooseAnchorSide, inkOn, radialArcLayout } from "@stefan.inc/boardgame-engine";
+  import { boardTouch } from "./touch.ts";
   import ActionIcon from "#lib/hud/ActionIcon.svelte";
   import type { Rich } from "#lib/hud/rich.ts";
   import RichText from "#lib/hud/RichText.svelte";
@@ -27,6 +28,7 @@
     onrecon?: (route: string) => void;
     /** A right click on a city, which takes back what a click put there. */
     oncityback?: (city: CityId) => void;
+    canTakeBack?: (city: CityId) => boolean;
     onpointer?: (point: BoardPoint | null) => void;
     tool?: CursorTool | null;
     ondrawstart?: (point: BoardPoint) => void;
@@ -61,6 +63,7 @@
     oncity,
     onrecon,
     oncityback,
+    canTakeBack,
     onpointer,
     tool = null,
     ondrawstart,
@@ -119,8 +122,8 @@
   });
 
   function onToolDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
+    if (!event.isPrimary || event.button !== 0 || !tool) return;
     lastClient = { x: event.clientX, y: event.clientY };
-    if (event.button !== 0 || !tool) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -138,6 +141,7 @@
   }
 
   function onToolMove(event: PointerEvent) {
+    if (!event.isPrimary) return;
     lastClient = { x: event.clientX, y: event.clientY };
     const pt = scene?.boardPoint(event.clientX, event.clientY) ?? null;
     onpointer?.(pt);
@@ -152,8 +156,8 @@
     }
   }
 
-  function onToolUp() {
-    if (!toolDown) return;
+  function onToolUp(event: PointerEvent) {
+    if (!event.isPrimary || !toolDown) return;
     toolDown = false;
     if (tool === "pen") ondrawend?.();
     else if (tool === "eraser") oneraseend?.();
@@ -176,6 +180,7 @@
     x: number;
     y: number;
     name?: Placement;
+    touch?: boolean;
   } | null>(null);
   // The slip opens away from the city's printed name, so the name it lights up stays in view, unless the
   // screen's edge leaves no room on that side.
@@ -185,11 +190,11 @@
     const height = element?.clientHeight ?? 0;
     const x = hovered?.x ?? 0;
     const y = hovered?.y ?? 0;
-    const up = y > height - 200 ? true : y < 200 ? false : (name?.z ?? 0) > 0;
-    // Over a city with its ring open, the slip keeps to the side the ring left free.
-    if (ringAt && hovered?.city === ring?.city) return { left: !ringAt.left, up };
-    const left = x > width - 260 ? true : x < 260 ? false : (name?.x ?? 0) > 1;
-    return { left, up };
+    if (hovered?.touch) return { left: x > width / 2, up: false };
+    return chooseAnchorSide({ x, y }, { width, height }, {
+      avoid: { x: (name?.x ?? 0) - 1, y: name?.z },
+      oppositeOfLeft: hovered?.city === ring?.city ? ringAt?.left : undefined,
+    });
   });
 
   // The ring follows its city as the chart pans and zooms, read from the anchor each city keeps over its disc.
@@ -199,27 +204,24 @@
     const city = ring?.city;
     if (!city || !element) return void (ringAt = null);
     const board = element;
-    const left = untrack(() => {
-      const width = board.clientWidth;
-      const anchor = board.querySelector(`.anchor[data-city="${city}"]`)?.getBoundingClientRect();
-      const x = anchor ? anchor.x + anchor.width / 2 - board.getBoundingClientRect().x : width / 2;
-      if (x < 300) return false;
-      if (x > width - 300) return true;
-      return hovered?.city === city ? !side.left : x > width / 2;
-    });
+    const preferred = untrack(() => (hovered?.city === city ? !side.left : null));
+    const half = ring.entries.length * 22 + 4;
     let frame = 0;
     const follow = () => {
       const anchor = board.querySelector(`.anchor[data-city="${city}"]`)?.getBoundingClientRect();
       const box = board.getBoundingClientRect();
       if (anchor) {
+        const x = anchor.x + anchor.width / 2 - box.x;
+        const y = anchor.y + anchor.height / 2 - box.y;
         const next = {
-          x: anchor.x + anchor.width / 2 - box.x,
-          y: anchor.y + anchor.height / 2 - box.y,
+          x,
+          y: Math.max(half, Math.min(box.height - half, y)),
           reach: Math.max(30, anchor.width * 0.36) + 14,
-          left,
+          left: x > box.width - 300 || (x >= 300 && (preferred ?? x > box.width / 2)),
         };
         if (
           !ringAt ||
+          ringAt.left !== next.left ||
           Math.abs(ringAt.x - next.x) +
             Math.abs(ringAt.y - next.y) +
             Math.abs(ringAt.reach - next.reach) >
@@ -235,14 +237,8 @@
   /** Each entry's place on an arc round the disc, the middle one furthest out. */
   const spots = $derived.by(() => {
     if (!ring || !ringAt) return [];
-    const gap = 44;
-    const count = ring.entries.length;
-    const bend = Math.max(ringAt.reach, ((count - 1) / 2) * gap + 24);
-    return ring.entries.map((entry, index) => {
-      const dy = (index - (count - 1) / 2) * gap;
-      const dx = Math.sqrt(Math.max(0, bend * bend - dy * dy)) - (bend - ringAt!.reach);
-      return { entry, x: ringAt!.left ? -dx : dx, y: dy };
-    });
+    const positions = radialArcLayout(ring.entries.length, ringAt);
+    return ring.entries.map((entry, index) => ({ entry, ...positions[index]! }));
   });
   let downAt = { x: 0, y: 0 };
   // Board pieces stop `pointerdown` natively, before the camera controls can capture the pointer (see AGENTS.md).
@@ -268,7 +264,33 @@
     return city ? cityColor(city) : "#5a4a36";
   });
 
+  const touch = boardTouch(
+    (city) => {
+      if (tool) return;
+      if (city) oncity?.(city);
+      else onmiss?.();
+    },
+    ({ city, x, y }) => {
+      const box = element!.getBoundingClientRect();
+      hovered = { city, part: city ? "city" : "supplies", x: x - box.left, y: y - box.top, touch: true };
+    },
+  );
+
+  $effect(() => {
+    if (!hovered?.touch) return;
+    const dismiss = (event: Event) => {
+      if (!(event.target instanceof Element && event.target.closest(".hint"))) hovered = null;
+    };
+    window.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  });
+
   function onhint(city: CityId, part: Part, event: PointerEvent | null, name?: Placement) {
+    if (event?.pointerType === "touch" || (!event && hovered?.touch)) return;
     if (!event) {
       if (hovered?.city === city && partKey(hovered.part) === partKey(part)) hovered = null;
       return;
@@ -278,6 +300,7 @@
   }
 
   function onstockpile(event: PointerEvent | null) {
+    if (event?.pointerType === "touch" || (!event && hovered?.touch)) return;
     if (!event) {
       if (hovered && !hovered.city) hovered = null;
       return;
@@ -294,7 +317,12 @@
   role="presentation"
   {@attach feedback(undefined, () => ({ hovered: hovered?.city ?? null }))}
   bind:this={element}
+  {@attach touch}
   oncontextmenu={(event) => {
+    if (hovered?.touch || (event instanceof PointerEvent && event.pointerType === "touch")) {
+      event.preventDefault();
+      return;
+    }
     if (tool === "pen") {
       event.preventDefault();
       return;
@@ -314,16 +342,16 @@
     lastClient = { x: event.clientX, y: event.clientY };
   }}
   onclick={(event) => {
-    if (tool !== null) return;
+    if (tool !== null || (event.target as Element).closest(".hint")) return;
     // A drag pans the chart, and a click on a city is the city's. Anything else on the board is a miss.
     const dragged = Math.abs(event.clientX - downAt.x) + Math.abs(event.clientY - downAt.y) > 6;
     if (!dragged && !hovered?.city && !(event.target as Element).closest(".ring")) onmiss?.();
   }}
-  onpointerleave={() => {
+  onpointerleave={(event) => {
     lastClient = null;
     eraserAt = null;
     onpointer?.(null);
-    hovered = null;
+    if (event.pointerType !== "touch") hovered = null;
   }}
 >
   <!-- Threlte's own default is a shadow map three no longer has, which it says in the console on every load. -->
@@ -412,13 +440,14 @@
   {#if hovered && hint}
     <div
       class="hint"
+      class:inspecting={hovered.touch}
       class:left={side.left}
       class:up={side.up}
       style:left={`${hovered.x}px`}
-      style:top={`${hovered.y}px`}
+      style:top={hovered.touch ? "50%" : `${hovered.y}px`}
       style:--tint={tint}
       style:--tint-ink={tint ? inkOn(tint) : null}
-      role="tooltip"
+      role={hovered.touch ? "group" : "tooltip"}
       data-testid="board-hint"
     >
       <div class="head">
@@ -450,6 +479,15 @@
         </dl>
       {/if}
       {#each hint.notes as note, index (index)}<p><RichText text={note} /></p>{/each}
+      {#if hovered.touch && hovered.city && canTakeBack?.(hovered.city)}
+        <button
+          type="button"
+          onclick={() => {
+            if (hovered?.city) oncityback?.(hovered.city);
+            hovered = null;
+          }}>Take back one cube</button
+        >
+      {/if}
     </div>
   {/if}
 </div>
@@ -531,6 +569,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+    -webkit-touch-callout: none;
     /* A lamp over the middle of the desk. The chart is the only lit thing on it. */
     background:
       radial-gradient(ellipse 70% 60% at 50% 46%, rgb(255 226 170 / 0.09), transparent 70%),
@@ -595,6 +634,27 @@
 
   .hint.left.up {
     translate: calc(-100% - 1rem) calc(-100% - 1rem);
+  }
+
+  .hint.inspecting {
+    max-width: min(19.5rem, 50% - 1.5rem);
+    max-height: calc(100% - 2rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    translate: 1rem -50%;
+    pointer-events: auto;
+  }
+
+  .hint.inspecting.left {
+    translate: calc(-100% - 1rem) -50%;
+  }
+
+  .hint.inspecting button {
+    min-height: 2.6rem;
+    border-radius: 3px;
+    background: var(--tint);
+    color: var(--tint-ink);
+    font-weight: 700;
   }
 
   .head {

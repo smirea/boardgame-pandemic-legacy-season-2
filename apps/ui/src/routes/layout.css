@@ -38,7 +38,45 @@
 }
 
 html {
-  font-size: 120%;
+  /* Keep the desktop scale at laptop sizes. Leave a floor for readable type on a narrow table. */
+  font-size: clamp(93.75%, min(1.6vw, 2.7dvh), 120%);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (pointer: coarse) {
+  .game button kbd,
+  .game .key {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  :root {
+    --bge-close-size: 2.5rem;
+  }
+
+  /* Low specificity lets pieces with their own geometry keep it. A minimum
+     height alone lets a column of multiline buttons shrink into its text. */
+  :where(button, summary, [role="button"], [role="tab"]) {
+    min-width: 36px;
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+
+  :where(button, summary, [role="button"], [role="tab"], input, select) {
+    touch-action: manipulation;
+  }
+
+  :where(button, summary, [role="button"], canvas) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* A smaller field zooms the whole board when the iOS keyboard opens. */
+  :is(input, textarea, select) {
+    font-size: max(1rem, 16px) !important;
+  }
 }
 
 html,
@@ -48,6 +86,14 @@ body {
   min-height: 100%;
   background: var(--app-bg);
   color: var(--app-text);
+}
+
+@media (max-width: 1100px) {
+  [data-fit-zoom] {
+    --fit-zoom-min: 0.9;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 button {

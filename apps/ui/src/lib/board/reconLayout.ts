@@ -42,6 +42,16 @@ export function reconPlanScale(unitsPerPixel: number, rem: number): number {
   return Math.max(MIN_RECON_SCALE, MAX_RECON_BOARD_WIDTH / rawWidth);
 }
 
+// Compact tables may put the north Pacific under a seat. The fog west of
+// Australia has room for the remaining Plan routes even on a fully explored map.
+const INDIAN_OCEAN: ReconArea = {
+  minX: 37,
+  maxX: 72,
+  minZ: 8,
+  maxZ: 38,
+  anchor: { x: 52, z: 16 },
+};
+
 /**
  * Curated general areas for each of the 12 recon routes, ordered by preference.
  * Every area sits over fog of war or empty water away from city clusters and shipping lanes,
@@ -112,6 +122,7 @@ export const RECON_AREAS: Record<string, readonly ReconArea[]> = {
   "hidden:plan-black": [
     { minX: 24, maxX: 52, minZ: -43, maxZ: -26, anchor: { x: 38, z: -35 } },
     { minX: 20, maxX: 76, minZ: -43, maxZ: -26, anchor: { x: 36, z: -35 } },
+    INDIAN_OCEAN,
   ],
   "hidden:plan-yellow": [
     { minX: 78, maxX: 106, minZ: -8, maxZ: 12, anchor: { x: 89, z: 2 } },
@@ -122,6 +133,7 @@ export const RECON_AREAS: Record<string, readonly ReconArea[]> = {
     { minX: 76, maxX: 106, minZ: -43, maxZ: -26, anchor: { x: 88, z: -35 } },
     { minX: 78, maxX: 106, minZ: -26, maxZ: -10, anchor: { x: 91, z: -18 } },
     { minX: 20, maxX: 60, minZ: -43, maxZ: -22, anchor: { x: 30, z: -34 } },
+    INDIAN_OCEAN,
   ],
 };
 
@@ -212,16 +224,18 @@ export function placeReconBoxes(
 
   for (const box of boxes) {
     const boxSize = box.size ?? size;
-    const areas = RECON_AREAS[box.route];
-    const areaLists = areas ? areas.map((area) => areaCandidates(area, boxSize)) : [];
+    const areas = RECON_AREAS[box.route] ?? [];
+    // Only generate and sort fallback positions when the preferred area is blocked.
+    const areaLists: ReconRect[][] = [];
     const pickInAreas = (predicate: (rect: ReconRect) => boolean) => {
-      for (const list of areaLists) {
+      for (const [i, area] of areas.entries()) {
+        const list = (areaLists[i] ??= areaCandidates(area, boxSize));
         const found = list.find(predicate);
         if (found) return found;
       }
       return null;
     };
-    const polar = areaLists.length ? [] : polarCandidates(box, boxSize);
+    const polar = areas.length ? [] : polarCandidates(box, boxSize);
     const pickFallback = (predicate: (rect: ReconRect) => boolean) =>
       polar.find(predicate) ?? null;
 
@@ -238,7 +252,7 @@ export function placeReconBoxes(
       pickInAreas(clearOfPlaced) ??
       pickFallback((rect) => inView(rect) && clearOfPlaced(rect)) ??
       pickFallback(clearOfPlaced) ??
-      (areas?.[0]
+      (areas[0]
         ? { x: areas[0].anchor.x, z: areas[0].anchor.z, ...boxSize }
         : (polar[0] ?? { x: box.from.x, z: box.from.z - GAP - boxSize.depth / 2, ...boxSize }));
     placed.set(box.route, choice);

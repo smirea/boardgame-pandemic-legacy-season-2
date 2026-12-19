@@ -6,6 +6,7 @@
 	means and where it came from. Nothing here scrolls: a spread too large for the dialog is zoomed down to fit it.
 -->
 <script lang="ts">
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Campaign } from "@repo/game";
   import GlyphMark from "#lib/board/Glyph.svelte";
@@ -137,10 +138,7 @@
   <button
     class="piece"
     aria-label={`${item.heading}: ${title(item)}, from ${sourceOf(item)}. ${item.text}`}
-    onpointerenter={(event) => point(item, event.currentTarget)}
-    onpointerleave={() => point(null)}
-    onfocus={(event) => point(item, event.currentTarget)}
-    onblur={() => point(null)}
+    {@attach previewRegion(".piece", (node) => node ? point(item, node) : point(null))}
     onclick={() => onpick(item.from)}
   >
     {#if mark === "piece"}
@@ -355,16 +353,13 @@
             class:alone={!subject.items.length && !report && subject.key !== STORAGE}
             {@attach feedback("Printed originals", () => ({ scans: scans.length }))}
           >
-            <h4>The printed originals <span>rest on one to read it</span></h4>
+            <h4>The printed originals <span>select one to read it</span></h4>
             <div class="scans">
               {#each scans as item (item.src)}
                 <button
                   class="scan"
                   aria-label={`The printed original: ${item.title}`}
-                  onpointerenter={() => (original = item)}
-                  onpointerleave={() => (original = null)}
-                  onfocus={() => (original = item)}
-                  onblur={() => (original = null)}
+                  {@attach previewRegion(".scan", (node) => (original = node ? item : null))}
                 >
                   <img src={scanUrl(item.src)} alt="" />
                 </button>
@@ -896,5 +891,25 @@
     margin-top: 0.2rem;
     color: var(--paper-muted);
     font-size: 0.8rem;
+  }
+
+  @media (max-width: 1100px) {
+    .spread {
+      padding: 0.6rem;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    header {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .links {
+      max-width: 100%;
+    }
+
+    .list {
+      columns: 1;
+    }
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { breakthrough, LABS, pack } from "@repo/game";
   import type { CityId, World } from "@repo/game";
   import type { CitySpot } from "#lib/board/types.ts";
@@ -279,7 +280,10 @@
     </span>
   {/snippet}
 
-  <ul class="lab-list">
+  <ul
+    class="lab-list"
+    {@attach touchPreview(".lab-row", (node) => (hovered = (node?.dataset.lab as LabId) ?? null))}
+  >
     {#each labs as lab (lab.id)}
       <li
         class="lab-row"

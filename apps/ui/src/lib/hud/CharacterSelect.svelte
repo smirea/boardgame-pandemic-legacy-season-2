@@ -560,4 +560,16 @@
     display: flex;
     gap: 0.8rem;
   }
+
+  @media (any-pointer: coarse) {
+    .slot .refit {
+      opacity: 1;
+      translate: 0 0;
+      pointer-events: auto;
+    }
+
+    .me .pen {
+      opacity: 1;
+    }
+  }
 </style>

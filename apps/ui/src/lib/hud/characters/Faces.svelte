@@ -65,4 +65,11 @@
       0 0 0 0.4cqh rgb(226 195 106 / 0.35),
       0 0.4cqh 1.2cqh rgb(0 0 0 / 0.6);
   }
+
+  @media (any-pointer: coarse) {
+    .face {
+      min-width: 26px;
+      min-height: 26px;
+    }
+  }
 </style>

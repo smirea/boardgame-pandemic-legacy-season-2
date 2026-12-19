@@ -8,6 +8,8 @@
 </script>
 
 <script lang="ts">
+  import { clampToViewport } from "#lib/cards/fit.ts";
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { T } from "@threlte/core";
   import { HTML } from "@threlte/extras";
@@ -48,17 +50,14 @@
   /** Just above the fog's lowest sheet, where the city names are printed. */
   const INK = LAND_HEIGHT + 0.2;
 
-  let hovered = $state(false);
-  let focused = $state(false);
-  const expanded = $derived(shown && !passive && (hovered || focused));
+  let expanded = $state(false);
+  let inspecting = $state(false);
+  const preview = previewRegion("button", (node, touch) => {
+    expanded = !!node;
+    inspecting = touch;
+  });
   const canRecon = $derived(box.state === "ready" && shown);
 
-  $effect(() => {
-    if (!shown || passive) {
-      hovered = false;
-      focused = false;
-    }
-  });
   $effect(() => {
     if (!expanded) return;
     onhover?.(true);
@@ -116,7 +115,7 @@
   wrapperClass={expanded ? "recon-portal-open" : undefined}
 >
   <!-- Threlte reads `pointerEvents` once, so passing clicks through while aiming is set here. -->
-  <div class="zoom" style:scale style:pointer-events={passive ? "none" : null}>
+  <div class="zoom" style:scale={inspecting ? 1 : scale} style:pointer-events={passive ? "none" : null}>
     <div
       class="recon {box.state}"
       class:gone={!shown}
@@ -125,12 +124,8 @@
       style:--tint-ink={inkOn(tint)}
       style:--anchor-y="{anchorY}rem"
       role="presentation"
-      onpointerenter={() => {
-        if (shown && !passive) hovered = true;
-      }}
-      onpointerleave={() => {
-        hovered = false;
-      }}
+      {@attach shown && !passive ? preview : undefined}
+      {@attach inspecting ? clampToViewport : undefined}
       {@attach feedback(`Recon box: ${box.name}`, () => ({ ...box }))}
     >
       <!-- Never HTML `disabled` so hovering and keyboard focus always expand the box and highlight its city. -->
@@ -144,12 +139,6 @@
           ? ` ${text.status}.`
           : ''}"
         onclick={() => canRecon && onrecon()}
-        onfocusin={() => {
-          if (shown && !passive) focused = true;
-        }}
-        onfocusout={() => {
-          focused = false;
-        }}
         {@attach keepFromCamera}
       >
         <span class="head">
@@ -187,6 +176,10 @@
   /* Threlte sets inline z-index on its <HTML> portal root only on camera moves, so lift the hovered box above sibling boxes here. */
   :global(.recon-portal-open) {
     z-index: calc(var(--z-hud) - 1) !important;
+  }
+
+  :global(.recon-portal-open):has(:global([data-touch-preview])) {
+    z-index: var(--z-hover) !important;
   }
 
   .zoom {

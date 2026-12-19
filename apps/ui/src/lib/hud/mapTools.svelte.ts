@@ -9,6 +9,7 @@ const toBoard = (point: Point2D): BoardPoint => ({ x: point.x, z: point.y });
 
 export class MapTools {
   readonly #inner: EngineMapTools;
+  pinging = $state(false);
 
   constructor(
     sessionNow: () => SessionView,
@@ -85,6 +86,7 @@ export class MapTools {
   }
 
   holdPen() {
+    this.pinging = false;
     this.#inner.holdPen();
   }
 
@@ -93,12 +95,29 @@ export class MapTools {
   }
 
   toggleEraser() {
+    this.pinging = false;
+    if (this.penHeld) this.releasePen();
     this.#inner.toggleEraser();
   }
 
   dropEraser() {
     return this.#inner.dropEraser();
   }
+
+  togglePing() {
+    this.releasePen();
+    this.dropEraser();
+    this.pinging = !this.pinging;
+  }
+
+  // Use the same hit as Tab. Intercept before the tapped button or map piece can act.
+  capturePing = (event: MouseEvent) => {
+    if (!this.pinging || !event.detail || (event.target as Element).closest("[data-ping-tool]")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.pinging = false;
+    this.ping();
+  };
 
   drawStart = (point: BoardPoint) => this.#inner.drawStart(to2D(point));
   drawMove = (point: BoardPoint) => this.#inner.drawMove(to2D(point));
@@ -107,8 +126,13 @@ export class MapTools {
   eraseMove = (point: BoardPoint, radius: number) => this.#inner.eraseMove(to2D(point), radius);
   eraseEnd = () => this.#inner.eraseEnd();
   clear = () => this.#inner.clear();
-  trackPointer = (event: PointerEvent) => this.#inner.trackPointer(event);
+  trackPointer = (event: PointerEvent) => {
+    if (event.isPrimary) this.#inner.trackPointer(event);
+  };
   pingTarget = (): PingHit => this.#inner.pingTarget();
   ping = (hit?: PingHit) => this.#inner.ping(hit);
-  letGo = () => this.#inner.letGo();
+  letGo = () => {
+    this.pinging = false;
+    this.#inner.letGo();
+  };
 }

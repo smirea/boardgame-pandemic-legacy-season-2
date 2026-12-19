@@ -269,4 +269,11 @@
     cursor: pointer;
     pointer-events: auto;
   }
+
+  @media (any-pointer: coarse) {
+    .pick {
+      min-width: 38px;
+      min-height: 38px;
+    }
+  }
 </style>

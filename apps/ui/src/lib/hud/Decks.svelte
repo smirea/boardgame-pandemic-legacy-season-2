@@ -192,9 +192,7 @@
     role="button"
     tabindex="0"
     aria-label={label}
-    aria-expanded={tip.open === which}
-    onpointerenter={() => tip.show(which)}
-    onfocus={() => tip.show(which)}
+    {...tip.trigger(which)}
   >
     {@render cardIcon(color, which === "infection" ? "☣" : undefined)}
     {#key count}<strong data-testid={`${which}-deck-count`} in:fly={{ y: -10, duration: 280 }}

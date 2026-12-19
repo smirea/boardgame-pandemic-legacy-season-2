@@ -5,6 +5,8 @@
   import { presentFeedback } from "#lib/feedback.ts";
   import { keepRecord } from "#lib/replay/library.ts";
   import type { SessionView } from "#lib/session/session.svelte.ts";
+  import { touchAvailable } from "#lib/input.ts";
+  import { originals } from "#lib/scans.svelte.ts";
   import { DEBUG_ID } from "#lib/storage.ts";
   import { STORY_SCENES } from "#lib/story/script.ts";
   import type { StoryScene } from "#lib/story/script.ts";
@@ -114,13 +116,19 @@
       setTimeout(() => void presentFeedback(), 220);
     }}>Give feedback <kbd>⌥⌘ click</kbd></button
   >
+  {#if touchAvailable.current}
+    <button aria-pressed={originals.held} onclick={() => {
+      originals.held = !originals.held;
+      onclose();
+    }}>{originals.held ? "Show game artwork" : "Show printed originals"}</button>
+  {/if}
   {#if !spectator}
     <button
       onclick={() => {
         onclose();
         onhotkeys();
       }}
-      data-testid="open-hotkeys">Keyboard shortcuts <kbd>?</kbd></button
+      data-testid="open-hotkeys">{touchAvailable.current ? "Controls" : "Keyboard shortcuts"} <kbd>?</kbd></button
     >
   {/if}
   {#if session.room && oncopyinvite}
@@ -183,6 +191,9 @@
     transform-origin: top right;
     position: absolute;
     top: 0.4rem;
+    max-height: calc(100% - 0.8rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     right: 0.7rem;
     z-index: var(--z-menu);
     display: flex;
@@ -197,6 +208,7 @@
   }
 
   .menu > * {
+    flex: none;
     animation: rise 260ms calc(var(--n, 0) * 30ms) both;
   }
 
@@ -255,5 +267,11 @@
 
   .menu .danger {
     color: var(--danger);
+  }
+
+  @media (any-pointer: coarse) {
+    .menu :is(button, a) {
+      min-height: 2.55rem;
+    }
   }
 </style>

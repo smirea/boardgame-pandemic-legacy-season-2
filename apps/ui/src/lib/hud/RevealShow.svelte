@@ -124,8 +124,8 @@
           return `${who} is choosing ${pick.take === 1 ? "1 card" : `${pick.take} cards`} to keep.`;
         if (!ready)
           return pick.take === 1
-            ? "Click 1 card to add to your hand. The rest are discarded."
-            : `Click ${pick.take} cards to add to your hand (${picked.length}/${pick.take}). The rest are discarded.`;
+            ? "Select 1 card to add to your hand. The rest are discarded."
+            : `Select ${pick.take} cards to add to your hand (${picked.length}/${pick.take}). The rest are discarded.`;
         return `${who} keeps ${names(outcome.keep)}.`;
       }
       if (!outcome.keep.length) return "Nothing on this frequency to keep.";
@@ -791,7 +791,7 @@
   }
 
   .spotlight-card.compact-card {
-    --card-size: clamp(1.25rem, calc((100vh - 23.5rem) / 10.6), 2.05rem);
+    --card-size: clamp(1.25rem, calc((100dvh - 23.5rem) / 10.6), 2.05rem);
   }
 
   .search-story-layer {

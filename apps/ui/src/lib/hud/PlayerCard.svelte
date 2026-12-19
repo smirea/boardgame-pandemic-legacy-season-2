@@ -581,9 +581,9 @@
   data-original-active={showingOriginal}
   data-floating-upgrade={floatUpgradeActive ? "" : undefined}
   data-selected={selected ? "" : undefined}
-  onmouseenter={() => hoverCard?.(card.id)}
-  onmouseleave={() => hoverCard?.(null)}
-  onfocus={() => hoverCard?.(card.id)}
+  onpointerenter={(event) => event.pointerType !== "touch" && hoverCard?.(card.id)}
+  onpointerleave={(event) => event.pointerType !== "touch" && hoverCard?.(null)}
+  onfocus={(event) => event.currentTarget.matches(":focus-visible") && hoverCard?.(card.id)}
   onblur={() => hoverCard?.(null)}
   onmousedown={(event) => {
     if (!onclick && !focusable) event.preventDefault();

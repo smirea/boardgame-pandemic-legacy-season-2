@@ -1,5 +1,23 @@
 import type { Attachment } from "svelte/attachments";
 
+// Keep a preview attached to its piece, shifting only the part beyond the screen edge.
+export const clampToViewport: Attachment<HTMLElement> = (node) => {
+  const pad = 12;
+  const place = () => {
+    node.style.transform = "";
+    const rect = node.getBoundingClientRect();
+    const x = Math.max(pad - rect.left, Math.min(0, innerWidth - pad - rect.right));
+    const y = Math.max(pad - rect.top, Math.min(0, innerHeight - pad - rect.bottom));
+    if (x || y) node.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  place();
+  window.addEventListener("resize", place);
+  return () => {
+    node.style.transform = "";
+    window.removeEventListener("resize", place);
+  };
+};
+
 /**
  * Sets the largest font size, in em of the parent, at which the element's text fits its box without overflowing, so
  * card text is never cut short. The box is sized by the card, never by the text, and refits whenever it resizes. With
@@ -54,6 +72,7 @@ export const fitZoom =
   (element) => {
     // A new zoom resizes the child, which asks for a fit again. The same child at the same size in the same room has
     // its answer already, and every try at another zoom lays the whole pile out again.
+    element.setAttribute("data-fit-zoom", "");
     let fitted: { child: HTMLElement; size: string } | null = null;
     const fit = () => {
       const child = element.firstElementChild as HTMLElement | null;
@@ -74,7 +93,9 @@ export const fitZoom =
         // A pile that cannot wrap covers its zoom times its size, and one that wraps freely about the square of
         // its zoom, so the answer lies between those two and the search starts there, not across the whole range.
         const stiff = Math.min(roomX / child.offsetWidth, roomY / child.offsetHeight);
-        let low = min;
+        // A narrow touch table can scroll once the pieces reach a readable size.
+        const floor = Math.max(min, parseFloat(style.getPropertyValue("--fit-zoom-min")) || 0);
+        let low = floor;
         let high = 1;
         const probe = (zoom: number) => {
           if (zoom <= low || zoom >= high) return;
@@ -82,7 +103,7 @@ export const fitZoom =
           else low = zoom;
         };
         probe(Math.sqrt(stiff));
-        if (low === min) probe(stiff);
+        if (low === floor) probe(stiff);
         while (high - low > 0.03) probe((low + high) / 2);
         child.style.zoom = `${low}`;
       }
@@ -101,6 +122,7 @@ export const fitZoom =
     return () => {
       observer.disconnect();
       watched.disconnect();
+      element.removeAttribute("data-fit-zoom");
     };
   };
 

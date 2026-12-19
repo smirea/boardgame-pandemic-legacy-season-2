@@ -20,6 +20,7 @@
   import {
     MeshStandardMaterial,
     MOUSE,
+    TOUCH,
     Plane,
     Raycaster,
     SRGBColorSpace,
@@ -256,27 +257,40 @@
       maxZ: Math.max(citiesBounds.maxZ, STOCKPILE.z + STOCKPILE_REACH.south),
     };
   });
-  // Keep light breathing room for the top objectives strip and bottom hand while letting the revealed map fill the
-  // screen; corner seats and the mid-side Actions panel float over the edges rather than shrinking the whole board.
+  // At laptop sizes the HUD floats over the margins. On a smaller table fit the
+  // chart between the measured objectives, hand and action list instead.
   const sameInsets = reconciler<{ left: number; right: number; top: number; bottom: number }>();
   const insets = $derived.by(() => {
     const width = Math.max(1, $size.width);
     const height = Math.max(1, $size.height);
     let top = 0;
     let bottom = 0;
+    let left = 0.02;
+    let right = 0.02;
+    const compact = width <= 1100;
     for (const rect of covered) {
-      if (rect.firm) continue;
+      if (rect.firm) {
+        if (compact && rect.width < width / 2) {
+          if (rect.x < width / 2) left = Math.max(left, (rect.x + rect.width) / width);
+          else right = Math.max(right, (width - rect.x) / width);
+        }
+        continue;
+      }
       if (rect.x < width * 0.25 && rect.x + rect.width < width / 2) continue;
       if (rect.x + rect.width > width * 0.75 && rect.x > width / 2) continue;
       if (rect.y + rect.height / 2 < height / 2) top = Math.max(top, rect.y + rect.height);
       else bottom = Math.max(bottom, height - rect.y);
     }
-    return sameInsets({
-      left: 0.02,
-      right: 0.02,
-      top: Math.min(0.08, top / height),
-      bottom: Math.min(0.11, bottom / height),
-    });
+    if (compact) {
+      return sameInsets({
+        left,
+        right,
+        top: Math.min(0.24, top / height),
+        bottom: Math.min(0.3, bottom / height),
+      });
+    }
+    const margin = Math.max(Math.min(0.08, top / height), Math.min(0.11, bottom / height));
+    return sameInsets({ left, right, top: margin, bottom: margin });
   });
   // `$size` subscribes to the store. Reading `size.current` would not rerun when the canvas is resized.
   const aspect = $derived($size.width / Math.max(1, $size.height));
@@ -1029,6 +1043,7 @@
     maxPolarAngle={1.2}
     screenSpacePanning={false}
     zoomToCursor
+    touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN }}
     mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }}
     onstart={() => (dragging = true)}
     onend={() => (dragging = false)}

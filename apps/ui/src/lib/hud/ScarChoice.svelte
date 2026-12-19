@@ -300,7 +300,7 @@
     flex-direction: column;
     gap: 1rem;
     width: min(68rem, calc(100vw - 4rem));
-    height: min(46rem, calc(100vh - 7rem));
+    height: min(46rem, calc(100dvh - 7rem));
     padding: 1.3rem 1.5rem;
     overflow: hidden;
     border: 1px solid var(--line);

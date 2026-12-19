@@ -133,14 +133,18 @@ function spreadBlock(
     h: piece.h * scales[i]!,
   }));
   const laid = flow(sizes, maxW, align);
+  // Centre shelves must reserve the two-line heading as well as the pieces.
+  // Otherwise narrow groups of stickers put several labels on the same spot.
+  const labelWidth = Math.min(maxW, 200, group.heading.length * 4 + 24);
+  const width = align === "center" ? Math.max(laid.w, labelWidth) : laid.w;
   return {
     group,
     piled: false,
-    w: laid.w,
+    w: width,
     h: LABEL + laid.h,
     items: group.pieces.map((piece, i) => ({
       key: piece.key,
-      x: laid.at[i]!.x,
+      x: laid.at[i]!.x + (width - laid.w) / 2,
       y: LABEL + laid.at[i]!.y,
       scale: scales[i]!,
       w: sizes[i]!.w,
@@ -321,7 +325,7 @@ export function layoutTable({
   const piles = new Map<string, Pile>();
   const pileOf = new Map<string, string>();
   const { width, height } = room;
-  const centerW = Math.min(width - 2 * 220, Math.max(width * 0.5, 560));
+  const centerW = Math.min(width - 2 * Math.min(220, width * 0.18), Math.max(width * 0.5, 560));
   const sideW = Math.max(120, (width - centerW) / 2 - GAP * 2);
 
   let z = 1;
@@ -411,7 +415,7 @@ export function layoutTable({
           count: block.group.pieces.length,
           x: shiftX + x + block.w / 2,
           y: restY + y,
-          w: Math.max(block.w, 200),
+          w: block.w,
           align: "center",
           pile: null,
         });

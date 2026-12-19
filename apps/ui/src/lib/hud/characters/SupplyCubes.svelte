@@ -128,4 +128,12 @@
   i.coming {
     visibility: hidden;
   }
+
+  @media (any-pointer: coarse) {
+    .cubes.clickable::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+  }
 </style>

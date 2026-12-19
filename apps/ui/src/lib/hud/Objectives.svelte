@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack } from "@repo/game";
   import type { ObjectiveId, PublicState } from "@repo/game";
@@ -312,6 +313,7 @@
     <!-- The incident track: a marker for every incident, and the game is lost when the last is reached. -->
     <div
       class="incidents"
+      {@attach touchPreview(".incidents")}
       class:surge
       data-testid="incidents"
       data-flash={flash}
@@ -559,7 +561,7 @@
     left: auto;
   }
 
-  .incidents:hover .left {
+  .incidents:is(:hover, :global([data-touch-preview])) .left {
     opacity: 1;
     translate: var(--shift-x) 0;
   }
@@ -581,5 +583,26 @@
     background: #93b236;
     box-shadow: 0 0 0.8rem rgb(147 178 54 / 0.85);
     pointer-events: none;
+  }
+
+  @media (max-width: 1100px) {
+    .tags {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.22rem;
+      max-width: 100%;
+    }
+
+    .tags:has(.slot:nth-child(3)) .slot {
+      max-width: calc((100% - 0.44rem) / 3);
+    }
+
+    [data-align="left"] .tags {
+      justify-content: flex-start;
+    }
+
+    [data-align="right"] .tags {
+      justify-content: flex-end;
+    }
   }
 </style>

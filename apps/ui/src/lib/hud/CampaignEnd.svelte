@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { touchAvailable } from "#lib/input.ts";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import type { Campaign, CityId, LegacyCardDef } from "@repo/game";
   import { onDestroy, untrack } from "svelte";
@@ -747,7 +748,7 @@
             size="full"
             {campaign}
           />
-          <span class="scan-hint">Hold O to view printed original</span>
+          <span class="scan-hint">{touchAvailable.current ? "Menu → Show printed originals" : "Hold O to view printed original"}</span>
         </div>
       </div>
     {/if}

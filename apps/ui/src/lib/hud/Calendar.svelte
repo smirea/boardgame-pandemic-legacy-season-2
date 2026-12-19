@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewRegion, touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack } from "@repo/game";
   import type { Campaign } from "@repo/game";
@@ -35,9 +36,7 @@
   /** The month in play, or the Prologue when the campaign has not reached January. */
   const current = $derived(months.find((entry) => entry.month === campaign.month) ?? null);
 
-  // The year opens in CSS, on hover or focus; this only marks it as an open hover menu, so the top bar rises.
-  let hovered = $state(false);
-  let focused = $state(false);
+  let open = $state(false);
 </script>
 
 {#snippet mark(slot: Slot, side: "early" | "late")}
@@ -103,13 +102,7 @@
   class="calendar"
   role="group"
   aria-label="Campaign calendar"
-  onpointerenter={() => (hovered = true)}
-  onpointerleave={() => (hovered = false)}
-  onfocusin={() => (focused = true)}
-  onfocusout={(event) => {
-    const into = event.relatedTarget;
-    if (!(into instanceof Node && event.currentTarget.contains(into))) focused = false;
-  }}
+  {@attach previewRegion(".peek", (node) => (open = !!node))}
   {@attach feedback("Calendar", () => ({
     month: campaign.month,
     attempt: campaign.attempt,
@@ -121,6 +114,7 @@
   <button
     type="button"
     class="peek"
+    aria-expanded={open}
     aria-label={`${current?.name ?? MONTHS[campaign.month] ?? "Campaign over"}: show the calendar`}
   >
     {#if current}
@@ -143,8 +137,8 @@
       <svg viewBox="0 0 10 10"><path d="M2.5 3.8 5 6.3l2.5-2.5" /></svg>
     </span>
   </button>
-  <div class="year" data-hover-menu={hovered || focused ? "" : undefined}>
-    <ol data-testid="calendar-year">
+  <div class="year" data-hover-menu={open ? "" : undefined}>
+    <ol data-testid="calendar-year" {@attach touchPreview(".month")}>
       {#each months as entry (entry.month)}
         {@render month(entry)}
       {/each}
@@ -203,8 +197,7 @@
     transition: rotate 200ms ease;
   }
 
-  .calendar:hover .more svg,
-  .calendar:focus-within .more svg {
+  .peek[aria-expanded="true"] .more svg {
     rotate: 180deg;
   }
 
@@ -237,8 +230,7 @@
     box-shadow: 0 0.6rem 1.6rem rgb(0 0 0 / 0.4);
   }
 
-  .calendar:hover .year,
-  .calendar:focus-within .year {
+  .year[data-hover-menu] {
     opacity: 1;
     visibility: visible;
     translate: 0 0;
@@ -381,7 +373,12 @@
       visibility 0s 160ms;
   }
 
-  .month:hover .tip {
+  .month:nth-last-child(-n + 4) .tip {
+    right: 0;
+    left: auto;
+  }
+
+  .month:is(:hover, :global([data-touch-preview])) .tip {
     opacity: 1;
     visibility: visible;
     translate: 0 0;
