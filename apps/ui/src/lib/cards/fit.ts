@@ -31,6 +31,9 @@ export const fitText =
   ): Attachment<HTMLElement> =>
   (element) => {
     void text;
+    // Start a whole spread at its preferred size so the first measurements
+    // can share one layout. Most titles already fit at this size.
+    element.style.fontSize = `${max}em`;
     const overflows = () =>
       element.scrollWidth > element.clientWidth + 0.5 ||
       (!across && element.scrollHeight > element.clientHeight + 0.5);

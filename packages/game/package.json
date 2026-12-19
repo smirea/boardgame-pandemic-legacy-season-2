@@ -7,7 +7,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@stefan.inc/boardgame-engine": "^0.6.0",
+    "@stefan.inc/boardgame-engine": "^0.6.4",
     "immer": "^11.2.14"
   }
 }

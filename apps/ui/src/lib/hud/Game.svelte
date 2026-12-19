@@ -1932,7 +1932,8 @@
     color: var(--ink);
     font-family: var(--font-ui);
     font-variant-numeric: tabular-nums;
-    overflow: hidden;
+    /* Focusing a card that overhangs the fan must never scroll the whole table. */
+    overflow: clip;
   }
 
   .stage {
@@ -2228,7 +2229,7 @@
     grid-column: 1;
   }
 
-  @media (max-width: 1100px), (max-height: 660px) {
+  @media (max-width: 1100px) {
     .game {
       --corner-width: clamp(9.2rem, 17vw, 10.3rem);
     }

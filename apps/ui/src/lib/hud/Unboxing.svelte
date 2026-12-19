@@ -1,6 +1,6 @@
 <script lang="ts">
   import { touchAvailable } from "#lib/input.ts";
-  import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { changesMap, openings, pack, tablePlayers } from "@repo/game";
   import type { BriefingEntry, Campaign, Command, Opening, PlayerId, Table } from "@repo/game";
@@ -585,9 +585,19 @@
     );
   }
 
-  function leave() {
-    hovered = null;
-    tip = null;
+  // A mouse can cross the gap to the fan. A touch ends the peek when dismissed.
+  function piecePreview(selector: string | null, show: (node: HTMLElement) => void) {
+    let tapped = false;
+    return previewRegion(selector, (node, inspecting) => {
+      if (node) {
+        tapped = inspecting;
+        show(node);
+      } else {
+        hovered = null;
+        tip = null;
+        if (tapped) peek = null;
+      }
+    });
   }
 
   const grow = (box: Box, by: number): Box => ({
@@ -965,11 +975,10 @@
           style:transform={`translate(${label.align === "right" ? label.x - label.w : label.align === "center" ? label.x - label.w / 2 : label.x}px, ${label.y}px)`}
           in:fade={{ duration: 360, delay: still ? 0 : 600 }}
           {@attach label.pile && !progress.stowing
-            ? touchPreview(".pile", (node) => (peek = node && label.pile ? { pile: label.pile } : null))
+            ? piecePreview(".pile", () => {
+                if (label.pile) peek = { pile: label.pile };
+              })
             : undefined}
-          onpointerenter={(event) => {
-            if (event.pointerType !== "touch" && label.pile && !progress.stowing) peek = { pile: label.pile };
-          }}
           role={label.pile ? "button" : undefined}
           aria-label={label.pile ? `${label.text}: ${label.count} pieces in a pile` : undefined}
           ><span>{label.text}{#if label.pile}<i>{label.count}</i>{/if}</span></span
@@ -996,17 +1005,7 @@
             ? `${current?.from.t === "seal" ? "Open" : "Turn over"} ${current?.title ?? ""}`
             : piece.tip}
           onclick={() => opens && step()}
-          {@attach opens ? undefined : touchPreview(".piece", (node) => {
-            if (node) enter(item, node);
-            else {
-              leave();
-              peek = null;
-            }
-          })}
-          onpointerenter={(event) => event.pointerType !== "touch" && enter(item, event.currentTarget)}
-          onpointerleave={(event) => event.pointerType !== "touch" && leave()}
-          onfocus={(event) => event.currentTarget.matches(":focus-visible") && enter(item, event.currentTarget)}
-          onblur={leave}
+          {@attach piecePreview(opens ? null : ".piece", (node) => enter(item, node))}
           {@attach measure}
         >
           <UnboxPiece

@@ -3,7 +3,7 @@
 	as the pieces themselves, each with what it means, then what Package 6 holds now, and along the foot the printed
 	originals as thumbnails, each shown large while the pointer rests on it. With none picked, everything every open
 	seal held is named here, a band per kind, and the piece under the pointer is laid out in a slip with what it
-	means and where it came from. Nothing here scrolls: a spread too large for the dialog is zoomed down to fit it.
+	means and where it came from. A large spread fits the dialog on desktop. On narrow tables it scrolls once further shrinking would hurt readability.
 -->
 <script lang="ts">
   import { previewRegion } from "@stefan.inc/boardgame-engine/browser";

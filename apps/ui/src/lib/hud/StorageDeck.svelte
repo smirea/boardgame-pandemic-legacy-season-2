@@ -104,7 +104,7 @@
 
   {#if open}
     <div
-      class="tip"
+      class="tip deck-menu"
       role="group"
       data-hover-menu
       aria-label="Package 6 contents"
@@ -143,6 +143,7 @@
       {#if spread}
         {#key tip.section}
           <CardSpread
+            class="deck-spread"
             beside="left"
             label={spread.label}
             cards={spread.cards}

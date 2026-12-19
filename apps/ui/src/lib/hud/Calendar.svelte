@@ -174,8 +174,8 @@
     transition: background 200ms ease;
   }
 
-  .calendar:hover .peek,
-  .peek:focus-visible {
+  .peek:focus-visible,
+  .peek[aria-expanded="true"] {
     background: rgb(231 220 198 / 0.07);
   }
 
@@ -252,7 +252,7 @@
     transition: background 300ms ease;
   }
 
-  .month:hover {
+  .month:global([data-touch-preview]) {
     background: rgb(231 220 198 / 0.07);
   }
 
@@ -378,14 +378,24 @@
     left: auto;
   }
 
-  .month:is(:hover, :global([data-touch-preview])) .tip {
+  .month:global([data-touch-preview]) .tip {
     opacity: 1;
     visibility: visible;
     translate: 0 0;
-    transition:
-      opacity 160ms ease 120ms,
-      translate 160ms ease 120ms,
-      visibility 0s 120ms;
+    transition-delay: 0s;
+  }
+
+  @media (hover: hover) {
+    .month:hover {
+      background: rgb(231 220 198 / 0.07);
+    }
+
+    .month:hover .tip {
+      opacity: 1;
+      visibility: visible;
+      translate: 0 0;
+      transition-delay: 120ms;
+    }
   }
 
   .tip strong {

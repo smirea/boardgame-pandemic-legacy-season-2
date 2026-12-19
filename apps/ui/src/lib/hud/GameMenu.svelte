@@ -269,7 +269,7 @@
     color: var(--danger);
   }
 
-  @media (any-pointer: coarse) {
+  @media (pointer: coarse) {
     .menu :is(button, a) {
       min-height: 2.55rem;
     }

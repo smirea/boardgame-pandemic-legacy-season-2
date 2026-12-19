@@ -55,6 +55,7 @@
   } from "#lib/cards/playerPrint.ts";
   import type { SearchRevealPrint } from "#lib/cards/playerPrint.ts";
   import { inkOn } from "@stefan.inc/boardgame-engine";
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { originals, playerCardScan, scanUrl } from "#lib/scans.svelte.ts";
   import RichText from "./RichText.svelte";
 
@@ -581,10 +582,7 @@
   data-original-active={showingOriginal}
   data-floating-upgrade={floatUpgradeActive ? "" : undefined}
   data-selected={selected ? "" : undefined}
-  onpointerenter={(event) => event.pointerType !== "touch" && hoverCard?.(card.id)}
-  onpointerleave={(event) => event.pointerType !== "touch" && hoverCard?.(null)}
-  onfocus={(event) => event.currentTarget.matches(":focus-visible") && hoverCard?.(card.id)}
-  onblur={() => hoverCard?.(null)}
+  {@attach hoverCard ? previewRegion(null, (node) => hoverCard(node ? card.id : null)) : undefined}
   onmousedown={(event) => {
     if (!onclick && !focusable) event.preventDefault();
   }}

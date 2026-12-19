@@ -482,7 +482,7 @@
     }
   }
 
-  .incidents:hover {
+  .incidents:global([data-touch-preview]) {
     background: rgb(20 14 10 / 0.72);
     box-shadow: var(--slip-shadow);
   }
@@ -561,9 +561,21 @@
     left: auto;
   }
 
-  .incidents:is(:hover, :global([data-touch-preview])) .left {
+  .incidents:global([data-touch-preview]) .left {
     opacity: 1;
     translate: var(--shift-x) 0;
+  }
+
+  @media (hover: hover) {
+    .incidents:hover {
+      background: rgb(20 14 10 / 0.72);
+      box-shadow: var(--slip-shadow);
+    }
+
+    .incidents:hover .left {
+      opacity: 1;
+      translate: var(--shift-x) 0;
+    }
   }
 
   .left.hot {

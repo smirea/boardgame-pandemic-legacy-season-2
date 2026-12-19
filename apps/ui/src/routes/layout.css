@@ -38,9 +38,14 @@
 }
 
 html {
-  /* Keep the desktop scale at laptop sizes. Leave a floor for readable type on a narrow table. */
-  font-size: clamp(93.75%, min(1.6vw, 2.7dvh), 120%);
+  font-size: 120%;
   -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 1100px) {
+  html {
+    font-size: clamp(93.75%, min(1.6vw, 2.7dvh), 120%);
+  }
 }
 
 @media (pointer: coarse) {
@@ -48,9 +53,7 @@ html {
   .game .key {
     display: none;
   }
-}
 
-@media (any-pointer: coarse) {
   :root {
     --bge-close-size: 2.5rem;
   }

@@ -523,7 +523,7 @@
       position: static;
     }
 
-    .bar :global([data-hover-menu][role="group"]) {
+    .bar :global(.deck-menu) {
       top: 100%;
       right: 0.6rem;
       left: auto;
@@ -533,7 +533,7 @@
       overscroll-behavior: contain;
     }
 
-    .bar :global([data-hover-menu] .bge-spread.beside) {
+    .bar :global(.deck-menu .deck-spread) {
       position: fixed;
       inset: 6rem auto auto 0.6rem;
       display: flex;
@@ -544,12 +544,12 @@
       overflow: auto;
     }
 
-    .bar :global([data-section]) {
+    .bar :global(.deck-menu [data-section]) {
       min-height: 2.3rem;
     }
   }
 
-  @media (any-pointer: coarse) {
+  @media (pointer: coarse) {
     .tool-btn {
       justify-content: center;
       padding: 0.3rem;

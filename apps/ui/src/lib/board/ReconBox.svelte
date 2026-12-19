@@ -52,10 +52,12 @@
 
   let expanded = $state(false);
   let inspecting = $state(false);
-  const preview = previewRegion("button", (node, touch) => {
-    expanded = !!node;
-    inspecting = touch;
-  });
+  const preview = $derived(
+    previewRegion(box.aimed ? null : "button", (node, touch) => {
+      expanded = !!node;
+      inspecting = touch;
+    }),
+  );
   const canRecon = $derived(box.state === "ready" && shown);
 
   $effect(() => {

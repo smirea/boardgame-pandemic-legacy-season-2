@@ -536,11 +536,21 @@
   }
 
   /* A card under the others comes to the front while the pointer rests on its name. */
-  .layer:is(:hover, :global([data-touch-preview])) {
+  .layer:global([data-touch-preview]) {
     z-index: 40;
   }
 
-  .layer:is(:hover, :global([data-touch-preview])) .whole {
+  .layer:global([data-touch-preview]) .whole {
     translate: 0 -0.3em;
+  }
+
+  @media (hover: hover) {
+    .layer:hover {
+      z-index: 40;
+    }
+
+    .layer:hover .whole {
+      translate: 0 -0.3em;
+    }
   }
 </style>

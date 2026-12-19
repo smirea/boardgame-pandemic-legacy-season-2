@@ -289,6 +289,8 @@
         bottom: Math.min(0.3, bottom / height),
       });
     }
+    // The desktop camera has always centred the sheet. Its tighter edge
+    // determined the zoom, even when the two margins were different.
     const margin = Math.max(Math.min(0.08, top / height), Math.min(0.11, bottom / height));
     return sameInsets({ left, right, top: margin, bottom: margin });
   });

@@ -170,7 +170,7 @@
     gap: 1.2rem;
   }
 
-  @media (any-pointer: coarse) {
+  @media (pointer: coarse) {
     header {
       position: sticky;
       top: -1.2rem;

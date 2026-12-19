@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getContext } from "svelte";
+  import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { cityDef } from "@repo/game";
   import type { CardId, InfectionCard } from "@repo/game";
@@ -41,8 +42,7 @@
 <div
   class="wrap"
   role="presentation"
-  onpointerenter={() => hoverCard?.(card.id)}
-  onpointerleave={() => hoverCard?.(null)}
+  {@attach hoverCard ? previewRegion(null, (node) => hoverCard(node ? card.id : null)) : undefined}
   {@attach feedback("Infection card", () => ({
     card: card.id,
     kind: card.kind,
@@ -218,6 +218,8 @@
     display: flex;
     flex-direction: column;
     padding: 1.05em 0.6em 0.44em;
+    /* Reserve one line at card scale. Fitting a long title must not resize its own box. */
+    line-height: 1.3em;
     background: linear-gradient(to top, var(--deep) 58%, transparent);
   }
 
@@ -237,7 +239,6 @@
 
   .title {
     font-family: var(--font-display);
-    line-height: 1.05;
     white-space: nowrap;
     overflow: hidden;
   }

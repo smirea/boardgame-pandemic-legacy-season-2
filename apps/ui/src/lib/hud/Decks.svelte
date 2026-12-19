@@ -205,6 +205,7 @@
   {#if spread}
     {#key tip.section}
       <CardSpread
+        class="deck-spread"
         beside="left"
         label={spread.label}
         cards={spread.cards}
@@ -236,7 +237,7 @@
   )}
   {#if tip.open === "player"}
     <div
-      class="tip"
+      class="tip deck-menu"
       role="group"
       data-hover-menu
       aria-label="Player deck"
@@ -291,7 +292,7 @@
   )}
   {#if tip.open === "infection"}
     <div
-      class="tip wide"
+      class="tip wide deck-menu"
       role="group"
       data-hover-menu
       aria-label="Infection deck"

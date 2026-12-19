@@ -560,7 +560,7 @@
     }
   }
 
-  @media (max-width: 1100px), (max-height: 660px) {
+  @media (max-width: 1100px) {
     .panel {
       min-width: 0;
     }

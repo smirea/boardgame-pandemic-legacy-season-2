@@ -1186,9 +1186,7 @@
     }
   }
 
-  /* No tray: the hand and the step's slip float over the bottom of the map, and only they take clicks. The slip
-	   stands beside the hand, never above it, so the band the board leaves free stays the hand's height all turn and
-	   the map holds still from one step to the next. */
+  /* The slip usually stands beside the hand, so the map holds still between steps. */
   .dock {
     display: flex;
     align-items: flex-end;
@@ -1754,7 +1752,23 @@
     }
   }
 
-  /* When the slip would leave only a sliver of each card, give the fan the full span. */
+  /* When choosing several cards, keep each face exposed enough to tap directly. */
+  @container dock (width < 46rem) {
+    .dock:has(.picking .slot:nth-child(5)) {
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: 0.6rem;
+    }
+
+    .dock:has(.picking .slot:nth-child(5)) .held {
+      flex: none;
+    }
+
+    .dock:has(.picking .slot:nth-child(5)) .middle {
+      max-width: none;
+    }
+  }
+
   @container dock (width < 30rem) {
     .dock:has(.middle .slip) {
       flex-direction: column-reverse;
@@ -1770,7 +1784,7 @@
     }
   }
 
-  @media (any-pointer: coarse) {
+  @media (pointer: coarse) {
     .tags {
       max-height: calc(100dvh - 25rem);
       overflow: auto;

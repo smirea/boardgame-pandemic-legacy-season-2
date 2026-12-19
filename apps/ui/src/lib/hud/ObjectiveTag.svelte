@@ -258,7 +258,7 @@
     pointer-events: none;
   }
 
-  @media (max-width: 1100px), (max-height: 660px) {
+  @media (max-width: 1100px) {
     .obj-pop {
       max-width: calc(100vw - 1.6rem);
       max-height: calc(100dvh - 13rem);

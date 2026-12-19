@@ -787,7 +787,7 @@
     align-items: flex-start;
   }
 
-  @media (max-width: 1100px), (max-height: 660px) {
+  @media (max-width: 1100px) {
     .corner {
       gap: 0.25rem;
     }
