@@ -33,7 +33,10 @@
     query = "";
   }
 
-  const focus = (input: HTMLInputElement) => input.focus({ preventScroll: true });
+  function focus(input: HTMLInputElement) {
+    // Let people read before opening the on-screen keyboard.
+    if (!matchMedia("(pointer: coarse)").matches) input.focus({ preventScroll: true });
+  }
 </script>
 
 {#snippet lit(text: string)}

@@ -368,7 +368,7 @@
     color: var(--paper);
   }
 
-  /* The index keeps its width and the spread takes the rest. Neither scrolls. */
+  /* The index keeps its width and the spread takes the rest. */
   .shelves {
     display: grid;
     flex: 1;
@@ -647,6 +647,20 @@
     color: var(--paper-muted);
   }
 
+  @media (pointer: coarse) {
+    /* Seven desktop columns would put adjacent doors inside each other's tap targets. */
+    .index {
+      --fit-zoom-min: 1;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    .doors {
+      grid-template-columns: repeat(auto-fill, minmax(var(--touch-target), 1fr));
+      gap: 0.32rem;
+    }
+  }
+
   @media (max-width: 1100px) {
     .box {
       gap: 0.6rem;
@@ -664,7 +678,6 @@
     }
 
     .tabs button {
-      flex: 1;
       min-height: 2.35rem;
       padding-inline: 0.6rem;
     }

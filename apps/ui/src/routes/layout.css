@@ -55,14 +55,15 @@ html {
   }
 
   :root {
+    --touch-target: 36px;
     --bge-close-size: 2.5rem;
   }
 
   /* Low specificity lets pieces with their own geometry keep it. A minimum
      height alone lets a column of multiline buttons shrink into its text. */
   :where(button, summary, [role="button"], [role="tab"]) {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
     flex-shrink: 0;
   }
 
