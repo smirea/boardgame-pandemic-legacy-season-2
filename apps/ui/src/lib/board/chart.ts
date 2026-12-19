@@ -16,7 +16,7 @@ import type { BoardBounds, BoardPoint } from "./projection";
 
 const PIXELS = 4096;
 const INK = "52 39 27";
-const SEA_INK = "36 72 106";
+const SEA_INK = [36, 72, 106] as const;
 const RULE_INK = "139 74 51";
 
 type Ctx = OffscreenCanvasRenderingContext2D;
@@ -31,8 +31,6 @@ function random(seed: number) {
   };
 }
 
-// Raster on the CPU: the chart is hundreds of wide strokes along a detailed coast, which a GPU canvas
-// (and a software GL one in a test browser) handles far worse. It runs in a worker, so time is cheap.
 function sheet(width: number, height: number) {
   const canvas = new OffscreenCanvas(width, height);
   return { canvas, ctx: canvas.getContext("2d", { willReadFrequently: true })! };
@@ -268,6 +266,49 @@ function wear(ctx: Ctx, width: number, height: number) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+/** Distance to a thin ink line. WebKit can reset its entire GPU process trying to
+ * widen a detailed coast into a single 100px stroke, even in a canvas worker.
+ * Sweep each column, then find the nearest column for each pixel in a row. */
+function coastDistances({ data, width, height }: ImageData) {
+  const d = new Float32Array(width * height);
+  const far = width + height;
+  for (let i = 0; i < d.length; i++) {
+    const alpha = data[4 * i + 3]!;
+    d[i] = alpha ? 1 - alpha / 255 : i < width ? far : d[i - width]! + 1;
+  }
+  for (let i = d.length - width - 1; i >= 0; i--) d[i] = Math.min(d[i]!, d[i + width]! + 1);
+
+  // Each column adds dx² to its squared vertical distance. Keep only the
+  // columns that win somewhere, and where each takes over from its neighbour.
+  const columns = new Int32Array(width);
+  const starts = new Float64Array(width);
+  const costs = new Float64Array(width);
+  starts[0] = -Infinity;
+  for (let row = 0; row < d.length; row += width) {
+    let last = 0;
+    for (let x = 0; x < width; x++) {
+      costs[x] = d[row + x]! ** 2 + x * x;
+      if (x === 0) continue;
+      let start: number;
+      for (;;) {
+        const prev = columns[last]!;
+        start = (costs[x]! - costs[prev]!) / (2 * (x - prev));
+        if (start > starts[last]!) break;
+        last--;
+      }
+      columns[++last] = x;
+      starts[last] = start;
+    }
+    let active = 0;
+    for (let x = 0; x < width; x++) {
+      while (active < last && starts[active + 1]! <= x) active++;
+      const c = columns[active]!;
+      d[row + x] = Math.sqrt(costs[c]! - c * c + (x - c) ** 2);
+    }
+  }
+  return d;
+}
+
 export type Chart = { known: OffscreenCanvas };
 
 /** Paints the printed chart. Slow enough that the board calls it through `loadChart`, in a worker. */
@@ -327,41 +368,52 @@ export function paintChart(bounds: BoardBounds): Chart {
   ink.save();
   ink.clip(sea, "evenodd");
   // A survey grid ruled across open water only, finer than the graticule.
-  ink.strokeStyle = `rgb(${SEA_INK} / 0.12)`;
+  ink.strokeStyle = `rgb(${SEA_INK.join(" ")} / 0.12)`;
   ink.lineWidth = px(0.8);
   ink.stroke(line(geoGraticule().step([5, 5])()));
   // Water-lining: rings that follow the coast out to sea, fading with distance, as engravers did it.
-  const rings = sheet(width, height).ctx;
-  toBoard(rings);
-  rings.lineJoin = "round";
-  const gap = 0.62;
-  const thickness = px(1.5);
-  for (let ring = 4; ring >= 1; ring--) {
-    rings.globalCompositeOperation = "source-over";
-    rings.strokeStyle = `rgb(${SEA_INK} / ${0.34 - ring * 0.065})`;
-    rings.lineWidth = 2 * ring * gap + thickness;
-    rings.stroke(shores);
-    rings.globalCompositeOperation = "destination-out";
-    rings.lineWidth = 2 * ring * gap - thickness;
-    rings.stroke(shores);
-  }
-  ink.setTransform(1, 0, 0, 1, 0, 0);
-  ink.drawImage(rings.canvas, 0, 0);
-  toBoard(ink);
+  const bands = sheet(width, height).ctx;
+  toBoard(bands);
+  bands.lineWidth = px(1);
+  bands.lineJoin = "round";
+  bands.stroke(shores);
+  const image = bands.getImageData(0, 0, width, height);
+  const distance = coastDistances(image);
+  const wash = (
+    ctx: Ctx,
+    [r, g, b]: readonly [number, number, number],
+    alpha: (d: number) => number,
+  ) => {
+    for (let i = 0; i < distance.length; i++) {
+      const opacity = alpha(distance[i]!);
+      const offset = 4 * i;
+      image.data[offset + 3] = 255 * opacity;
+      if (opacity > 0) {
+        image.data[offset] = r;
+        image.data[offset + 1] = g;
+        image.data[offset + 2] = b;
+      }
+    }
+    bands.putImageData(image, 0, 0);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(bands.canvas, 0, 0);
+    ctx.restore();
+  };
+  const gap = 0.62 * scale;
+  wash(ink, SEA_INK, (d) => {
+    const ring = Math.round(d / gap);
+    if (ring < 1 || ring > 4) return 0;
+    const coverage = Math.min(1, Math.max(0, 1.25 - Math.abs(d - ring * gap)));
+    return coverage * (0.34 - ring * 0.065);
+  });
   ink.restore();
 
   ink.save();
   ink.clip(land);
   ink.fillStyle = "rgb(176 132 74 / 0.1)";
   ink.fill(land);
-  for (const [widthUnits, alpha] of [
-    [2.2, 0.1],
-    [0.9, 0.12],
-  ] as const) {
-    ink.strokeStyle = `rgb(150 100 48 / ${alpha})`;
-    ink.lineWidth = widthUnits;
-    ink.stroke(land);
-  }
+  wash(ink, [150, 100, 48], (d) => (d < 0.45 * scale ? 0.208 : d < 1.1 * scale ? 0.1 : 0));
   ink.restore();
 
   ink.save();
@@ -406,16 +458,10 @@ export function paintChart(bounds: BoardBounds): Chart {
     ctx.clip(sea, "evenodd");
     ctx.fillStyle = `rgb(95 150 195 / 0.55)`;
     ctx.fill(sphere);
-    ctx.lineJoin = "round";
-    for (const [widthUnits, alpha] of [
-      [3.4, 0.16],
-      [1.7, 0.16],
-      [0.8, 0.14],
-    ] as const) {
-      ctx.strokeStyle = `rgb(52 104 152 / ${alpha})`;
-      ctx.lineWidth = widthUnits;
-      ctx.stroke(shores);
-    }
+    // The cumulative opacity of the three original passes (16%, 16%, 14%).
+    wash(ctx, [52, 104, 152], (d) =>
+      d < 0.4 * scale ? 0.393 : d < 0.85 * scale ? 0.294 : d < 1.7 * scale ? 0.16 : 0,
+    );
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   };
