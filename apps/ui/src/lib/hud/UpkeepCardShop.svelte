@@ -5,6 +5,7 @@
   import { untrack } from "svelte";
   import { CITY_COLOR } from "#lib/board/CityMarker.svelte";
   import InfectionCard from "#lib/cards/InfectionCard.svelte";
+  import Pips from "./Pips.svelte";
   import PlayerCard from "./PlayerCard.svelte";
   import { cardShopOf } from "./upkeepShop.ts";
   import type { CardUpgradeKind, CardUpgradeOffer, UpkeepCardEntry } from "./upkeepShop.ts";
@@ -187,16 +188,6 @@
   }
 </script>
 
-{#snippet pips(count: number)}
-  <span
-    class="pips"
-    role="img"
-    aria-label={`${count} production unit${count === 1 ? "" : "s"}`}
-  >
-    {#each { length: count }, index (index)}<i></i>{/each}
-  </span>
-{/snippet}
-
 {#snippet cardGrid(entries: UpkeepCardEntry[], testid: string)}
   <div class="card-grid" class:city={isCity} data-testid={testid}>
     {#each entries as entry (entry.id)}
@@ -340,7 +331,7 @@
           {#if offer.placed > 0}
             <small class="placed">{offer.placed} placed</small>
           {/if}
-          {@render pips(offer.cost)}
+          <Pips count={offer.cost} />
         </span>
         <span class="text">{offer.text}</span>
         {#if canUnsetFromSelected && selectedEntry}
@@ -568,7 +559,7 @@
     line-height: 1.1;
   }
 
-  .upgrade .head .pips {
+  .upgrade .head :global(.pips) {
     margin-left: auto;
   }
 
@@ -617,22 +608,6 @@
     color: var(--slip-muted);
     font-weight: 400;
     font-style: italic;
-  }
-
-  .pips {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.18rem;
-  }
-
-  .pips i {
-    width: 0.58rem;
-    height: 0.58rem;
-    border-radius: 50%;
-    background: var(--unit);
-    box-shadow:
-      inset 0 -1px 0 rgb(0 0 0 / 0.3),
-      0 0 0.25rem rgb(232 137 43 / 0.4);
   }
 
   .bar {

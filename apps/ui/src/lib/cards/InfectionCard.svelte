@@ -9,6 +9,7 @@
   import { infectionCardScan, originals, scanUrl } from "#lib/scans.svelte.ts";
   import MapArt from "./MapArt.svelte";
   import { fitText } from "./fit.ts";
+  import "./glyphs.css";
   import { INFECTION_IMPROVEMENT_PRINT } from "./playerPrint.ts";
 
   const hoverCard = getContext<((card: CardId | null) => void) | undefined>("card-hover");
@@ -51,7 +52,7 @@
 >
   <button
     type="button"
-    class="card"
+    class="card card-glyphs"
     data-card={card.id}
     data-original-active={originals.held && Boolean(originalScan)}
     style:--accent={accent}
@@ -178,31 +179,6 @@
     border-radius: 0.16em;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.55);
     pointer-events: none;
-  }
-
-  .card :global(.glyphed) {
-    white-space: normal;
-  }
-
-  .card :global(.glyph.supplies),
-  .card :global(.glyph.plague) {
-    width: 0.72em;
-    height: 0.72em;
-  }
-
-  .card :global(.glyph.hollow) {
-    width: 0.7em;
-    height: 0.88em;
-  }
-
-  .card :global(.glyph.card) {
-    width: 0.66em;
-    height: 0.9em;
-  }
-
-  .card :global(.glyph.infection) {
-    width: 0.9em;
-    height: 0.66em;
   }
 
   .art {

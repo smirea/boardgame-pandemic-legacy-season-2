@@ -44,6 +44,7 @@
   import { pack } from "@repo/game";
   import EpidemicFace from "#lib/cards/EpidemicFace.svelte";
   import EventFace from "#lib/cards/EventFace.svelte";
+  import "#lib/cards/glyphs.css";
   import { fitText } from "#lib/cards/fit.ts";
   import MapArt from "#lib/cards/MapArt.svelte";
   import {
@@ -135,54 +136,24 @@
     );
     const preloadCompanion =
       scratch?.stage === "sealed" && !card.companion ? scratchCompanion : null;
-    const searchEntries: SearchDisplay[] = card.search.flatMap<SearchDisplay>((box, index) => {
-      const heldSealed = scratch?.box === index && scratch.stage === "sealed";
-      if (!box.scratched || heldSealed) {
-        return [
-          {
-            kind: "sealed" as const,
-            index,
-            scope: box.scope,
-            label: box.scope === "sea" ? "Search the sea" : "Search the land",
-          },
-        ];
-      }
-      const info = searchResultPrint(box.result, card.city, box.scope);
-      if (!info) return [];
-      return [
-        {
-          kind: "revealed" as const,
-          index,
-          scope: box.scope,
-          heading: box.scope === "sea" ? "Sea" : "Land",
-          info,
-        },
-      ];
-    });
-    const preScratchEntries: SearchDisplay[] = scratchingCompanion
-      ? card.search.flatMap<SearchDisplay>((box, index) => {
-          if (!box.scratched || scratch?.box === index) {
-            return [
-              {
-                kind: "sealed" as const,
-                index,
-                scope: box.scope,
-                label: box.scope === "sea" ? "Search the sea" : "Search the land",
-              },
-            ];
-          }
-          const info = searchResultPrint(box.result, card.city, box.scope);
-          if (!info) return [];
-          return [
-            {
-              kind: "revealed" as const,
-              index,
-              scope: box.scope,
-              heading: box.scope === "sea" ? "Sea" : "Land",
-              info,
-            },
-          ];
-        })
+    const boxes = card.search;
+    const cityId = card.city;
+    const searchFaces = (sealed: (scratched: boolean, index: number) => boolean) =>
+      boxes.flatMap<SearchDisplay>((box, index) => {
+        if (sealed(box.scratched, index)) {
+          const label = box.scope === "sea" ? "Search the sea" : "Search the land";
+          return [{ kind: "sealed", index, scope: box.scope, label }];
+        }
+        const info = searchResultPrint(box.result, cityId, box.scope);
+        if (!info) return [];
+        const heading = box.scope === "sea" ? "Sea" : "Land";
+        return [{ kind: "revealed", index, scope: box.scope, heading, info }];
+      });
+    const searchEntries = searchFaces(
+      (scratched, index) => !scratched || (scratch?.box === index && scratch.stage === "sealed"),
+    );
+    const preScratchEntries = scratchingCompanion
+      ? searchFaces((scratched, index) => !scratched || scratch?.box === index)
       : [];
     const hasRevealed = searchEntries.some((entry) => entry.kind === "revealed");
     const floatingUpgrade = Boolean(improvement && companion && !scratchingCompanion);
@@ -363,6 +334,18 @@
   {/if}
 {/snippet}
 
+<!-- Over a companion's face; `aboveWipe` keeps them on top while that face is still wiping in. -->
+{#snippet topSearches(entries: SearchDisplay[], aboveWipe: boolean)}
+  {#if entries.length > 0}
+    {@const two = entries.length >= 2}
+    <span class="search-stack top" class:above-wipe={aboveWipe} class:two>
+      {#each entries as search (search.index)}
+        {@render searchChip(search, { compact: false, two, top: true })}
+      {/each}
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet companionFace(companion: NonNullable<NonNullable<typeof cityDetails>["companion"]>)}
   <img class="companion-art" src={companionArtUrl(companion.id)} alt="" aria-hidden="true" />
   <span class="companion-scrim">
@@ -429,17 +412,7 @@
         {/if}
         {#if cityDetails.companion && !cityDetails.scratchingCompanion}
           {@render companionFace(cityDetails.companion)}
-          {#if cityDetails.searchEntries.length > 0}
-            <span class="search-stack top" class:two={cityDetails.searchEntries.length >= 2}>
-              {#each cityDetails.searchEntries as search (search.index)}
-                {@render searchChip(search, {
-                  compact: false,
-                  two: cityDetails.searchEntries.length >= 2,
-                  top: true,
-                })}
-              {/each}
-            </span>
-          {/if}
+          {@render topSearches(cityDetails.searchEntries, false)}
         {:else}
           <MapArt city={card.city} accent={face.color} />
           {#if cityDetails.diagonalUpgrade && cityDetails.improvement}
@@ -497,20 +470,7 @@
                 ? `animation:none;left:calc(${Math.max(0, Math.min(1, p)) * 100}% - 0.25em);opacity:${p > 0.02 && p < 0.97 ? 1 : 0}`
                 : undefined}
             ></span>
-            {#if cityDetails.searchEntries.length > 0}
-              <span
-                class="search-stack top above-wipe"
-                class:two={cityDetails.searchEntries.length >= 2}
-              >
-                {#each cityDetails.searchEntries as search (search.index)}
-                  {@render searchChip(search, {
-                    compact: false,
-                    two: cityDetails.searchEntries.length >= 2,
-                    top: true,
-                  })}
-                {/each}
-              </span>
-            {/if}
+            {@render topSearches(cityDetails.searchEntries, true)}
           {/if}
         {/if}
       </span>
@@ -567,7 +527,7 @@
 <!-- Always one <button> (never disabled) so toggling clickability never remounts fitText/images and mouseenter always fires. -->
 <button
   type="button"
-  class="card {card.kind}"
+  class="card card-glyphs {card.kind}"
   class:unrationed={eventInfo?.print.mode === "unrationed"}
   class:permanent={eventInfo?.print.mode === "permanent"}
   class:floating-upgrade={floatUpgradeActive}
@@ -631,32 +591,6 @@
   .card.small {
     width: 7.6em;
     height: 3em;
-  }
-
-  /* Scale inline glyphs with fitted card text and allow multi-word phrases to wrap after the glyph+first-word pair. */
-  .card :global(.glyphed) {
-    white-space: normal;
-  }
-
-  .card :global(.glyph.supplies),
-  .card :global(.glyph.plague) {
-    width: 0.72em;
-    height: 0.72em;
-  }
-
-  .card :global(.glyph.hollow) {
-    width: 0.7em;
-    height: 0.88em;
-  }
-
-  .card :global(.glyph.card) {
-    width: 0.66em;
-    height: 0.9em;
-  }
-
-  .card :global(.glyph.infection) {
-    width: 0.9em;
-    height: 0.66em;
   }
 
   .card :global(.glyph.center) {
@@ -726,8 +660,11 @@
     filter: saturate(0.45);
   }
 
-  /* City cards drop the inner inset frame so the map runs truly full bleed to the outer edge. */
-  .card.city:not(.small) {
+  /* Full faces drop the inner inset frame so their print runs truly full bleed to the outer edge. */
+  .card.city:not(.small),
+  .card.event:not(.small),
+  .card.produce:not(.small),
+  .card.epidemic:not(.small) {
     box-shadow:
       0 0.15em 0.3em rgb(0 0 0 / 0.35),
       0 0.6em 1.4em rgb(0 0 0 / 0.25);
@@ -1266,9 +1203,6 @@
       linear-gradient(170deg, var(--band), #bc8e1d);
     border-color: #7c580b;
     color: #181209;
-    box-shadow:
-      0 0.15em 0.3em rgb(0 0 0 / 0.35),
-      0 0.6em 1.4em rgb(0 0 0 / 0.25);
   }
 
   .card.event.unrationed:not(.small) {
@@ -1296,9 +1230,6 @@
       linear-gradient(170deg, var(--band), #11314a);
     border-color: #0b2234;
     color: #f2f7fb;
-    box-shadow:
-      0 0.15em 0.3em rgb(0 0 0 / 0.35),
-      0 0.6em 1.4em rgb(0 0 0 / 0.25);
   }
 
   .prod-top {
@@ -1400,8 +1331,5 @@
       linear-gradient(168deg, var(--band), #123318);
     border-color: #0e1d10;
     color: #f6ea8e;
-    box-shadow:
-      0 0.15em 0.3em rgb(0 0 0 / 0.35),
-      0 0.6em 1.4em rgb(0 0 0 / 0.25);
   }
 </style>

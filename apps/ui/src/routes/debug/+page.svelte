@@ -1,5 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
+  import "#lib/debug/listPage.css";
 
   const TOOLS = [
     {
@@ -59,7 +60,7 @@
   <title>Legacy: debug</title>
 </svelte:head>
 
-<main {@attach feedback("Debug tools", () => ({ tools: TOOLS.map((tool) => tool.href) }))}>
+<main class="debug-list" {@attach feedback("Debug tools", () => ({ tools: TOOLS.map((tool) => tool.href) }))}>
   <h1>Debugging tools</h1>
   <ul>
     {#each TOOLS as tool (tool.href)}
@@ -75,49 +76,6 @@
 </main>
 
 <style>
-  main {
-    min-height: 100vh;
-    padding: 3rem max(1.5rem, calc(50vw - 22rem));
-    background: var(--table);
-    color: var(--ink);
-    font-family: var(--font-ui);
-  }
-
-  h1 {
-    margin: 0 0 1.4rem;
-    font-family: var(--font-display);
-    font-size: 2.6rem;
-    font-weight: 400;
-  }
-
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  a {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.2rem 1rem;
-    padding: 0.8rem 1rem;
-    border-left: 2px solid var(--line-strong);
-    background: var(--wash);
-    color: inherit;
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
-  }
-
-  a:hover {
-    border-left-color: var(--paper);
-    background: rgb(231 220 198 / 0.09);
-  }
-
   strong {
     font-family: var(--font-display);
     font-size: 1.2rem;

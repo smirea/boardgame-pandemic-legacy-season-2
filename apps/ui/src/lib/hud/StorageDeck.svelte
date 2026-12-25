@@ -8,6 +8,7 @@
   import { sortHand, sortInfection } from "./handOrder.ts";
   import { HoverTip } from "@stefan.inc/boardgame-engine/svelte";
   import RichText from "./RichText.svelte";
+  import "./slipSections.css";
   import { storedInfectionLine, storedLabel, storedPlayerLine } from "./storedCards.ts";
 
   type Props = {
@@ -104,7 +105,7 @@
 
   {#if open}
     <div
-      class="tip deck-menu"
+      class="tip deck-menu slip-sections"
       role="group"
       data-hover-menu
       aria-label="Package 6 contents"
@@ -246,31 +247,10 @@
     content: "";
   }
 
-  [data-section] {
-    margin-inline: -0.3rem;
-    padding-inline: 0.3rem;
-    border-radius: 2px;
-    outline: none;
-    cursor: default;
-  }
-
-  [data-section][aria-expanded="true"] {
-    background: rgb(42 32 23 / 0.08);
-  }
-
-  [data-section]:focus-visible {
-    outline: 1px solid var(--slip-line);
-  }
-
   .tip > strong {
     font-family: var(--font-display);
     font-size: 1.1rem;
     font-weight: 400;
-  }
-
-  section {
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--slip-line);
   }
 
   .tip > strong + section {

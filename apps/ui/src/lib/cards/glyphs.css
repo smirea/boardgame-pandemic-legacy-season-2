@@ -1,0 +1,28 @@
+/*
+ * Inline glyphs on a player or infection card scale with its fitted text, and a glyph+first-word
+ * pair lets the rest of its phrase wrap. `button` outranks the component styles these override.
+ */
+button.card-glyphs .glyphed {
+  white-space: normal;
+}
+
+button.card-glyphs .glyph.supplies,
+button.card-glyphs .glyph.plague {
+  width: 0.72em;
+  height: 0.72em;
+}
+
+button.card-glyphs .glyph.hollow {
+  width: 0.7em;
+  height: 0.88em;
+}
+
+button.card-glyphs .glyph.card {
+  width: 0.66em;
+  height: 0.9em;
+}
+
+button.card-glyphs .glyph.infection {
+  width: 0.9em;
+  height: 0.66em;
+}

@@ -1,5 +1,5 @@
 import { cityDef, pack } from "@repo/game";
-import type { Campaign, CardId } from "@repo/game";
+import type { Campaign, CardId, PlayerCard } from "@repo/game";
 import { cityColor } from "#lib/board/CityMarker.svelte";
 import { sortHand } from "./handOrder.ts";
 import { cardColor } from "./PlayerCard.svelte";
@@ -27,12 +27,9 @@ export function storedLabel(campaign: Campaign, id: CardId): string {
 
 const counted = (name: string, count: number) => `${name}${count > 1 ? ` ×${count}` : ""}`;
 
-/** The Player cards in Package 6 as one line in a hand's order, each card once with how many of it there are. */
-export function storedPlayerLine(campaign: Campaign): Rich {
-  const cards = sortHand(
-    campaign.stored.player.flatMap((id) => campaign.playerCards[id] ?? []),
-    (card) => storedLabel(campaign, card.id),
-  );
+/** Player cards as one line in a hand's order, each card once with how many of it there are. */
+export function playerCardLine(list: PlayerCard[], label: (card: PlayerCard) => string): Rich {
+  const cards = sortHand(list, label);
   const groups = new Map<string, { card: (typeof cards)[number]; count: number }>();
   for (const card of cards) {
     const key =
@@ -55,9 +52,17 @@ export function storedPlayerLine(campaign: Campaign): Rich {
             ? ("event" as const)
             : ("card" as const),
       color: cardColor(card),
-      text: counted(storedLabel(campaign, card.id), count),
+      text: counted(label(card), count),
     },
   ]);
+}
+
+/** The Player cards in Package 6 as one line. */
+export function storedPlayerLine(campaign: Campaign): Rich {
+  return playerCardLine(
+    campaign.stored.player.flatMap((id) => campaign.playerCards[id] ?? []),
+    (card) => storedLabel(campaign, card.id),
+  );
 }
 
 /** The Infection cards in Package 6 as one line, the cities with the most copies first. */

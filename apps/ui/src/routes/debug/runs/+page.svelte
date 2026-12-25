@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RunSummary } from "@repo/game";
   import { createQuery } from "@tanstack/svelte-query";
+  import "#lib/debug/listPage.css";
   import { when } from "#lib/debug/when.ts";
 
   const runs = createQuery(() => ({
@@ -20,7 +21,7 @@
   <title>Legacy: playtest runs</title>
 </svelte:head>
 
-<main>
+<main class="debug-list">
   <header>
     <h1>Playtest runs</h1>
   </header>
@@ -61,19 +62,7 @@
 
 <style>
   main {
-    min-height: 100vh;
-    padding: 3rem max(1.5rem, calc(50vw - 22rem));
-    background: var(--table);
-    color: var(--ink);
-    font-family: var(--font-ui);
     font-variant-numeric: tabular-nums;
-  }
-
-  h1 {
-    margin: 0 0 1.4rem;
-    font-family: var(--font-display);
-    font-size: 2.6rem;
-    font-weight: 400;
   }
 
   .hint {
@@ -82,34 +71,6 @@
 
   .error {
     color: var(--danger);
-  }
-
-  ol {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  a {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.2rem 1rem;
-    padding: 0.8rem 1rem;
-    border-left: 2px solid var(--line-strong);
-    background: var(--wash);
-    color: inherit;
-    text-decoration: none;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
-  }
-
-  a:hover {
-    border-left-color: var(--paper);
-    background: rgb(231 220 198 / 0.09);
   }
 
   .name {

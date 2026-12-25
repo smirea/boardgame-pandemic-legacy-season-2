@@ -7,6 +7,7 @@
   import CharacterSheet from "./characters/CharacterSheet.svelte";
   import { seatColor, seatName } from "./labels.svelte.ts";
   import { placed } from "./traits.ts";
+  import "./takeover.css";
 
   type Props = {
     world: World;
@@ -43,8 +44,8 @@
   {@attach feedback("Replacement", () => ({ seat, fallen: fallen.name }))}
 >
   <header in:fade={{ duration: 300 }}>
-    <span class="kicker">{fallen.name} has fallen</span>
-    <h2>Who steps in?</h2>
+    <span class="takeover-kicker">{fallen.name} has fallen</span>
+    <h2 class="takeover-title">Who steps in?</h2>
     <p>
       {#if canChoose}
         Choose who carries on in {seatName(world, seat)}'s seat.
@@ -128,25 +129,6 @@
     align-items: center;
     gap: 0.35rem;
     text-align: center;
-  }
-
-  .kicker {
-    padding: 0.12rem 0.8rem;
-    border-radius: 2px;
-    background: var(--danger);
-    color: #fff4ea;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  h2 {
-    margin: 0;
-    color: var(--paper);
-    font-family: var(--font-display);
-    font-size: 2.1rem;
-    font-weight: 400;
   }
 
   p {

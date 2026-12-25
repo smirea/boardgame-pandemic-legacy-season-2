@@ -37,6 +37,7 @@
   import { flip } from "svelte/animate";
   import { fly } from "svelte/transition";
   import CharacterSheet from "./characters/CharacterSheet.svelte";
+  import Pips from "./Pips.svelte";
 
   type Props = {
     campaign: Campaign;
@@ -261,16 +262,6 @@
   );
 </script>
 
-{#snippet pips(count: number)}
-  <span
-    class="pips"
-    role="img"
-    aria-label={`${count} production unit${count === 1 ? "" : "s"}`}
-  >
-    {#each { length: count }, index (index)}<i></i>{/each}
-  </span>
-{/snippet}
-
 <div
   class="abilities-layout"
   data-testid={testid}
@@ -476,7 +467,7 @@
           <div class="head">
             <b>{offer.name}</b>
             {#if offer.left !== null && offer.left > 1}<small class="left">×{offer.left}</small>{/if}
-            {@render pips(offer.cost)}
+            <Pips count={offer.cost} />
           </div>
           <p class="text">{offer.text}</p>
           {#if singleMatch && activePlace}
@@ -726,19 +717,12 @@
     font-size: 0.76rem;
   }
 
-  .pips {
-    display: inline-flex;
+  .upgrade :global(.pips) {
     flex-wrap: wrap;
-    gap: 0.18rem;
-    align-items: center;
     margin-left: auto;
   }
 
-  .pips i {
-    width: 0.58rem;
-    height: 0.58rem;
-    border-radius: 50%;
-    background: var(--unit);
+  .upgrade :global(.pips i) {
     box-shadow:
       inset 0 -1px 0 rgb(0 0 0 / 0.3),
       0 0 0.25rem rgb(232 137 43 / 0.45);

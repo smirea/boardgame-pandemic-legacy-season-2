@@ -18,10 +18,12 @@
   import CardSpread from "./CardSpread.svelte";
   import { sortHand, sortInfection } from "./handOrder.ts";
   import { cardName, cityName } from "./labels.svelte.ts";
-  import { cardColor, GLYPH, KIND_COLOR } from "./PlayerCard.svelte";
+  import { GLYPH, KIND_COLOR } from "./PlayerCard.svelte";
   import { HOLLOW_COLOR } from "./rich.ts";
   import type { Rich } from "./rich.ts";
   import RichText from "./RichText.svelte";
+  import "./slipSections.css";
+  import { playerCardLine } from "./storedCards.ts";
 
   type Props = {
     info: Insights;
@@ -74,38 +76,14 @@
   const setAside = $derived(names(infection.gameEnd));
   const discardCount = $derived(Object.values(infection.discard).reduce((a, b) => a + b, 0));
   const playerDiscardIds = $derived(world?.game?.playerDiscard ?? []);
-  const playerDiscard = $derived.by((): Rich => {
-    if (!world || !playerDiscardIds.length) return [];
-    const cards = sortHand(
-      playerDiscardIds.flatMap((id) => world.campaign.playerCards[id] ?? []),
-      (card) => cardName(world, card.id),
-    );
-    const groups = new Map<string, { card: (typeof cards)[number]; count: number }>();
-    for (const card of cards) {
-      const key =
-        card.kind === "city"
-          ? `city:${card.city}`
-          : card.kind === "event"
-            ? `event:${card.event}`
-            : card.kind;
-      const existing = groups.get(key);
-      if (existing) existing.count += 1;
-      else groups.set(key, { card, count: 1 });
-    }
-    return [...groups.values()].flatMap(({ card, count }, index) => [
-      ...(index ? [", "] : []),
-      {
-        glyph:
-          card.kind === "epidemic"
-            ? ("epidemic" as const)
-            : card.kind === "event"
-              ? ("event" as const)
-              : ("card" as const),
-        color: cardColor(card),
-        text: `${cardName(world, card.id)}${count > 1 ? ` ×${count}` : ""}`,
-      },
-    ]);
-  });
+  const playerDiscard = $derived(
+    world
+      ? playerCardLine(
+          playerDiscardIds.flatMap((id) => world.campaign.playerCards[id] ?? []),
+          (card) => cardName(world, card.id),
+        )
+      : [],
+  );
 
   const tip = new HoverTip<"player" | "infection">("decks");
   const kindOf = (card: PlayerCard): PlayerDeckKind =>
@@ -237,7 +215,7 @@
   )}
   {#if tip.open === "player"}
     <div
-      class="tip deck-menu"
+      class="tip deck-menu slip-sections"
       role="group"
       data-hover-menu
       aria-label="Player deck"
@@ -292,7 +270,7 @@
   )}
   {#if tip.open === "infection"}
     <div
-      class="tip wide deck-menu"
+      class="tip wide deck-menu slip-sections"
       role="group"
       data-hover-menu
       aria-label="Infection deck"
@@ -537,30 +515,9 @@
     align-items: center;
   }
 
-  [data-section] {
-    margin-inline: -0.3rem;
-    padding-inline: 0.3rem;
-    border-radius: 2px;
-    outline: none;
-    cursor: default;
-  }
-
-  [data-section][aria-expanded="true"] {
-    background: rgb(42 32 23 / 0.08);
-  }
-
-  [data-section]:focus-visible {
-    outline: 1px solid var(--slip-line);
-  }
-
   li b {
     font-weight: 700;
     text-align: right;
-  }
-
-  section {
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--slip-line);
   }
 
   h4 {

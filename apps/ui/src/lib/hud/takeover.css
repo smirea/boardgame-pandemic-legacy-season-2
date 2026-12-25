@@ -1,0 +1,19 @@
+/* The heading over a takeover the whole table stops for. */
+.takeover-kicker {
+  padding: 0.12rem 0.8rem;
+  border-radius: 2px;
+  background: var(--danger);
+  color: #fff4ea;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.takeover-title {
+  margin: 0;
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 400;
+}

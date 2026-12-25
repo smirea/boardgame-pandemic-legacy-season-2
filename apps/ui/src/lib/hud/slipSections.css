@@ -1,0 +1,21 @@
+/* A deck tooltip's sections: ruled apart, and lit while the pointer or focus rests on a part of one. */
+.slip-sections [data-section] {
+  margin-inline: -0.3rem;
+  padding-inline: 0.3rem;
+  border-radius: 2px;
+  outline: none;
+  cursor: default;
+}
+
+.slip-sections [data-section][aria-expanded="true"] {
+  background: rgb(42 32 23 / 0.08);
+}
+
+.slip-sections [data-section]:focus-visible {
+  outline: 1px solid var(--slip-line);
+}
+
+.slip-sections section {
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--slip-line);
+}

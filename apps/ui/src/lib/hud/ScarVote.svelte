@@ -10,6 +10,7 @@
   import { seatColor } from "./labels.svelte.ts";
   import VoteButton from "./VoteButton.svelte";
   import { tableVoters, waitingOn } from "./voters.ts";
+  import "./takeover.css";
 
   type Props = {
     world: World;
@@ -59,8 +60,8 @@
       in:scale={{ start: 0.9, duration: 420, easing: backOut }}
       out:fade={{ duration: 220 }}
     >
-      <span class="kicker">The Legacy deck</span>
-      <h2>Prepare to add a scar</h2>
+      <span class="takeover-kicker">The Legacy deck</span>
+      <h2 class="takeover-title">Prepare to add a scar</h2>
       <p>
         {owed > 1 ? `${owed} characters` : "One character"} of this game {owed > 1
           ? "each take"
@@ -70,8 +71,8 @@
   {:else}
     <div class="ballot" in:fade={{ duration: 320 }}>
       <header>
-        <span class="kicker">A scar is owed</span>
-        <h2>Who takes the scar?</h2>
+        <span class="takeover-kicker">A scar is owed</span>
+        <h2 class="takeover-title">Who takes the scar?</h2>
         <p>
           Everyone votes for the same character. They choose which scar it is, and where it goes.
         </p>
@@ -150,25 +151,6 @@
     background: rgb(20 12 9 / 0.92);
     box-shadow: 0 1.4rem 3rem rgb(0 0 0 / 0.6);
     text-align: center;
-  }
-
-  .kicker {
-    padding: 0.12rem 0.8rem;
-    border-radius: 2px;
-    background: var(--danger);
-    color: #fff4ea;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  h2 {
-    margin: 0;
-    color: var(--paper);
-    font-family: var(--font-display);
-    font-size: 2.1rem;
-    font-weight: 400;
   }
 
   p {

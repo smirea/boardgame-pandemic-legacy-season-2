@@ -12,6 +12,7 @@
   import EventFace from "#lib/cards/EventFace.svelte";
   import { fitText } from "#lib/cards/fit.ts";
   import RichText from "#lib/hud/RichText.svelte";
+  import { bottom, reveal } from "./ScannerParts.svelte";
 
   type Props = {
     card: LegacyCardDef;
@@ -172,18 +173,7 @@
                 aria-label={scratched ? `${slot.label} scratched` : `${slot.label} covered`}
               >
                 {#if scratched}
-                  {#if slot.reveal.kind === "door"}
-                    <span class="door-badge sm">{slot.reveal.door}</span>
-                  {:else if slot.reveal.count === 2}
-                    <svg class="cards-ico" viewBox="0 0 24 22" aria-label="2 cards">
-                      <rect x="2" y="4" width="12" height="15" rx="1.5" />
-                      <rect x="9" y="1.5" width="12" height="15" rx="1.5" />
-                    </svg>
-                  {:else}
-                    <svg class="cards-ico" viewBox="0 0 24 22" aria-label="1 card">
-                      <rect x="6" y="3" width="12" height="16" rx="1.5" />
-                    </svg>
-                  {/if}
+                  {@render reveal(slot.reveal, "door-badge sm")}
                 {/if}
               </span>
               <i class="tick" aria-hidden="true"></i>
@@ -192,40 +182,7 @@
           {/each}
         </div>
       </div>
-      <div class="scanner-bottom">
-        <div class="scanner-legend">
-          <strong>IF YOU REVEAL:</strong>
-          <ul>
-            <li>
-              <span class="door-badge sm">#</span>: Open the dossier door.
-            </li>
-            <li>
-              <span class="ico-inline" aria-hidden="true">
-                <svg class="cards-ico inline" viewBox="0 0 24 22"
-                  ><rect x="6" y="3" width="12" height="16" rx="1.5" /></svg
-                >
-                or
-                <svg class="cards-ico inline" viewBox="0 0 24 22"
-                  ><rect x="2" y="4" width="12" height="15" rx="1.5" /><rect
-                    x="9"
-                    y="1.5"
-                    width="12"
-                    height="15"
-                    rx="1.5"
-                  /></svg
-                >
-              </span>: <RichText
-                text="Take 1 or 2 cards from the top of the Player discard pile and add them to your hand. (You may not take Epidemic cards.)"
-              />
-            </li>
-          </ul>
-        </div>
-        <div class="scanner-knobs" aria-hidden="true">
-          <span class="knob big"></span>
-          <span class="jack"></span>
-          <span class="knob"></span>
-        </div>
-      </div>
+      {@render bottom()}
       <span class="code">{code}</span>
     </div>
   {:else if card.kind === "plan"}
@@ -326,7 +283,7 @@
     border-radius: 0.5em 0.5em 0 0;
   }
 
-  .door-badge {
+  .special :global(.door-badge) {
     display: inline-grid;
     place-items: center;
     min-width: 1.65em;
@@ -341,7 +298,7 @@
     vertical-align: 0.04em;
   }
 
-  .door-badge.sm {
+  .special :global(.door-badge.sm) {
     min-width: 1.4em;
     padding: 0 0.22em;
     font-size: 0.78em;
@@ -632,7 +589,7 @@
     margin-top: 0.18em;
   }
 
-  .cards-ico {
+  .special :global(.cards-ico) {
     width: 72%;
     height: 78%;
     fill: #f4f1ea;
@@ -640,20 +597,20 @@
     stroke-width: 1.4;
   }
 
-  .cards-ico.inline {
+  .special :global(.cards-ico.inline) {
     width: 1.1em;
     height: 1.05em;
     vertical-align: -0.18em;
   }
 
-  .scanner-bottom {
+  .special :global(.scanner-bottom) {
     display: flex;
     align-items: flex-end;
     gap: 0.75em;
     min-height: 0;
   }
 
-  .scanner-legend {
+  .special :global(.scanner-legend) {
     flex: 1;
     padding: 0.38em 0.55em;
     border-radius: 3px;
@@ -663,14 +620,14 @@
     line-height: 1.24;
   }
 
-  .scanner-legend strong {
+  .special :global(.scanner-legend strong) {
     display: block;
     font-style: italic;
     letter-spacing: 0.03em;
     margin-bottom: 0.14em;
   }
 
-  .scanner-legend ul {
+  .special :global(.scanner-legend ul) {
     margin: 0;
     padding: 0 0 0 1em;
     display: flex;
@@ -678,14 +635,14 @@
     gap: 0.16em;
   }
 
-  .ico-inline {
+  .special :global(.ico-inline) {
     display: inline-flex;
     align-items: center;
     gap: 0.16em;
     white-space: nowrap;
   }
 
-  .scanner-knobs {
+  .special :global(.scanner-knobs) {
     display: flex;
     align-items: center;
     gap: 0.4em;
@@ -693,7 +650,7 @@
     flex: none;
   }
 
-  .knob {
+  .special :global(.knob) {
     width: 1.4em;
     height: 1.4em;
     border-radius: 50%;
@@ -701,12 +658,12 @@
     background: radial-gradient(circle at 35% 35%, #5b6368, #23272a);
   }
 
-  .knob.big {
+  .special :global(.knob.big) {
     width: 1.85em;
     height: 1.85em;
   }
 
-  .jack {
+  .special :global(.jack) {
     width: 0.6em;
     height: 0.6em;
     border-radius: 50%;
