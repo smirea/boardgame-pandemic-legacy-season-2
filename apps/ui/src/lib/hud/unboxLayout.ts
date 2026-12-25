@@ -279,16 +279,15 @@ function layoutSpot(main: Sized | null, rest: Sized[], zone: Box) {
     const besideW = zone.w - mainW - GAP * 2.5;
     const beside = !main || besideW >= Math.min(320, zone.w * 0.35);
     const room = main ? (beside ? besideW : zone.w) : zone.w;
-    const blocks = groups.map((group) => {
-      const block = spreadBlock(
+    const blocks = groups.map((group) =>
+      spreadBlock(
         { heading: group.heading, pieces: group.pieces.map((p) => ({ ...p, side: p.spot })) },
         scale,
         room,
         "center",
         Infinity,
-      );
-      return block;
-    });
+      ),
+    );
     const packed = shelve(blocks, room, "center");
     const packedW = Math.max(...packed.blocks.map(({ x, block }) => x + block.w)) - Math.min(...packed.blocks.map(({ x }) => x));
     const w = main ? (beside ? mainW + GAP * 2.5 + packedW : Math.max(mainW, packedW)) : packedW;
@@ -457,18 +456,16 @@ export function layoutTable({
       const maxH = height * 0.78;
       // As large as reads well, a Legacy card near its own size, and no larger than the table can show beside the pile.
       let scale = 0.92;
-      let laid = flow(
-        pieces.map((piece) => ({ w: piece.w * piece.spot * scale, h: piece.h * piece.spot * scale })),
-        maxW,
-        "left",
-      );
-      while (scale > 0.3 && (laid.w > maxW || laid.h > maxH)) {
-        scale -= 0.04;
-        laid = flow(
+      const fit = () =>
+        flow(
           pieces.map((piece) => ({ w: piece.w * piece.spot * scale, h: piece.h * piece.spot * scale })),
           maxW,
           "left",
         );
+      let laid = fit();
+      while (scale > 0.3 && (laid.w > maxW || laid.h > maxH)) {
+        scale -= 0.04;
+        laid = fit();
       }
       const x = Math.min(
         Math.max(GAP, onLeft ? anchor.x : anchor.x + anchor.w - laid.w),

@@ -36,15 +36,7 @@ export function connectedCardsFor(
   cities: readonly CityId[],
   key = 0,
 ): ConnectedBatch | null {
-  const unique: CityId[] = [];
-  const seen = new Set<CityId>();
-  for (const city of cities) {
-    if (seen.has(city)) continue;
-    seen.add(city);
-    unique.push(city);
-  }
-  if (!unique.length) return null;
-
+  const seen = new Set(cities);
   const playerDiscard: PlayerCard[] = [];
   const gameEnd: InfectionCard[] = [];
   const infectionDiscard: InfectionCard[] = [];
@@ -68,7 +60,7 @@ export function connectedCardsFor(
 
   return {
     key,
-    cities: unique.filter((city) => withCards.has(city)),
+    cities: [...seen].filter((city) => withCards.has(city)),
     playerDiscard: sortHand(playerDiscard, cityCardName),
     gameEnd: sortInfection(gameEnd, cityCardName),
     infectionDiscard: sortInfection(infectionDiscard, cityCardName),

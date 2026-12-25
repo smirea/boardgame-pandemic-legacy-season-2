@@ -20,7 +20,7 @@ import type {
   World,
 } from "@repo/game";
 import type { BoardView, CityView, LabInfo, PawnView } from "#lib/board/types.ts";
-import { seatColor } from "#lib/hud/labels.svelte.ts";
+import { MONTHS, seatColor } from "#lib/hud/labels.svelte.ts";
 import type { ScenarioId } from "./storyboard.ts";
 
 const cid = (id: string) => id as CityId;
@@ -43,22 +43,6 @@ export type ScenarioTelemetry = {
   labsDiscovered: number;
   sealsOpened: number;
 };
-
-const MONTH_LABELS = [
-  "PROLOGUE",
-  "JANUARY",
-  "FEBRUARY",
-  "MARCH",
-  "APRIL",
-  "MAY",
-  "JUNE",
-  "JULY",
-  "AUGUST",
-  "SEPTEMBER",
-  "OCTOBER",
-  "NOVEMBER",
-  "DECEMBER",
-] as const;
 
 const LAB_META: Record<string, { id?: keyof typeof LABS; name: string; effect: string | null }> = {
   [LABS.opal]: { id: "opal", name: "Opal Lab", effect: "Make Supplies takes +1 cube." },
@@ -471,7 +455,7 @@ export function getScenarioTelemetry(id: ScenarioId): ScenarioTelemetry {
   }
   const data: ScenarioTelemetry = {
     scenario: id,
-    monthLabel: MONTH_LABELS[world.campaign.month] ?? `MONTH ${world.campaign.month}`,
+    monthLabel: MONTHS[world.campaign.month]?.toUpperCase() ?? `MONTH ${world.campaign.month}`,
     revealedCities,
     routes: view.edges.length,
     suppliesOnBoard,

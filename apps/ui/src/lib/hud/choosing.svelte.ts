@@ -1464,31 +1464,19 @@ export function createChoosing(source: ChoosingSource) {
     if (targeting && targeting.a !== "transfer") return null;
     const lit = Boolean(currentTargeting()?.cubes?.has(seat));
     const { active, takeFrom, giveTo } = transferOptions;
+    let label: string;
+    let hint: string;
     if (seat !== active) {
       if (!takeFrom.has(seat)) return null;
-      return {
-        lit,
-        label: `Take 1 supply cube from ${seatName(world, seat)}`,
-        hint: "Select cubes to take",
-        onclick: () => step({ t: "cube", seat }),
-      };
+      label = `Take 1 supply cube from ${seatName(world, seat)}`;
+      hint = "Select cubes to take";
+    } else {
+      if (!giveTo.size) return null;
+      const partner = giveTo.size === 1 ? seatName(world, [...giveTo.keys()][0]!) : null;
+      label = `Give 1 supply cube to ${partner ?? "another player"}`;
+      hint = partner === null ? "Select cubes to give" : `Select cubes to give to ${partner}`;
     }
-    if (!giveTo.size) return null;
-    if (giveTo.size === 1) {
-      const partner = seatName(world, [...giveTo.keys()][0]!);
-      return {
-        lit,
-        label: `Give 1 supply cube to ${partner}`,
-        hint: `Select cubes to give to ${partner}`,
-        onclick: () => step({ t: "cube", seat }),
-      };
-    }
-    return {
-      lit,
-      label: "Give 1 supply cube to another player",
-      hint: "Select cubes to give",
-      onclick: () => step({ t: "cube", seat }),
-    };
+    return { lit, label, hint, onclick: () => step({ t: "cube", seat }) };
   }
 
   // The clicks that led to whatever is half-chosen now, so the studio can write the screen down and make them again.

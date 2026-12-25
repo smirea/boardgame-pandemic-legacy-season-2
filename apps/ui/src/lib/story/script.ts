@@ -1,5 +1,5 @@
-import { pack, score } from "@repo/game";
-import type { Campaign, CityId, Opening, SealKey } from "@repo/game";
+import { pack, score, SCORE_TIERS } from "@repo/game";
+import type { Campaign, CityId, Opening, ScoreTier, Seal, SealKey } from "@repo/game";
 import { BARK_SCENE } from "./barks.ts";
 import type { SpeakerId } from "./cast.ts";
 
@@ -2490,38 +2490,14 @@ const RAID_CARDS: Record<string, { seal: SealKey }> = {
   "12-01": { seal: "package:8" },
 };
 
-const ENDING_CARD_TIERS: Record<string, { delivered: boolean; tiers: { min: number; max: number; index: number }[] }> = {
-  "12-09": {
-    delivered: false,
-    tiers: [
-      { min: 851, max: Infinity, index: 0 },
-      { min: 701, max: 850, index: 1 },
-    ],
-  },
-  "12-10": {
-    delivered: false,
-    tiers: [
-      { min: 551, max: 700, index: 2 },
-      { min: 401, max: 550, index: 3 },
-      { min: -Infinity, max: 400, index: 4 },
-    ],
-  },
-  "12-11": {
-    delivered: true,
-    tiers: [
-      { min: 851, max: Infinity, index: 0 },
-      { min: 701, max: 850, index: 1 },
-    ],
-  },
-  "12-12": {
-    delivered: true,
-    tiers: [
-      { min: 551, max: 700, index: 2 },
-      { min: 401, max: 550, index: 3 },
-      { min: -Infinity, max: 400, index: 4 },
-    ],
-  },
-};
+/** Each ending card's score bands, from the best down, and whether it is read with the sample delivered. */
+const ENDING_CARD_TIERS: Record<string, { delivered: boolean; tiers: ScoreTier[] }> = {};
+for (const tier of SCORE_TIERS)
+  for (const delivered of [true, false])
+    (ENDING_CARD_TIERS[delivered ? tier.delivered : tier.notDelivered] ??= {
+      delivered,
+      tiers: [],
+    }).tiers.push(tier);
 
 function endingTierScene(id: string, campaign?: Campaign): StoryScene | null {
   const scene = STORY_SCENES[id];
@@ -2569,23 +2545,17 @@ export function sceneForOpening(
     if (STORY_SCENES[id]) return sceneForSide(STORY_SCENES[id]!, side);
     if (side === "a") return null;
     // Check if any door opened inside this step carries a headline scene (e.g., Door 21 in 06-01).
-    for (const seal of opening.seals) {
-      const key = seal.t === "package" ? `pkg:${seal.id}` : `door:${seal.id}`;
-      if (STORY_SCENES[key]) return STORY_SCENES[key]!;
-    }
-    return null;
+    return sealScene(opening.seals);
   }
   if (side === "a") return null;
-  if (opening.from.t === "seal") {
-    const primary =
-      opening.from.seal.t === "package"
-        ? `pkg:${opening.from.seal.id}`
-        : `door:${opening.from.seal.id}`;
-    if (STORY_SCENES[primary]) return STORY_SCENES[primary]!;
-    for (const seal of opening.seals) {
-      const key = seal.t === "package" ? `pkg:${seal.id}` : `door:${seal.id}`;
-      if (STORY_SCENES[key]) return STORY_SCENES[key]!;
-    }
+  return opening.from.t === "seal" ? sealScene([opening.from.seal, ...opening.seals]) : null;
+}
+
+/** The headline scene of the first of these seals that has one. */
+function sealScene(seals: Seal[]): StoryScene | null {
+  for (const seal of seals) {
+    const key = seal.t === "package" ? `pkg:${seal.id}` : `door:${seal.id}`;
+    if (STORY_SCENES[key]) return STORY_SCENES[key]!;
   }
   return null;
 }

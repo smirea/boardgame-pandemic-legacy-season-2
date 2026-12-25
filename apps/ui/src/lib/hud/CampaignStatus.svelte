@@ -2,6 +2,7 @@
   import { TopTip } from "@stefan.inc/boardgame-engine/svelte";
   import type { TurningPointId, World } from "@repo/game";
   import RichText from "./RichText.svelte";
+  import { TURNING_POINT_NAME } from "./unboxPieces.ts";
 
   type Props = {
     world: World;
@@ -12,23 +13,19 @@
 
   const campaign = $derived(world.campaign);
 
-  const TURNING_POINT_INFO: Record<TurningPointId, { title: string; text: string }> = {
-    firstForsaken: {
-      title: "Forsaken Cities",
-      text: "At Game End, if any revealed city is at population 0, open doors A and 12.",
-    },
-    losingStreak: {
-      title: "Give Us the Tools",
-      text: "After 4 games lost in a row, up to 10 extra reserve cubes join the stockpile for 3 games.",
-    },
-    defection: {
-      title: "Hollow Men Have Defected",
-      text: "At Game End, with a Hollow Man on 3 different havens, open door 17.",
-    },
+  const TURNING_POINT_TEXT: Record<TurningPointId, string> = {
+    firstForsaken: "At Game End, if any revealed city is at population 0, open doors A and 12.",
+    losingStreak:
+      "After 4 games lost in a row, up to 10 extra reserve cubes join the stockpile for 3 games.",
+    defection: "At Game End, with a Hollow Man on 3 different havens, open door 17.",
   };
 
   const turningPoints = $derived(
-    campaign.turningPoints.map((id) => ({ id, ...TURNING_POINT_INFO[id] })),
+    campaign.turningPoints.map((id) => ({
+      id,
+      title: TURNING_POINT_NAME[id],
+      text: TURNING_POINT_TEXT[id],
+    })),
   );
   const reliefGames = $derived(campaign.losingStreakBonusGames);
 

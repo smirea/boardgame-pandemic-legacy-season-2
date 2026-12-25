@@ -302,9 +302,10 @@ export function shopOf(world: World): ShopSection[] {
       });
   };
 
-  const cities = (t: "population" | "restore") =>
+  /** The locations the matching purchases may go to, by name. */
+  const atCities = (matches: (purchase: Purchase) => boolean) =>
     legal
-      .filter((purchase) => purchase.t === t)
+      .filter(matches)
       .map((purchase): ShopTarget => ({
         key: byKey(purchase),
         label: cityName((purchase as { city: CityId }).city),
@@ -313,6 +314,7 @@ export function shopOf(world: World): ShopSection[] {
         purchase,
       }))
       .toSorted((a, b) => a.label.localeCompare(b.label));
+  const cities = (t: "population" | "restore") => atCities((purchase) => purchase.t === t);
 
   const population = item(
     "population",
@@ -348,16 +350,9 @@ export function shopOf(world: World): ShopSection[] {
       campaign.permanentForSale.includes(structure) || boughtPermanent.includes(structure),
   ).map((structure) => {
     const left = count(campaign.permanentForSale, structure);
-    const targets = legal
-      .filter((purchase) => purchase.t === "permanent" && purchase.structure === structure)
-      .map((purchase): ShopTarget => ({
-        key: byKey(purchase),
-        label: cityName((purchase as { city: CityId }).city),
-        city: (purchase as { city: CityId }).city,
-        character: null,
-        purchase,
-      }))
-      .toSorted((a, b) => a.label.localeCompare(b.label));
+    const targets = atCities(
+      (purchase) => purchase.t === "permanent" && purchase.structure === structure,
+    );
     const cost = pack.numbers.costs.permanent[structure];
     const shop = item(
       structure,

@@ -18,6 +18,7 @@
     buildChronicle,
     DARKEST_CHOICES,
     HEROIC_CHOICES,
+    isChosen,
     legacyCard,
     storySceneFor,
     worldSummary,
@@ -322,7 +323,7 @@
                 <p class="decision-ctx">{group.context}</p>
                 <div class="options">
                   {#each group.options as opt (opt.label)}
-                    {@const selected = opt.active(choices)}
+                    {@const selected = isChosen(opt, choices)}
                     <button
                       type="button"
                       class="opt tone-{opt.tone}"

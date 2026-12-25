@@ -91,11 +91,7 @@ export function meterPercent(score: number): number {
 
 /** Left-to-right meter rank (0 = ≤400, 1 = 401–550, 2 = 551–700, 3 = 701–850, 4 = 851+). */
 export function meterRank(score: number): number {
-  if (score >= 851) return 4;
-  if (score >= 701) return 3;
-  if (score >= 551) return 2;
-  if (score >= 401) return 1;
-  return 0;
+  return 4 - SCORE_TIERS.find((tier) => score >= tier.min)!.index;
 }
 
 /** Compact deterministic fingerprint for remembering whether this browser already watched this campaign's ceremony. */

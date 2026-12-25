@@ -9,22 +9,7 @@ import type {
   SealKey,
   Unlock,
 } from "@repo/game";
-
-const MONTH_NAMES = [
-  "Prologue",
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
+import { MONTHS } from "../months.ts";
 
 export type MonthSummary = {
   /** 0 is Prologue, 1–12 are January–December. */
@@ -249,7 +234,7 @@ export function monthSummaries(campaign: Campaign): MonthSummary[] {
 
     summaries.push({
       month,
-      name: MONTH_NAMES[month] ?? `Month ${month}`,
+      name: MONTHS[month] ?? `Month ${month}`,
       cards,
       briefing,
       objectives,

@@ -2,6 +2,7 @@
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { campaignAt, newWorld, parseSave, phaseOf, toSave } from "@repo/game";
   import type { Save } from "@repo/game";
+  import { when } from "#lib/debug/when.ts";
   import { parseScene, sceneOf, VIEWPORTS } from "#lib/studio/scene.ts";
   import type { StudioScene } from "#lib/studio/scene.ts";
   import { allShots, putShots, readShotFile, removeShots, shotFile } from "#lib/studio/shots.ts";
@@ -239,13 +240,6 @@
   window.STUDIO = api;
   onDestroy(() => delete window.STUDIO);
 
-  const when = (at: number) =>
-    new Date(at).toLocaleString([], {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   const summary = (scene: StudioScene) =>
     JSON.stringify(
       { viewport: scene.viewport, player: scene.player, ui: scene.ui, save: describe(scene) },

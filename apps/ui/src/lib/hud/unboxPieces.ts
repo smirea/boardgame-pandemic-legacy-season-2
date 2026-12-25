@@ -128,7 +128,7 @@ const RULE_NAME: Record<RuleId, string> = {
   labBreakthroughs: "Lab breakthroughs",
 };
 
-const TURNING_POINT_NAME: Record<TurningPointId, string> = {
+export const TURNING_POINT_NAME: Record<TurningPointId, string> = {
   firstForsaken: "Forsaken Cities",
   losingStreak: "Give Us the Tools",
   defection: "Hollow Men Have Defected",

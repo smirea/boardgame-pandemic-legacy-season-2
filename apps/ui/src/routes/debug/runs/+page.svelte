@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RunSummary } from "@repo/game";
   import { createQuery } from "@tanstack/svelte-query";
+  import { when } from "#lib/debug/when.ts";
 
   const runs = createQuery(() => ({
     queryKey: ["runs"],
@@ -13,13 +14,6 @@
 
   const replay = (run: string) =>
     `/replay?index=${encodeURIComponent(`/api/runs/${run}/index.json`)}`;
-  const when = (at: number) =>
-    new Date(at).toLocaleString([], {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
 </script>
 
 <svelte:head>

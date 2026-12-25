@@ -15,24 +15,9 @@
   import GameOverlay from "#lib/debug/GameOverlay.svelte";
   import Crate from "#lib/hud/Crate.svelte";
   import DossierDoor from "#lib/hud/DossierDoor.svelte";
+  import { MONTHS } from "#lib/hud/months.ts";
   import { GameSession } from "#lib/session/session.svelte.ts";
   import Reveal from "./Reveal.svelte";
-
-  const MONTH = [
-    "",
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ];
 
   // The Prologue's two cards are in play from the start and never read, so the deck is read from January on. Only
   // the cards that are read show: an Event, an Epidemic, an objective, a turning point, the Frequency Scanner and the
@@ -215,8 +200,8 @@
       asked; rest on a card to see everything it reveals.
     </p>
     {#each months as { month, cards, questions: asked } (month)}
-      <section {@attach feedback("Legacy month", () => ({ month: MONTH[month] }))}>
-        <h2>{MONTH[month]}</h2>
+      <section {@attach feedback("Legacy month", () => ({ month: MONTHS[month] }))}>
+        <h2>{MONTHS[month]}</h2>
         {#if asked.length}
           <div class="questions">
             {#each asked as question (question.t === "sealed" ? sealKey(question.seal) : "delivered")}
@@ -236,7 +221,7 @@
                       />{:else}<DossierDoor id={question.seal.id} open={isOpen(question)} />{/if}
                   </span>
                   <span class="words">
-                    <b>{sealName(question.seal)} opened before {MONTH[month]}</b>
+                    <b>{sealName(question.seal)} opened before {MONTHS[month]}</b>
                     <small
                       >{question.fixed
                         ? "The deck has opened it by then."

@@ -30,24 +30,11 @@ import type {
 } from "@repo/game";
 import { cityColor, cityGlyph } from "#lib/board/CityMarker.svelte";
 import { cardColor } from "./PlayerCard.svelte";
+import { MONTHS } from "./months.ts";
 import { HOLLOW_COLOR } from "./rich.ts";
 import type { GlyphPart, Rich } from "./rich.ts";
 
-export const MONTHS = [
-  "Prologue",
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+export { MONTHS };
 
 export const SEAT_COLORS = ["#d9573f", "#4f93c4", "#e3b23c", "#9a7cc9"];
 /**
@@ -419,7 +406,6 @@ export function actionTarget(world: World, action: Action): CityId | null {
     case "shuttle":
     case "establishLine":
     case "chartLane":
-      return action.to;
     case "run":
     case "misinform":
       return action.to;
@@ -427,10 +413,7 @@ export function actionTarget(world: World, action: Action): CityId | null {
       return action.from;
     case "sabotage":
       return action.city;
-    case "supply": {
-      const card = world.campaign.playerCards[action.card];
-      return card?.kind === "city" ? card.city : null;
-    }
+    case "supply":
     case "sail": {
       const card = world.campaign.playerCards[action.card];
       return card?.kind === "city" ? card.city : null;
@@ -820,7 +803,6 @@ export function purchaseLabel(world: World, purchase: Purchase): string {
     case "population":
       return `${cityName(purchase.city)} +${purchase.steps}`;
     case "restore":
-      return cityName(purchase.city);
     case "permanent":
       return cityName(purchase.city);
   }

@@ -32,6 +32,7 @@ import {
   seatColor,
   seatName,
 } from "#lib/hud/labels.svelte.ts";
+import { purchaseName } from "#lib/hud/upkeepShop.ts";
 import type { SessionView } from "#lib/session/session.svelte.ts";
 
 /** Stands where a live session would, so the real game screen can show any moment of a recording. */
@@ -237,17 +238,13 @@ export function commandLabel(
     case "PURCHASE": {
       const purchase = command.purchase;
       const what =
-        purchase.t === "ability"
-          ? pack.abilities.find((ability) => ability.id === purchase.ability)!.name
-          : purchase.t === "cityImprovement"
-            ? pack.cityImprovements.find((item) => item.id === purchase.improvement)!.name
-            : purchase.t === "infectionImprovement"
-              ? pack.infectionImprovements.find((item) => item.id === purchase.improvement)!.name
-              : purchase.t === "population"
-                ? "+1 population"
-                : purchase.t === "restore"
-                  ? "Restore"
-                  : `Permanent ${purchase.structure}`;
+        purchase.t === "population"
+          ? "+1 population"
+          : purchase.t === "restore"
+            ? "Restore"
+            : purchase.t === "permanent"
+              ? `Permanent ${purchase.structure}`
+              : purchaseName(purchase);
       return { who: null, text: `Buys ${what}: ${purchaseLabel(world, purchase)}` };
     }
     case "REFUND": {

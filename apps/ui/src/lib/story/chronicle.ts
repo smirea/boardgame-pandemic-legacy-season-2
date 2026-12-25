@@ -1,4 +1,4 @@
-import { newCampaign, pack, sealKey } from "@repo/game";
+import { newCampaign, pack, SCORE_TIERS, sealKey } from "@repo/game";
 import type { Campaign, LegacyCardDef, Seal } from "@repo/game";
 import { ENDING_TIERS, STORY_SCENES } from "./script.ts";
 import type { SetPieceId } from "./script.ts";
@@ -74,8 +74,13 @@ export type DecisionOption = {
   detail: string;
   tone: "good" | "warn" | "danger" | "neutral";
   apply: Partial<ChronicleChoices>;
-  active: (choices: ChronicleChoices) => boolean;
 };
+
+/** Whether the choices already hold everything picking the option would set. */
+export const isChosen = (option: DecisionOption, choices: ChronicleChoices) =>
+  Object.entries(option.apply).every(
+    ([key, value]) => choices[key as keyof ChronicleChoices] === value,
+  );
 
 export type ChronicleDecision = {
   id: string;
@@ -304,7 +309,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Open Package 1 cleanly, save Decontamination Kit, and keep 02-01 unscratched.",
             tone: "good",
             apply: { naRecon: "reconned" },
-            active: (c) => c.naRecon === "reconned",
           },
           {
             label: "Failed to Recon — Hollow Men Raid",
@@ -312,7 +316,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "02-01 scratches open in February; Package 1 is forced open and Decontamination Kit is destroyed.",
             tone: "danger",
             apply: { naRecon: "raided" },
-            active: (c) => c.naRecon === "raided",
           },
         ],
       },
@@ -327,14 +330,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Doors A & 12 stay sealed for now.",
             tone: "good",
             apply: { forsakenCity: false },
-            active: (c) => !c.forsakenCity,
           },
           {
             label: "A city went dark (Forsaken)",
             detail: "Trigger Doors A & 12 and the Forsaken Cities set-piece.",
             tone: "danger",
             apply: { forsakenCity: true },
-            active: (c) => c.forsakenCity,
           },
         ],
       },
@@ -349,14 +350,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Trigger Dr. Tomas Renn’s CDC field report scene.",
             tone: "neutral",
             apply: { searchedAtlanta: true },
-            active: (c) => c.searchedAtlanta,
           },
           {
             label: "Skipped Atlanta search",
             detail: "Move straight on to February.",
             tone: "neutral",
             apply: { searchedAtlanta: false },
-            active: (c) => !c.searchedAtlanta,
           },
         ],
       },
@@ -482,7 +481,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Package 5 opens immediately; both 03-01 and 04-01 stay clean.",
             tone: "good",
             apply: { saRecon: "feb" },
-            active: (c) => c.saRecon === "feb",
           },
           {
             label: "Reconned in March (After Warning)",
@@ -490,14 +488,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "03-01 scratches a warning in March, then Package 5 opens cleanly before April’s raid.",
             tone: "warn",
             apply: { saRecon: "mar" },
-            active: (c) => c.saRecon === "mar",
           },
           {
             label: "Missed Both — April Raid",
             detail: "03-01 warns AND 04-01 forces Package 5 open; Strategic Reserves is destroyed.",
             tone: "danger",
             apply: { saRecon: "raided" },
-            active: (c) => c.saRecon === "raided",
           },
         ],
       },
@@ -512,14 +508,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Recruit the Immunologist (Doors 18 & 20) and uncover Lake Baikal.",
             tone: "good",
             apply: { foundOpal: true },
-            active: (c) => c.foundOpal,
           },
           {
             label: "Did not search Buenos Aires",
             detail: "Leave OPAL Lab undiscovered for now.",
             tone: "neutral",
             apply: { foundOpal: false },
-            active: (c) => !c.foundOpal,
           },
         ],
       },
@@ -698,14 +692,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Unlock Package 6 & Inoculation early; May 05-01 stays clean.",
             tone: "good",
             apply: { pacificHaven: "early" },
-            active: (c) => c.pacificHaven === "early",
           },
           {
             label: "Found in May via Old Haven Records (05-01)",
             detail: "May 05-01 scratches open and reveals Door 60 → Package 6.",
             tone: "warn",
             apply: { pacificHaven: "may_report" },
-            active: (c) => c.pacificHaven === "may_report",
           },
         ],
       },
@@ -721,7 +713,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "Open Package 4 cleanly, keep Relocation, and keep Frankfurt standing on the map.",
             tone: "good",
             apply: { europeRecon: "reconned" },
-            active: (c) => c.europeRecon === "reconned",
           },
           {
             label: "Failed to Recon — Reign of Terror Destroys Frankfurt",
@@ -729,7 +720,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "June 06-01 forces Package 4 open AND opens Door 21: Frankfurt is permanently obliterated!",
             tone: "danger",
             apply: { europeRecon: "frankfurt_destroyed" },
-            active: (c) => c.europeRecon === "frankfurt_destroyed",
           },
         ],
       },
@@ -894,7 +884,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Open Package 7, save TOPAZ Experimental Vaccine, and unlock Satellite Towers.",
             tone: "good",
             apply: { africaRecon: "reconned" },
-            active: (c) => c.africaRecon === "reconned",
           },
           {
             label: "Missed Africa — July Raid",
@@ -902,7 +891,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "07-01 scratches open; Package 7 is forced open and TOPAZ Experimental Vaccine is lost.",
             tone: "danger",
             apply: { africaRecon: "raided" },
-            active: (c) => c.africaRecon === "raided",
           },
         ],
       },
@@ -916,14 +904,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Recruit the Scientist and confirm JADE can mass-produce PEARL’s cure.",
             tone: "good",
             apply: { foundJade: true },
-            active: (c) => c.foundJade,
           },
           {
             label: "Skipped Johannesburg search",
             detail: "Keep moving toward the Middle East.",
             tone: "neutral",
             apply: { foundJade: false },
-            active: (c) => !c.foundJade,
           },
         ],
       },
@@ -1023,14 +1009,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "Open Package 2 cleanly, save Renewal, and face the Hollow Men on your own terms.",
             tone: "good",
             apply: { meRecon: "reconned" },
-            active: (c) => c.meRecon === "reconned",
           },
           {
             label: "Missed Middle East — August Raid",
             detail: "08-01 forces Package 2 open and destroys Renewal.",
             tone: "danger",
             apply: { meRecon: "raided" },
-            active: (c) => c.meRecon === "raided",
           },
         ],
       },
@@ -1045,14 +1029,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Identify frequencies 9.2, 9.31, and 11.88 to decode patrol routes in August.",
             tone: "good",
             apply: { triangulated: true },
-            active: (c) => c.triangulated,
           },
           {
             label: "Skipped Triangulation",
             detail: "Sweep frequencies blind when the scanner activates.",
             tone: "warn",
             apply: { triangulated: false },
-            active: (c) => !c.triangulated,
           },
         ],
       },
@@ -1067,14 +1049,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Witness the Hollow Man sketching a family by the water, crying silently.",
             tone: "neutral",
             apply: { searchedMumbai: true },
-            active: (c) => c.searchedMumbai,
           },
           {
             label: "Skipped New Mumbai",
             detail: "Move straight on to August.",
             tone: "neutral",
             apply: { searchedMumbai: false },
-            active: (c) => !c.searchedMumbai,
           },
         ],
       },
@@ -1219,14 +1199,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Secure the hidden supply room early; September 09-01 stays unscratched.",
             tone: "good",
             apply: { indianHaven: "early" },
-            active: (c) => c.indianHaven === "early",
           },
           {
             label: "Located by Scouts in September (09-01)",
             detail: "September 09-01 scratches open to reveal Door 65.",
             tone: "warn",
             apply: { indianHaven: "sep_report" },
-            active: (c) => c.indianHaven === "sep_report",
           },
         ],
       },
@@ -1333,7 +1311,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Open Package 3, save Biodome Prototype, and avoid October’s forced scar.",
             tone: "good",
             apply: { asiaRecon: "reconned" },
-            active: (c) => c.asiaRecon === "reconned",
           },
           {
             label: "Desperate Strike in October (10-01)",
@@ -1341,7 +1318,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "Package 3 forced open, Biodome Prototype destroyed, and 1 crew member takes a scar.",
             tone: "danger",
             apply: { asiaRecon: "raided" },
-            active: (c) => c.asiaRecon === "raided",
           },
         ],
       },
@@ -1357,14 +1333,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "Find the Haven leaders shot unburied outside Utopia’s walls. Triggers Shanghai Massacre set-piece.",
             tone: "danger",
             apply: { searchedShanghai: true },
-            active: (c) => c.searchedShanghai,
           },
           {
             label: "Skipped Shanghai search",
             detail: "Leave the Haven leaders’ fate unconfirmed.",
             tone: "neutral",
             apply: { searchedShanghai: false },
-            active: (c) => !c.searchedShanghai,
           },
         ],
       },
@@ -1468,14 +1442,12 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Open Door 17 without penalty; November 11-01 stays unscratched.",
             tone: "good",
             apply: { hollowDefect: "october" },
-            active: (c) => c.hollowDefect === "october",
           },
           {
             label: "Turned at Great Cost in November (11-01)",
             detail: "November 11-01 forces Door 17 open and inflicts scars on TWO crew members.",
             tone: "danger",
             apply: { hollowDefect: "november_cost" },
-            active: (c) => c.hollowDefect === "november_cost",
           },
         ],
       },
@@ -1565,7 +1537,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Breach Utopia in November, save Riot Control, and keep December 12-01 clean.",
             tone: "good",
             apply: { utopiaBreach: "plan" },
-            active: (c) => c.utopiaBreach === "plan",
           },
           {
             label: "Plan Incomplete — Hollow Men Rise Up (12-01)",
@@ -1573,7 +1544,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "In December, the newly expelled Hollow Men revolt and tear open Utopia’s gates (Riot Control lost).",
             tone: "warn",
             apply: { utopiaBreach: "uprising" },
-            active: (c) => c.utopiaBreach === "uprising",
           },
         ],
       },
@@ -1687,7 +1657,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "Cure production begins within days. Faded and non-Faded inherit the earth together.",
             tone: "good",
             apply: { sampleDelivered: true },
-            active: (c) => c.sampleDelivered,
           },
           {
             label: "NO — Sample Lost (12-06: Please Remember Us)",
@@ -1695,7 +1664,6 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
               "The Faded will vanish from the havens. Only Utopia’s uninfected humans remain.",
             tone: "danger",
             apply: { sampleDelivered: false },
-            active: (c) => !c.sampleDelivered,
           },
         ],
       },
@@ -1710,35 +1678,30 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
             detail: "Triumphant rebirth — highest Legacy score tier.",
             tone: "good",
             apply: { scoreBand: "851+" },
-            active: (c) => c.scoreBand === "851+",
           },
           {
             label: "701–850",
             detail: "Civilization rekindled across surviving regions.",
             tone: "good",
             apply: { scoreBand: "701-850" },
-            active: (c) => c.scoreBand === "701-850",
           },
           {
             label: "551–700",
             detail: "Hard-won recovery after heavy losses.",
             tone: "neutral",
             apply: { scoreBand: "551-700" },
-            active: (c) => c.scoreBand === "551-700",
           },
           {
             label: "401–550",
             detail: "Near collapse — rioting and fragile hope.",
             tone: "warn",
             apply: { scoreBand: "401-550" },
-            active: (c) => c.scoreBand === "401-550",
           },
           {
             label: "400 and below",
             detail: "A final note found in the ruins of North Atlantic Haven.",
             tone: "danger",
             apply: { scoreBand: "400-" },
-            active: (c) => c.scoreBand === "400-",
           },
         ],
       },
@@ -1748,13 +1711,8 @@ export function buildChronicle(choices: ChronicleChoices): ChronicleStep[] {
   sampleDelivered = choices.sampleDelivered;
   const tierIndex = SCORE_BAND_INDEX[choices.scoreBand];
   const tierData = ENDING_TIERS[choices.sampleDelivered ? "delivered" : "failed"][tierIndex]!;
-  const tierCardId = choices.sampleDelivered
-    ? tierIndex <= 1
-      ? "12-11"
-      : "12-12"
-    : tierIndex <= 1
-      ? "12-09"
-      : "12-10";
+  const tierCardId =
+    SCORE_TIERS[tierIndex]![choices.sampleDelivered ? "delivered" : "notDelivered"];
 
   push(12, "Finale", {
     id: "finale-outcome",
