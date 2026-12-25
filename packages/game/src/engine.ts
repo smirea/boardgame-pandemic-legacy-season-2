@@ -155,6 +155,9 @@ export function reject(world: World, command: Command, canUndo = true): string |
   const phase = phaseOf(world);
   const inPhase = (...phases: Phase[]) =>
     phases.includes(phase) ? null : "Not available right now";
+  /** A table with seats taken hears only from the players sitting at it. */
+  const unseated = (player: PlayerId) =>
+    world.table.seats.length > 0 && !tablePlayers(world.table).includes(player);
   switch (command.type) {
     case "JOIN":
     case "ADD_SEAT":
@@ -172,9 +175,7 @@ export function reject(world: World, command: Command, canUndo = true): string |
     case "WEAR":
     case "BRIEFING_STEP":
     case "BRIEFING_READY":
-      return phase === "finished" &&
-        command.type !== "BRIEFING_STEP" &&
-        command.type !== "BRIEFING_READY"
+      return phase === "finished" && command.type === "WEAR"
         ? "The campaign is over"
         : rejectTable(world, phase === "lobby", command);
     case "UNDO_VOTE":
@@ -286,8 +287,7 @@ export function reject(world: World, command: Command, canUndo = true): string |
       return inPhase("setup.supply");
     case "CONFIRM_SUPPLY":
       if (inPhase("setup.supply")) return "Not available right now";
-      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
-        return "Sit down first";
+      if (unseated(command.player)) return "Sit down first";
       return game?.stockpile === 0 ? null : "Place every cube first";
     case "PICK_EVENTS": {
       const available = rationedEvents(world);
@@ -331,8 +331,7 @@ export function reject(world: World, command: Command, canUndo = true): string |
     case "SCAR_VOTE": {
       const vote = nextDecision(world);
       if (vote?.t !== "scarVote") return "No scar is owed";
-      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
-        return "Sit down first";
+      if (unseated(command.player)) return "Sit down first";
       if (command.seat !== null && !scarCandidates(world, vote).includes(command.seat))
         return "That character cannot take this scar";
       return inPhase("playing.actions", "playing.draw", "playing.infect");
@@ -372,12 +371,10 @@ export function reject(world: World, command: Command, canUndo = true): string |
       if (world.table.undoVote) return "An undo vote is already open";
       return inPhase("playing.actions") ?? (canUndo ? null : "Nothing to undo");
     case "CONTINUE":
-      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
-        return "Sit down first";
+      if (unseated(command.player)) return "Sit down first";
       return inPhase("over");
     case "SUMMARY_READY":
-      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
-        return "Sit down first";
+      if (unseated(command.player)) return "Sit down first";
       return (
         inPhase("upkeep") ??
         (world.game?.upkeep?.summary.length ? null : "No game-end summary to confirm")
@@ -391,8 +388,7 @@ export function reject(world: World, command: Command, canUndo = true): string |
         return "Finish the game-end summary first";
       return inPhase("upkeep") ?? checkRefund(world, command.index);
     case "FINISH_UPKEEP":
-      if (world.table.seats.length > 0 && !tablePlayers(world.table).includes(command.player))
-        return "Sit down first";
+      if (unseated(command.player)) return "Sit down first";
       if (phase === "upkeep" && (world.game?.upkeep?.summary.length ?? 0) > 0)
         return "Finish the game-end summary first";
       return inPhase("upkeep");

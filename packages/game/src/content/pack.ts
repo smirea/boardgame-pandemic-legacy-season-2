@@ -343,11 +343,7 @@ const seals: SealDef[] = [
   sealed(door("58"), "A gap in the wall"),
   sealed(door("59"), "Coral Sea haven", [
     { t: "haven", city: city("haven-coral-sea") },
-    {
-      t: "region",
-      region: "coral-sea" as RegionId,
-      connect: [edge("jakarta", "haven-coral-sea", "sea")],
-    },
+    region("coral-sea", ["jakarta", "haven-coral-sea", "sea"]),
   ]),
   sealed(door("60"), "Eastern Pacific haven", [
     { t: "haven", city: city("haven-eastern-pacific") },

@@ -283,7 +283,6 @@ export function checkPlay(world: World, seat: SeatId, card: CardId, play: Play):
     case "expeditionaryVoyage":
       return checkEdge(campaign, player(game, game.active).location, play.to, "sea", true);
     case "biodomePrototype": {
-      const onGrid = grid(campaign);
       const fresh = play.cities.every(
         (city) => game.locations[city] && !game.locations[city].shelter && isGridCity(onGrid, city),
       );

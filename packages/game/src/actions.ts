@@ -128,6 +128,8 @@ function cityCard(ctx: Ctx, id: CardId, where: "hand" | "discard" = "hand") {
 const delivering = (to: CityId) => `delivering:${to}`;
 
 const distinct = (ids: CardId[]) => new Set(ids).size === ids.length;
+const twoFromHand = (ctx: Ctx, cards: CardId[]) =>
+  cards.length === 2 && distinct(cards) && cards.every((card) => ctx.me.hand.includes(card));
 const useOnce = (ctx: Ctx, key: string) => ctx.me.used.push(key);
 const unused = (ctx: Ctx, key: string) => !ctx.me.used.includes(key);
 const trait = (ctx: Ctx, id: Parameters<typeof has>[2]) => has(ctx.world, ctx.seat, id);
@@ -303,6 +305,24 @@ export function finishSearch(world: World, seat: SeatId, card: CardId, box: numb
   if (trait(ctx, "impatient") && ctx.me.hand.includes(card))
     discardFromHand(ctx.game, ctx.seat, card);
 }
+
+/** A City card from hand for one of its colour in the discard pile: the Broker's trade and the Scout's. */
+const sameColorSwap: Pick<Spec<{ card: CardId; take: CardId }>, "check" | "apply"> = {
+  check(ctx, { card, take }) {
+    const paid = cityCard(ctx, card);
+    const wanted = cityCard(ctx, take, "discard");
+    return paid &&
+      wanted &&
+      (isColor(paid, cityDef(wanted.city).color) || isColor(wanted, cityDef(paid.city).color))
+      ? ok
+      : "Trade for a City card of the same colour";
+  },
+  apply(ctx, { card, take }) {
+    ctx.game.playerDiscard.splice(ctx.game.playerDiscard.indexOf(take), 1);
+    discardFromHand(ctx.game, ctx.seat, card);
+    ctx.me.hand.push(take);
+  },
+};
 
 const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
   drive: {
@@ -742,37 +762,11 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
   },
   broker: {
     trait: "broker",
-    check(ctx, { card, take }) {
-      const paid = cityCard(ctx, card);
-      const wanted = cityCard(ctx, take, "discard");
-      return paid &&
-        wanted &&
-        (isColor(paid, cityDef(wanted.city).color) || isColor(wanted, cityDef(paid.city).color))
-        ? ok
-        : "Trade for a City card of the same colour";
-    },
-    apply(ctx, { card, take }) {
-      ctx.game.playerDiscard.splice(ctx.game.playerDiscard.indexOf(take), 1);
-      discardFromHand(ctx.game, ctx.seat, card);
-      ctx.me.hand.push(take);
-    },
+    ...sameColorSwap,
   },
   trade: {
     companion: "scout",
-    check(ctx, { card, take }) {
-      const paid = cityCard(ctx, card);
-      const wanted = cityCard(ctx, take, "discard");
-      return paid &&
-        wanted &&
-        (isColor(paid, cityDef(wanted.city).color) || isColor(wanted, cityDef(paid.city).color))
-        ? ok
-        : "Trade for a City card of the same colour";
-    },
-    apply(ctx, { card, take }) {
-      ctx.game.playerDiscard.splice(ctx.game.playerDiscard.indexOf(take), 1);
-      discardFromHand(ctx.game, ctx.seat, card);
-      ctx.me.hand.push(take);
-    },
+    ...sameColorSwap,
   },
   carry: {
     companion: "messenger",
@@ -897,12 +891,7 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
   rehab: {
     trait: "rehabNurse",
     check(ctx, { discard, take }) {
-      if (
-        discard.length !== 2 ||
-        !distinct(discard) ||
-        !discard.every((card) => ctx.me.hand.includes(card))
-      )
-        return "Discard 2 cards from your hand";
+      if (!twoFromHand(ctx, discard)) return "Discard 2 cards from your hand";
       return ctx.campaign.stored.player.includes(take) &&
         ctx.campaign.playerCards[take]?.kind === "city"
         ? ok
@@ -1016,12 +1005,7 @@ const specs: { [K in Action["a"]]: Spec<Extract<Action, { a: K }>> } = {
     trait: "sanitationOfficer",
     free: true,
     check(ctx, { discard, take }) {
-      if (
-        discard.length !== 2 ||
-        !distinct(discard) ||
-        !discard.every((card) => ctx.me.hand.includes(card))
-      )
-        return "Discard 2 cards from your hand";
+      if (!twoFromHand(ctx, discard)) return "Discard 2 cards from your hand";
       const wanted = ctx.campaign.playerCards[take];
       return ctx.game.playerDiscard.includes(take) &&
         (wanted?.kind === "city" || wanted?.kind === "produce")

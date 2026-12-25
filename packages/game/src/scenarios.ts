@@ -268,8 +268,6 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
   const save = campaignAt(12, 42);
   const { world } = save;
   const { campaign } = world;
-  campaign.month = 12;
-  campaign.attempt = 1;
   readLegacy(world, "setup");
   campaign.briefing = [];
   campaign.sampleDelivered = delivered;
@@ -437,7 +435,6 @@ export function finishedCampaign(options: FinaleOptions = {}): Save {
 
   if (atUpkeep) {
     const decKind = outcomes[11]!;
-    campaign.month = 12;
     campaign.attempt = decKind === "early" ? 1 : 2;
     if (decKind !== "early") {
       campaign.results.push({
