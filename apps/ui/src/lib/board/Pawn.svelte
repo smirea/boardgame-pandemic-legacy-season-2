@@ -8,6 +8,7 @@
   import { Spring, Tween } from "svelte/motion";
   import type { BoardPoint } from "./projection";
   import { CITY_TOP } from "./routes";
+  import { keepFromCamera } from "./keepFromCamera.ts";
   import { along, follows, tripMs } from "./travel";
   import type { PawnView, Travel } from "./types";
   import Vehicle from "./Vehicle.svelte";
@@ -25,12 +26,7 @@
   let { pawn, slot, of, at, instant = false, onpick }: Props = $props();
 
   // The city's hover boxes stand in front of a pawn and take the pointer first, so a pawn that can be picked is
-  // clicked through a button over it. It stops `pointerdown` natively, before the camera controls capture the pointer.
-  const keepFromCamera = (node: HTMLElement) => {
-    const stop = (event: PointerEvent) => event.stopPropagation();
-    node.addEventListener("pointerdown", stop);
-    return () => node.removeEventListener("pointerdown", stop);
-  };
+  // clicked through a button over it.
 
   // Pieces are drawn larger than life so a move reads at the whole-map view. A crowd of three or more stands
   // a little smaller, so every head stays clear of its neighbours'.

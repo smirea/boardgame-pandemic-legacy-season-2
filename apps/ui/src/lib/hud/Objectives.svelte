@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { INCIDENT_SKULL_PATH } from "#lib/cards/icons.ts";
   import { touchPreview } from "@stefan.inc/boardgame-engine/browser";
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
   import { pack } from "@repo/game";
@@ -335,9 +336,7 @@
               aria-hidden="true"
               data-testid="incident-skull"
             >
-              <path
-                d="M12 2.5C7.3 2.5 4 5.7 4 10c0 2.4 1.1 4.4 2.8 5.6V18c0 .8.7 1.5 1.5 1.5h7.4c.8 0 1.5-.7 1.5-1.5v-2.4C18.9 14.4 20 12.4 20 10c0-4.3-3.3-7.5-8-7.5Zm-3.1 9.2a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm6.2 0a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm-4.6 6.3v-2h1.2v2h-1.2Zm2.3 0v-2H14v2h-1.2Z"
-              />
+              <path d={INCIDENT_SKULL_PATH} />
             </svg>
           {/if}
         </i>

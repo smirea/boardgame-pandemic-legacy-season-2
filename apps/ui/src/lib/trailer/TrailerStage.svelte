@@ -8,7 +8,7 @@
   import { onMount, setContext, tick } from "svelte";
   import Board from "#lib/board/Board.svelte";
   import type { BoardView, CinemaBoard, CinemaBoardHandle } from "#lib/board/types.ts";
-  import { BIOHAZARD } from "#lib/cards/icons.ts";
+  import { BIOHAZARD, INCIDENT_SKULL_PATH } from "#lib/cards/icons.ts";
   import InfectionCard from "#lib/cards/InfectionCard.svelte";
   import Crate from "#lib/hud/Crate.svelte";
   import DossierDoor from "#lib/hud/DossierDoor.svelte";
@@ -171,8 +171,6 @@
 
   const COLD_TELEGRAPH = "HAVEN LOGBOOK · YEAR 71 · ATLANTIC GRID";
   const TITLE_FOOTER = "12 MONTHS · 2–4 PLAYERS · WEBRTC CO-OP · PLAY NOW";
-  const INCIDENT_SKULL_PATH =
-    "M12 2.5C7.3 2.5 4 5.7 4 10c0 2.4 1.1 4.4 2.8 5.6V18c0 .8.7 1.5 1.5 1.5h7.4c.8 0 1.5-.7 1.5-1.5v-2.4C18.9 14.4 20 12.4 20 10c0-4.3-3.3-7.5-8-7.5Zm-3.1 9.2a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm6.2 0a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4Zm-4.6 6.3v-2h1.2v2h-1.2Zm2.3 0v-2H14v2h-1.2Z";
 </script>
 
 <div

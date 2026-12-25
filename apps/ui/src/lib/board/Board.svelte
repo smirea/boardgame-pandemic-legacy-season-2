@@ -14,6 +14,7 @@
   import Glyph from "./Glyph.svelte";
   import { partHint, partKey, stockpileHint } from "./hints";
   import type { Part } from "./hints";
+  import { keepFromCamera } from "./keepFromCamera.ts";
   import type { Placement } from "./labels";
   import type { BoardPoint } from "./projection";
   import Scene from "./Scene.svelte";
@@ -241,12 +242,6 @@
     return ring.entries.map((entry, index) => ({ entry, ...positions[index]! }));
   });
   let downAt = { x: 0, y: 0 };
-  // Board pieces stop `pointerdown` natively, before the camera controls can capture the pointer (see AGENTS.md).
-  const keepFromCamera = (node: HTMLElement) => {
-    const stop = (event: PointerEvent) => event.stopPropagation();
-    node.addEventListener("pointerdown", stop);
-    return () => node.removeEventListener("pointerdown", stop);
-  };
   // The slip says the same thing wherever the pointer is over one part of a city, so only which part that is decides
   // its text and colour. The pointer's place only moves the slip.
   const over = $derived(hovered ? `${hovered.city ?? ""}/${partKey(hovered.part)}` : null);

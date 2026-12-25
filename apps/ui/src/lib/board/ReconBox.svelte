@@ -1,12 +1,3 @@
-<script lang="ts" module>
-  const stop = (event: PointerEvent) => event.stopPropagation();
-  // Svelte handles `onpointerdown` at the document, after the controls have already captured the pointer.
-  const keepFromCamera = (node: HTMLElement) => {
-    node.addEventListener("pointerdown", stop);
-    return () => node.removeEventListener("pointerdown", stop);
-  };
-</script>
-
 <script lang="ts">
   import { clampToViewport } from "#lib/cards/fit.ts";
   import { previewRegion } from "@stefan.inc/boardgame-engine/browser";
@@ -21,6 +12,7 @@
   import { CITY_COLOR } from "./CityMarker.svelte";
   import Glyph from "./Glyph.svelte";
   import { reconHint } from "./hints";
+  import { keepFromCamera } from "./keepFromCamera.ts";
   import type { BoardPoint } from "./projection";
   import { LAND_HEIGHT } from "./projection";
   import { reconBoxRem } from "./reconLayout";
