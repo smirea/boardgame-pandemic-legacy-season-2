@@ -1,5 +1,5 @@
 import type { ActionId } from "@repo/game";
-import { activeAudio, playNoiseBurst } from "./engine.ts";
+import { activeAudio } from "./engine.ts";
 import {
   ACTIONS,
   MOMENTS,
@@ -12,6 +12,7 @@ import {
   type ReckoningSoundId,
   type TravelId,
 } from "./foley.ts";
+import { burst, type Burst, type ScoreBus } from "./voices.ts";
 
 function jitter(base: number, pct = 0.04): number {
   return base * (1 + (Math.random() * 2 - 1) * pct);
@@ -31,6 +32,48 @@ export function hushSfx(on: boolean) {
   hushed = on;
 }
 
+type Graph = NonNullable<ReturnType<typeof activeAudio>>;
+
+/** The live engine as somewhere to play: everything into `out`, with the hull as its reverb. */
+const busOf = (g: Graph, out: AudioNode): ScoreBus => ({
+  ctx: g.ctx,
+  out,
+  cues: out,
+  reverb: g.hullReverb,
+  noise: g.noise,
+});
+
+/** A burst of noise straight into the effects, which `hushSfx` does not stop. */
+const noise = (g: Graph, b: Burst) => burst(busOf(g, g.sfx), g.sfx, b);
+
+/** The weight behind a blow: a sine falling `from` one Hz `to` another. `fall`, `rise` and `fade` are seconds after `at`. */
+function thump(g: Graph, { at, from, to, fall, rise, fade, level, reverb = false }: Thump) {
+  const osc = g.ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + fall);
+  const env = g.ctx.createGain();
+  env.gain.setValueAtTime(0.0001, at);
+  env.gain.linearRampToValueAtTime(level, at + rise);
+  env.gain.exponentialRampToValueAtTime(0.0001, at + fade);
+  osc.connect(env);
+  env.connect(g.sfx);
+  if (reverb) env.connect(g.hullReverb);
+  osc.start(at);
+  osc.stop(at + fade + 0.05);
+}
+
+type Thump = {
+  at: number;
+  from: number;
+  to: number;
+  fall: number;
+  rise: number;
+  fade: number;
+  level: number;
+  reverb?: boolean;
+};
+
 /** `level` scales the whole sound, for one heard again and again. */
 function live(level = 1): Play | null {
   const g = activeAudio();
@@ -43,7 +86,7 @@ function live(level = 1): Play | null {
     out = gain;
   }
   return {
-    bus: { ctx: g.ctx, out, cues: out, reverb: g.hullReverb, noise: g.noise },
+    bus: busOf(g, out),
     at: g.ctx.currentTime + 0.005,
     key,
   };
@@ -201,30 +244,17 @@ export function sfxEpidemic(stage: "draw" | "increase" | "infect" | "intensify" 
 
   if (stage === "draw") {
     // Card snap + massive sub-drop + rusted maritime klaxon cluster
-    playNoiseBurst(g, {
+    noise(g, {
       color: "white",
-      start: t,
-      duration: 0.06,
-      gain: 0.24,
+      at: t,
+      length: 0.06,
+      level: 0.24,
       attack: 0.003,
-      filterType: "bandpass",
-      freq: 2600,
-      freqEnd: 900,
-      q: 1.5,
+      filter: ["bandpass", 2600, 1.5],
+      sweepTo: 900,
     });
 
-    const sub = g.ctx.createOscillator();
-    sub.type = "sine";
-    sub.frequency.setValueAtTime(112, t + 0.04);
-    sub.frequency.exponentialRampToValueAtTime(30, t + 1.35);
-    const subEnv = g.ctx.createGain();
-    subEnv.gain.setValueAtTime(0.0001, t + 0.04);
-    subEnv.gain.linearRampToValueAtTime(0.42, t + 0.08);
-    subEnv.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    sub.connect(subEnv);
-    subEnv.connect(g.sfx);
-    sub.start(t + 0.04);
-    sub.stop(t + 1.55);
+    thump(g, { at: t + 0.04, from: 112, to: 30, fall: 1.31, rise: 0.04, fade: 1.46, level: 0.42 });
 
     // Struck metal + distant foghorn fifth/tritone
     for (const [freq, detune, vol, delay] of [
@@ -270,46 +300,31 @@ export function sfxEpidemic(stage: "draw" | "increase" | "infect" | "intensify" 
     env.connect(g.sfx);
     osc.start(t);
     osc.stop(t + 0.18);
-    playNoiseBurst(g, {
+    noise(g, {
       color: "white",
-      start: t,
-      duration: 0.045,
-      gain: 0.13,
-      filterType: "bandpass",
-      freq: 1400,
-      q: 3,
+      at: t,
+      length: 0.045,
+      level: 0.13,
+      filter: ["bandpass", 1400, 3],
     });
     return;
   }
 
   if (stage === "infect") {
     sfxCardFlip();
-    const sub = g.ctx.createOscillator();
-    sub.type = "sine";
-    sub.frequency.setValueAtTime(84, t + 0.05);
-    sub.frequency.exponentialRampToValueAtTime(38, t + 0.5);
-    const env = g.ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t + 0.05);
-    env.gain.linearRampToValueAtTime(0.28, t + 0.07);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-    sub.connect(env);
-    env.connect(g.sfx);
-    sub.start(t + 0.05);
-    sub.stop(t + 0.58);
+    thump(g, { at: t + 0.05, from: 84, to: 38, fall: 0.45, rise: 0.02, fade: 0.5, level: 0.28 });
     return;
   }
 
   // Intensify: rapid tactile riffle shuffle of the infection discard back onto deck
   for (let i = 0; i < 9; i++) {
-    playNoiseBurst(g, {
+    noise(g, {
       color: "pink",
-      start: t + i * 0.042 + Math.random() * 0.01,
-      duration: 0.04,
-      gain: 0.13 - i * 0.006,
+      at: t + i * 0.042 + Math.random() * 0.01,
+      length: 0.04,
+      level: 0.13 - i * 0.006,
       attack: 0.003,
-      filterType: "bandpass",
-      freq: jitter(1750 + i * 95, 0.08),
-      q: 1.8,
+      filter: ["bandpass", jitter(1750 + i * 95, 0.08), 1.8],
     });
   }
 }
@@ -319,16 +334,14 @@ export function sfxCardDraw() {
   const g = activeAudio();
   if (!g) return;
   const t = g.ctx.currentTime;
-  playNoiseBurst(g, {
+  noise(g, {
     color: "pink",
-    start: t,
-    duration: 0.11,
-    gain: 0.16,
+    at: t,
+    length: 0.11,
+    level: 0.16,
     attack: 0.012,
-    filterType: "bandpass",
-    freq: jitter(1550, 0.1),
-    freqEnd: 2800,
-    q: 1.3,
+    filter: ["bandpass", jitter(1550, 0.1), 1.3],
+    sweepTo: 2800,
   });
 }
 
@@ -337,29 +350,17 @@ export function sfxCardFlip() {
   const g = activeAudio();
   if (!g) return;
   const t = g.ctx.currentTime;
-  playNoiseBurst(g, {
+  noise(g, {
     color: "white",
-    start: t,
-    duration: 0.075,
-    gain: 0.15,
+    at: t,
+    length: 0.075,
+    level: 0.15,
     attack: 0.005,
-    filterType: "bandpass",
-    freq: jitter(2200, 0.1),
-    freqEnd: 950,
-    q: 1.6,
+    filter: ["bandpass", jitter(2200, 0.1), 1.6],
+    sweepTo: 950,
   });
-  const thump = g.ctx.createOscillator();
-  thump.type = "sine";
-  thump.frequency.setValueAtTime(jitter(165, 0.08), t + 0.015);
-  thump.frequency.exponentialRampToValueAtTime(75, t + 0.07);
-  const env = g.ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t + 0.015);
-  env.gain.linearRampToValueAtTime(0.09, t + 0.02);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
-  thump.connect(env);
-  env.connect(g.sfx);
-  thump.start(t + 0.015);
-  thump.stop(t + 0.085);
+  const hz = jitter(165, 0.08);
+  thump(g, { at: t + 0.015, from: hz, to: 75, fall: 0.055, rise: 0.005, fade: 0.06, level: 0.09 });
 }
 
 /** Perforated cardstock dossier door tearing open. */
@@ -368,28 +369,25 @@ export function sfxDoorTear() {
   if (!g) return;
   const t = g.ctx.currentTime;
   for (let i = 0; i < 6; i++) {
-    playNoiseBurst(g, {
+    noise(g, {
       color: "pink",
-      start: t + i * 0.048,
-      duration: 0.055,
-      gain: 0.16 + i * 0.015,
+      at: t + i * 0.048,
+      length: 0.055,
+      level: 0.16 + i * 0.015,
       attack: 0.004,
-      filterType: "bandpass",
-      freq: 950 + i * 240,
-      freqEnd: 520,
-      q: 2.1,
-      reverbSend: 0.15,
+      filter: ["bandpass", 950 + i * 240, 2.1],
+      sweepTo: 520,
+      echo: 0.15,
     });
   }
   // Final crisp flap pop
-  playNoiseBurst(g, {
+  noise(g, {
     color: "white",
-    start: t + 0.31,
-    duration: 0.04,
-    gain: 0.22,
+    at: t + 0.31,
+    length: 0.04,
+    level: 0.22,
     attack: 0.002,
-    filterType: "highpass",
-    freq: 1400,
+    filter: ["highpass", 1400],
   });
 }
 
@@ -399,31 +397,18 @@ export function sfxCrateOpen() {
   if (!g) return;
   const t = g.ctx.currentTime;
   // Tape peel
-  playNoiseBurst(g, {
+  noise(g, {
     color: "white",
-    start: t,
-    duration: 0.22,
-    gain: 0.15,
+    at: t,
+    length: 0.22,
+    level: 0.15,
     attack: 0.02,
-    filterType: "bandpass",
-    freq: 2400,
-    freqEnd: 4200,
-    q: 2.8,
+    filter: ["bandpass", 2400, 2.8],
+    sweepTo: 4200,
   });
   // Lid lift thump
-  const thud = g.ctx.createOscillator();
-  thud.type = "sine";
-  thud.frequency.setValueAtTime(125, t + 0.22);
-  thud.frequency.exponentialRampToValueAtTime(52, t + 0.48);
-  const env = g.ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t + 0.22);
-  env.gain.linearRampToValueAtTime(0.24, t + 0.24);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
-  thud.connect(env);
-  env.connect(g.sfx);
-  env.connect(g.hullReverb);
-  thud.start(t + 0.22);
-  thud.stop(t + 0.55);
+  const lid = { at: t + 0.22, from: 125, to: 52, fall: 0.26, rise: 0.02, fade: 0.3, level: 0.24 };
+  thump(g, { ...lid, reverb: true });
 }
 
 /** Masking-tape peel + heavy slap onto an Epidemic card ("2-It's wearing off"). */
@@ -434,42 +419,36 @@ export function sfxTapeSlap(pitchOffset = 0) {
   const mult = Math.pow(1.03, pitchOffset);
 
   // Tape peel rip
-  playNoiseBurst(g, {
+  noise(g, {
     color: "white",
-    start: t,
-    duration: 0.11,
-    gain: 0.16,
+    at: t,
+    length: 0.11,
+    level: 0.16,
     attack: 0.006,
-    filterType: "bandpass",
-    freq: 3100 * mult,
-    freqEnd: 1800 * mult,
-    q: 3.2,
+    filter: ["bandpass", 3100 * mult, 3.2],
+    sweepTo: 1800 * mult,
   });
 
   // Heavy palm slap onto card
   const slapAt = t + 0.115;
-  const thump = g.ctx.createOscillator();
-  thump.type = "sine";
-  thump.frequency.setValueAtTime(155 * mult, slapAt);
-  thump.frequency.exponentialRampToValueAtTime(46, slapAt + 0.16);
-  const env = g.ctx.createGain();
-  env.gain.setValueAtTime(0.0001, slapAt);
-  env.gain.linearRampToValueAtTime(0.36, slapAt + 0.004);
-  env.gain.exponentialRampToValueAtTime(0.0001, slapAt + 0.2);
-  thump.connect(env);
-  env.connect(g.sfx);
-  thump.start(slapAt);
-  thump.stop(slapAt + 0.22);
+  thump(g, {
+    at: slapAt,
+    from: 155 * mult,
+    to: 46,
+    fall: 0.16,
+    rise: 0.004,
+    fade: 0.2,
+    level: 0.36,
+  });
 
-  playNoiseBurst(g, {
+  noise(g, {
     color: "pink",
-    start: slapAt,
-    duration: 0.07,
-    gain: 0.26,
+    at: slapAt,
+    length: 0.07,
+    level: 0.26,
     attack: 0.002,
-    filterType: "lowpass",
-    freq: 1400,
-    reverbSend: 0.2,
+    filter: ["lowpass", 1400],
+    echo: 0.2,
   });
 }
 
@@ -529,29 +508,17 @@ export function sfxCityDestroyed() {
   const g = activeAudio();
   if (!g) return;
   const t = g.ctx.currentTime;
-  const boom = g.ctx.createOscillator();
-  boom.type = "sine";
-  boom.frequency.setValueAtTime(95, t);
-  boom.frequency.exponentialRampToValueAtTime(24, t + 1.4);
-  const env = g.ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t);
-  env.gain.linearRampToValueAtTime(0.45, t + 0.02);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
-  boom.connect(env);
-  env.connect(g.sfx);
-  boom.start(t);
-  boom.stop(t + 1.65);
+  thump(g, { at: t, from: 95, to: 24, fall: 1.4, rise: 0.02, fade: 1.6, level: 0.45 });
 
-  playNoiseBurst(g, {
+  noise(g, {
     color: "brown",
-    start: t,
-    duration: 1.5,
-    gain: 0.35,
+    at: t,
+    length: 1.5,
+    level: 0.35,
     attack: 0.015,
-    filterType: "lowpass",
-    freq: 920,
-    freqEnd: 110,
-    reverbSend: 0.45,
+    filter: ["lowpass", 920],
+    sweepTo: 110,
+    echo: 0.45,
   });
 }
 
@@ -586,14 +553,12 @@ export function sfxUiClick() {
   const g = activeAudio();
   if (!g) return;
   const t = g.ctx.currentTime;
-  playNoiseBurst(g, {
+  noise(g, {
     color: "white",
-    start: t,
-    duration: 0.018,
-    gain: 0.06,
+    at: t,
+    length: 0.018,
+    level: 0.06,
     attack: 0.002,
-    filterType: "bandpass",
-    freq: 2200,
-    q: 2.5,
+    filter: ["bandpass", 2200, 2.5],
   });
 }
