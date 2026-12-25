@@ -14,7 +14,13 @@ import {
   startingEdges,
 } from "../../../packages/game/src/content/world.ts";
 // Water is read from the same coastline the board draws, so a line the rules call dry looks dry.
-import { createCityField, createRedLineIndex, isWater, seaCourses } from "./waterways.ts";
+import {
+  createCityField,
+  createRedLineIndex,
+  isWater,
+  length,
+  seaCourses,
+} from "./waterways.ts";
 import {
   coursesCross,
   LOCATION_CLEARANCE,
@@ -171,13 +177,6 @@ function simplify(path: Point[], tolerance: number): Point[] {
     ...simplify(path.slice(0, at + 1), tolerance).slice(0, -1),
     ...simplify(path.slice(at), tolerance),
   ];
-}
-
-function length(path: Point[]) {
-  let sum = 0;
-  for (let i = 1; i < path.length; i++)
-    sum += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.z - path[i - 1]!.z);
-  return sum;
 }
 
 /** Points every `step` board units along a polyline, with how far along each one is. */

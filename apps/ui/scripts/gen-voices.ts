@@ -16,21 +16,29 @@
  *   ./apps/ui/scripts/gen-voices.ts --dry-run
  */
 import { GoogleGenAI } from "@google/genai";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { CAST, CAST_LIST } from "../src/lib/story/cast.ts";
 import type { SpeakerId } from "../src/lib/story/cast.ts";
 import { allVoiceBeats, voiceScene } from "../src/lib/story/script.ts";
 import type { StoryBeat, StoryScene } from "../src/lib/story/script.ts";
+import { designedVoices, voiceManifest } from "../src/lib/story/voices.generated.ts";
 import type { DesignedVoiceEntry, VoiceEntry } from "../src/lib/story/voices.generated.ts";
+import {
+  createVoice,
+  encodeMp3,
+  loadKey,
+  speak,
+  TTS_MODEL,
+  voiceDesignHash,
+  withRetry,
+} from "./tts.ts";
 
 const ROOT = resolve(dirname(import.meta.path), "../../..");
 const OUT_DIR = resolve(ROOT, "apps/ui/static/voices");
 const MANIFEST_PATH = resolve(ROOT, "apps/ui/src/lib/story/voices.generated.ts");
 
-const TTS_MODEL = "gemini-3.8-flash-tts";
 const CONCURRENCY = 4;
 
 /** Signature showcase beat per cast member for audition samples (`--samples`). */
@@ -43,40 +51,6 @@ export const SAMPLE_BEAT_IDS: Record<SpeakerId, string> = {
   amaya: "12_07_01",
   vey: "door17_01",
 };
-
-function loadKey(): string {
-  const fromEnv = process.env.GEMINI_API_KEY?.trim();
-  if (fromEnv) return fromEnv;
-  const localPath = resolve(ROOT, ".env.local");
-  if (existsSync(localPath)) {
-    const raw = readFileSync(localPath, "utf8");
-    const match = /^GEMINI_API_KEY=(.+)$/m.exec(raw);
-    if (match?.[1]) return match[1].trim().replace(/^['"]|['"]$/g, "");
-  }
-  throw new Error("GEMINI_API_KEY is missing. Set it in .env.local or the environment.");
-}
-
-function loadExistingState(): {
-  voices: Record<string, DesignedVoiceEntry>;
-  beats: Record<string, VoiceEntry>;
-} {
-  if (!existsSync(MANIFEST_PATH)) return { voices: {}, beats: {} };
-  const text = readFileSync(MANIFEST_PATH, "utf8");
-  const vMatch =
-    /export const designedVoices: Record<string, DesignedVoiceEntry> = (\{[\s\S]*?\});/.exec(text);
-  const bMatch = /export const voiceManifest: Record<string, VoiceEntry> = (\{[\s\S]*\});/.exec(
-    text,
-  );
-  const parse = <T>(raw: string | undefined): Record<string, T> => {
-    if (!raw) return {};
-    try {
-      return JSON.parse(raw) as Record<string, T>;
-    } catch {
-      return {};
-    }
-  };
-  return { voices: parse<DesignedVoiceEntry>(vMatch?.[1]), beats: parse<VoiceEntry>(bMatch?.[1]) };
-}
 
 function writeManifest(
   voices: Record<string, DesignedVoiceEntry>,
@@ -108,23 +82,6 @@ export const designedVoices: Record<string, DesignedVoiceEntry> = ${JSON.stringi
 export const voiceManifest: Record<string, VoiceEntry> = ${JSON.stringify(sortedBeats, null, "\t")};
 `;
   writeFileSync(MANIFEST_PATH, body, "utf8");
-}
-
-function voiceDesignHash(speaker: SpeakerId): string {
-  const brief = CAST[speaker].voiceBrief;
-  return createHash("sha256")
-    .update(
-      JSON.stringify({
-        model: TTS_MODEL,
-        displayName: brief.displayName,
-        gender: brief.gender,
-        languageCode: brief.languageCode,
-        accent: brief.accent,
-        designPrompt: brief.designPrompt,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 16);
 }
 
 function beatStyleInstruction(scene: StoryScene, beat: StoryBeat): string {
@@ -177,43 +134,6 @@ function beatHash(voiceId: string, scene: StoryScene, beat: StoryBeat): string {
     .slice(0, 16);
 }
 
-function encodeAudioToMp3(audioBytes: Buffer, mimeType: string, radioEffect: boolean): Uint8Array {
-  const isPcm = /audio\/L16|pcm/i.test(mimeType);
-  const inputArgs = isPcm
-    ? ["-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0"]
-    : ["-i", "pipe:0"];
-  const filters = radioEffect
-    ? "highpass=f=320,lowpass=f=3300,acompressor=threshold=-18dB:ratio=3.5:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9"
-    : "loudnorm=I=-16:TP=-1.5:LRA=11";
-
-  const result = spawnSync(
-    "ffmpeg",
-    [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      ...inputArgs,
-      "-af",
-      filters,
-      "-codec:a",
-      "libmp3lame",
-      "-b:a",
-      "96k",
-      "-f",
-      "mp3",
-      "pipe:1",
-    ],
-    { input: audioBytes, maxBuffer: 32 * 1024 * 1024 },
-  );
-  if (result.status !== 0) {
-    throw new Error(`ffmpeg failed (${result.status}): ${result.stderr?.toString("utf8")}`);
-  }
-  const out = new Uint8Array(result.stdout);
-  if (out.byteLength < 512)
-    throw new Error(`Encoded MP3 unexpectedly small (${out.byteLength} bytes)`);
-  return out;
-}
-
 async function ensureDesignedVoices(
   ai: GoogleGenAI,
   voices: Record<string, DesignedVoiceEntry>,
@@ -222,7 +142,7 @@ async function ensureDesignedVoices(
 ): Promise<void> {
   for (const actor of CAST_LIST) {
     if (!neededSpeakers.has(actor.id)) continue;
-    const hash = voiceDesignHash(actor.id);
+    const hash = voiceDesignHash(actor.voiceBrief);
     const existing = voices[actor.id];
     if (!redesign && existing && existing.designHash === hash && existing.voiceId) {
       console.log(
@@ -231,23 +151,7 @@ async function ensureDesignedVoices(
       continue;
     }
     console.log(`  [designing]    ${actor.id.padEnd(11)} -> ${actor.voiceBrief.label}...`);
-    const created = await ai.voices.create({
-      store: true,
-      voice: {
-        type: "prompted",
-        model: TTS_MODEL,
-        display_name: actor.voiceBrief.displayName,
-        language_code: actor.voiceBrief.languageCode,
-        gender: actor.voiceBrief.gender,
-        accent: actor.voiceBrief.accent,
-        description: actor.voiceBrief.tone,
-        prompted: {
-          input: actor.voiceBrief.designPrompt,
-        },
-      },
-    });
-    const voiceId = (created as { id?: string }).id;
-    if (!voiceId) throw new Error(`Voice Design did not return a voice id for ${actor.id}`);
+    const voiceId = await createVoice(ai, actor.voiceBrief, actor.id);
     voices[actor.id] = {
       voiceId,
       displayName: actor.voiceBrief.displayName,
@@ -257,64 +161,24 @@ async function ensureDesignedVoices(
   }
 }
 
-async function synthesizeBeat(
+function synthesizeBeat(
   ai: GoogleGenAI,
   voiceId: string,
   scene: StoryScene,
   beat: StoryBeat,
-  attempt = 1,
 ): Promise<Uint8Array> {
   const actor = CAST[beat.speaker];
   const style = beat.style ?? actor.defaultStyle;
-  const styleInstruction = beatStyleInstruction(scene, beat);
-
-  try {
-    const response = await ai.models.generateContent({
-      model: TTS_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: beat.text,
-              speechMetadata: { style: styleInstruction },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            voice: voiceId,
-          },
-        },
-      },
-    });
-
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    const b64 = part?.inlineData?.data;
-    const mime = part?.inlineData?.mimeType ?? "audio/wav";
-    if (!b64) {
-      throw new Error(`No audio returned for ${beat.id} (${beat.speaker})`);
-    }
-    const raw = Buffer.from(b64, "base64");
-    if (raw.byteLength < 1024) {
-      throw new Error(`Audio response unexpectedly small (${raw.byteLength} bytes) for ${beat.id}`);
-    }
-    return encodeAudioToMp3(raw, mime, style === "radio");
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const retryable =
-      /\b(429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|deadline|fetch failed)\b/i.test(msg);
-    if (retryable && attempt <= 4) {
-      const delay = 1500 * attempt * attempt;
-      console.warn(`  retrying ${beat.id} (${beat.speaker}) in ${delay}ms: ${msg.slice(0, 120)}`);
-      await Bun.sleep(delay);
-      return synthesizeBeat(ai, voiceId, scene, beat, attempt + 1);
-    }
-    throw err;
-  }
+  const label = `${beat.id} (${beat.speaker})`;
+  return withRetry(label, async () => {
+    const styleInstruction = beatStyleInstruction(scene, beat);
+    const { raw, mime } = await speak(ai, voiceId, beat.text, styleInstruction, label);
+    const filters =
+      style === "radio"
+        ? "highpass=f=320,lowpass=f=3300,acompressor=threshold=-18dB:ratio=3.5:attack=10:release=120,loudnorm=I=-16:TP=-1.5:LRA=9"
+        : "loudnorm=I=-16:TP=-1.5:LRA=11";
+    return encodeMp3(raw, mime, filters, "96k");
+  });
 }
 
 if (import.meta.main) {
@@ -329,7 +193,7 @@ if (import.meta.main) {
   const apiKey = dryRun ? "" : loadKey();
   mkdirSync(OUT_DIR, { recursive: true });
 
-  const state = loadExistingState();
+  const state = { voices: { ...designedVoices }, beats: { ...voiceManifest } };
   const sampleSet = new Set(Object.values(SAMPLE_BEAT_IDS));
   const beats = allVoiceBeats().filter((item) => {
     if (onlyId) return item.beat.id === onlyId;

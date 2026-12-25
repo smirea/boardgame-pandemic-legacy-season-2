@@ -13,18 +13,6 @@ export type CharacterLineKind =
   | "companion"
   | "death";
 
-export const CHARACTER_LINE_KINDS: readonly CharacterLineKind[] = [
-  "punchline",
-  "scar",
-  "upgrade",
-  "thanks",
-  "greet",
-  "leave",
-  "danger",
-  "companion",
-  "death",
-];
-
 export const CHARACTER_LINE_LABELS: Record<CharacterLineKind, string> = {
   punchline: "Punchline",
   scar: "Scar",
@@ -36,6 +24,8 @@ export const CHARACTER_LINE_LABELS: Record<CharacterLineKind, string> = {
   companion: "Companion",
   death: "Death",
 };
+
+export const CHARACTER_LINE_KINDS = Object.keys(CHARACTER_LINE_LABELS) as CharacterLineKind[];
 
 export type FigureKey =
   | "survivor-0"

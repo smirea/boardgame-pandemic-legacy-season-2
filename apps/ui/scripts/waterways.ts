@@ -733,7 +733,7 @@ function search(
   return null;
 }
 
-function length(path: Point[]) {
+export function length(path: Point[]) {
   let sum = 0;
   for (let i = 1; i < path.length; i++)
     sum += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.z - path[i - 1]!.z);

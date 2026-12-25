@@ -19,7 +19,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   CHARACTER_LINE_KINDS,
@@ -32,16 +32,28 @@ import type {
   CharacterPersona,
   FigureKey,
 } from "../src/lib/characters/personas.ts";
+import {
+  characterDesignedVoices,
+  characterVoiceManifest,
+} from "../src/lib/characters/voices.generated.ts";
 import type {
   CharacterDesignedVoiceEntry,
   CharacterVoiceEntry,
 } from "../src/lib/characters/voices.generated.ts";
+import {
+  createVoice,
+  encodeMp3,
+  loadKey,
+  speak,
+  TTS_MODEL,
+  voiceDesignHash,
+  withRetry,
+} from "./tts.ts";
 
 const ROOT = resolve(dirname(import.meta.path), "../../..");
 const OUT_DIR = resolve(ROOT, "apps/ui/static/voices/characters");
 const MANIFEST_PATH = resolve(ROOT, "apps/ui/src/lib/characters/voices.generated.ts");
 
-const TTS_MODEL = "gemini-3.8-flash-tts";
 const VOICE_CONCURRENCY = 4;
 const SYNTH_CONCURRENCY = 5;
 
@@ -76,47 +88,6 @@ const SOFT_MAX_SECONDS: Record<CharacterLineKind, number> = {
   death: 7.2,
 };
 
-function loadKey(): string {
-  const fromEnv = process.env.GEMINI_API_KEY?.trim();
-  if (fromEnv) return fromEnv;
-  const localPath = resolve(ROOT, ".env.local");
-  if (existsSync(localPath)) {
-    const raw = readFileSync(localPath, "utf8");
-    const match = /^GEMINI_API_KEY=(.+)$/m.exec(raw);
-    if (match?.[1]) return match[1].trim().replace(/^['"]|['"]$/g, "");
-  }
-  throw new Error("GEMINI_API_KEY is missing. Set it in .env.local or the environment.");
-}
-
-function parseJsonMap<T>(raw: string | undefined): Record<string, T> {
-  if (!raw) return {};
-  try {
-    return JSON.parse(raw) as Record<string, T>;
-  } catch {
-    return {};
-  }
-}
-
-function loadExistingState(): {
-  voices: Record<string, CharacterDesignedVoiceEntry>;
-  lines: Record<string, CharacterVoiceEntry>;
-} {
-  if (!existsSync(MANIFEST_PATH)) return { voices: {}, lines: {} };
-  const text = readFileSync(MANIFEST_PATH, "utf8");
-  const vMatch =
-    /export const characterDesignedVoices: Record<string, CharacterDesignedVoiceEntry> = (\{[\s\S]*?\});/.exec(
-      text,
-    );
-  const lMatch =
-    /export const characterVoiceManifest: Record<string, CharacterVoiceEntry> = (\{[\s\S]*\});/.exec(
-      text,
-    );
-  return {
-    voices: parseJsonMap<CharacterDesignedVoiceEntry>(vMatch?.[1]),
-    lines: parseJsonMap<CharacterVoiceEntry>(lMatch?.[1]),
-  };
-}
-
 function writeManifest(
   voices: Record<string, CharacterDesignedVoiceEntry>,
   lines: Record<string, CharacterVoiceEntry>,
@@ -148,23 +119,6 @@ export const characterDesignedVoices: Record<string, CharacterDesignedVoiceEntry
 export const characterVoiceManifest: Record<string, CharacterVoiceEntry> = ${JSON.stringify(sortedLines, null, "\t")};
 `;
   writeFileSync(MANIFEST_PATH, body, "utf8");
-}
-
-function voiceDesignHash(persona: CharacterPersona): string {
-  const brief = persona.voiceBrief;
-  return createHash("sha256")
-    .update(
-      JSON.stringify({
-        model: TTS_MODEL,
-        displayName: brief.displayName,
-        gender: brief.gender,
-        languageCode: brief.languageCode,
-        accent: brief.accent,
-        designPrompt: brief.designPrompt,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 16);
 }
 
 function lineStyleInstruction(persona: CharacterPersona, kind: CharacterLineKind): string {
@@ -207,10 +161,6 @@ function encodeAudioToMp3(
   muffled: boolean,
   kind: CharacterLineKind,
 ): Uint8Array {
-  const isPcm = /audio\/L16|pcm/i.test(mimeType);
-  const inputArgs = isPcm
-    ? ["-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0"]
-    : ["-i", "pipe:0"];
   // Trim only outer leading/trailing silence (via reverse) so dramatic mid-line pauses are never cut off.
   const trim =
     "silenceremove=start_periods=1:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_threshold=-48dB,areverse";
@@ -218,32 +168,7 @@ function encodeAudioToMp3(
   const runFfmpeg = (tempo: number) => {
     const speed = tempo > 1.01 ? `,atempo=${tempo.toFixed(3)}` : "";
     const filters = `${trim}${cloth}${speed},loudnorm=I=-16:TP=-1.5:LRA=11`;
-    const result = spawnSync(
-      "ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        ...inputArgs,
-        "-af",
-        filters,
-        "-codec:a",
-        "libmp3lame",
-        "-b:a",
-        "80k",
-        "-f",
-        "mp3",
-        "pipe:1",
-      ],
-      { input: audioBytes, maxBuffer: 32 * 1024 * 1024 },
-    );
-    if (result.status !== 0) {
-      throw new Error(`ffmpeg failed (${result.status}): ${result.stderr?.toString("utf8")}`);
-    }
-    const out = new Uint8Array(result.stdout);
-    if (out.byteLength < 512)
-      throw new Error(`Encoded MP3 unexpectedly small (${out.byteLength} bytes)`);
-    return out;
+    return encodeMp3(audioBytes, mimeType, filters, "80k");
   };
 
   const first = runFfmpeg(1);
@@ -258,45 +183,6 @@ function encodeAudioToMp3(
   return first;
 }
 
-async function createVoiceWithRetry(
-  ai: GoogleGenAI,
-  persona: CharacterPersona,
-  attempt = 1,
-): Promise<string> {
-  const brief = persona.voiceBrief;
-  try {
-    const created = await ai.voices.create({
-      store: true,
-      voice: {
-        type: "prompted",
-        model: TTS_MODEL,
-        display_name: brief.displayName,
-        language_code: brief.languageCode,
-        gender: brief.gender,
-        accent: brief.accent,
-        description: brief.tone,
-        prompted: {
-          input: brief.designPrompt,
-        },
-      },
-    });
-    const voiceId = (created as { id?: string }).id;
-    if (!voiceId) throw new Error(`Voice Design did not return a voice id for ${persona.id}`);
-    return voiceId;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const retryable =
-      /\b(429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|deadline|fetch failed)\b/i.test(msg);
-    if (retryable && attempt <= 4) {
-      const delay = 1500 * attempt * attempt;
-      console.warn(`  retrying voice design for ${persona.id} in ${delay}ms: ${msg.slice(0, 120)}`);
-      await Bun.sleep(delay);
-      return createVoiceWithRetry(ai, persona, attempt + 1);
-    }
-    throw err;
-  }
-}
-
 async function ensureDesignedVoices(
   ai: GoogleGenAI,
   voices: Record<string, CharacterDesignedVoiceEntry>,
@@ -307,7 +193,7 @@ async function ensureDesignedVoices(
   const todo: CharacterPersona[] = [];
   for (const id of neededFigures) {
     const persona = CHARACTER_PERSONAS[id];
-    const hash = voiceDesignHash(persona);
+    const hash = voiceDesignHash(persona.voiceBrief);
     const existing = voices[id];
     if (!redesign && existing && existing.designHash === hash && existing.voiceId) {
       console.log(
@@ -324,10 +210,10 @@ async function ensureDesignedVoices(
   async function worker() {
     while (cursor < todo.length && !firstError) {
       const persona = todo[cursor++]!;
-      const hash = voiceDesignHash(persona);
+      const hash = voiceDesignHash(persona.voiceBrief);
       console.log(`  [designing]    ${persona.id.padEnd(15)} -> ${persona.voiceBrief.label}...`);
       try {
-        const voiceId = await createVoiceWithRetry(ai, persona);
+        const voiceId = await createVoice(ai, persona.voiceBrief, persona.id);
         voices[persona.id] = {
           voiceId,
           displayName: persona.voiceBrief.displayName,
@@ -348,58 +234,18 @@ async function ensureDesignedVoices(
   if (firstError) throw firstError;
 }
 
-async function synthesizeLine(
+function synthesizeLine(
   ai: GoogleGenAI,
   voiceId: string,
   persona: CharacterPersona,
   kind: CharacterLineKind,
-  attempt = 1,
 ): Promise<Uint8Array> {
-  const styleInstruction = lineStyleInstruction(persona, kind);
   const key = characterVoiceKey(persona.id, kind);
-  try {
-    const response = await ai.models.generateContent({
-      model: TTS_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: persona.lines[kind].text,
-              speechMetadata: { style: styleInstruction },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            voice: voiceId,
-          },
-        },
-      },
-    });
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    const b64 = part?.inlineData?.data;
-    const mime = part?.inlineData?.mimeType ?? "audio/wav";
-    if (!b64) throw new Error(`No audio returned for ${key}`);
-    const raw = Buffer.from(b64, "base64");
-    if (raw.byteLength < 1024)
-      throw new Error(`Audio response unexpectedly small (${raw.byteLength} bytes) for ${key}`);
+  return withRetry(key, async () => {
+    const style = lineStyleInstruction(persona, kind);
+    const { raw, mime } = await speak(ai, voiceId, persona.lines[kind].text, style, key);
     return encodeAudioToMp3(raw, mime, Boolean(persona.voiceBrief.muffled), kind);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const retryable =
-      /\b(429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|deadline|fetch failed)\b/i.test(msg);
-    if (retryable && attempt <= 4) {
-      const delay = 1500 * attempt * attempt;
-      console.warn(`  retrying ${key} in ${delay}ms: ${msg.slice(0, 120)}`);
-      await Bun.sleep(delay);
-      return synthesizeLine(ai, voiceId, persona, kind, attempt + 1);
-    }
-    throw err;
-  }
+  });
 }
 
 if (import.meta.main) {
@@ -413,7 +259,10 @@ if (import.meta.main) {
   const apiKey = dryRun ? "" : loadKey();
   mkdirSync(OUT_DIR, { recursive: true });
 
-  const state = loadExistingState();
+  const state = {
+    voices: { ...characterDesignedVoices },
+    lines: { ...characterVoiceManifest },
+  };
   const items: { persona: CharacterPersona; kind: CharacterLineKind; key: string }[] = [];
   for (const persona of CHARACTER_PERSONA_LIST) {
     for (const kind of CHARACTER_LINE_KINDS) {
