@@ -1,6 +1,6 @@
 <script lang="ts">
   import { feedback } from "@stefan.inc/feedback-engine/svelte";
-  import { campaignAt, legacyQuestions, pack, readingFrom, sealKey } from "@repo/game";
+  import { campaignAt, legacyQuestions, MONTHS, pack, readingFrom, sealKey } from "@repo/game";
   import type {
     Campaign,
     LegacyCardDef,
@@ -15,7 +15,6 @@
   import GameOverlay from "#lib/debug/GameOverlay.svelte";
   import Crate from "#lib/hud/Crate.svelte";
   import DossierDoor from "#lib/hud/DossierDoor.svelte";
-  import { MONTHS } from "#lib/hud/months.ts";
   import { GameSession } from "#lib/session/session.svelte.ts";
   import Reveal from "./Reveal.svelte";
 

@@ -1,21 +1,5 @@
-import { cityDef, pack } from "@repo/game";
+import { cityDef, MONTHS, pack } from "@repo/game";
 import type { CardId, CharacterId, CityId, SeatId, World } from "@repo/game";
-
-export const MONTHS = [
-  "Prologue",
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 export const monthName = (month: number) => MONTHS[month] ?? `month ${month}`;
 

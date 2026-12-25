@@ -1,4 +1,4 @@
-/** By campaign month, 0 being the Prologue. A plain module, so code that runs under `bun test` can read it. */
+/** By campaign month, 0 being the Prologue. */
 export const MONTHS = [
   "Prologue",
   "January",

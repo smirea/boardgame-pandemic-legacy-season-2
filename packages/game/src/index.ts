@@ -57,6 +57,7 @@ export {
   ending,
 } from "./legacy";
 export { createGame } from "./flow";
+export { MONTHS } from "./content/months";
 export type {
   Command,
   EngineState,

@@ -30,11 +30,10 @@ import type {
 } from "@repo/game";
 import { cityColor, cityGlyph } from "#lib/board/CityMarker.svelte";
 import { cardColor } from "./PlayerCard.svelte";
-import { MONTHS } from "./months.ts";
 import { HOLLOW_COLOR } from "./rich.ts";
 import type { GlyphPart, Rich } from "./rich.ts";
 
-export { MONTHS };
+export { MONTHS } from "@repo/game";
 
 export const SEAT_COLORS = ["#d9573f", "#4f93c4", "#e3b23c", "#9a7cc9"];
 /**

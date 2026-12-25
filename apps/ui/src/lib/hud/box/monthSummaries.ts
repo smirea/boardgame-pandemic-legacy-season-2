@@ -1,4 +1,4 @@
-import { pack, sealDef, sealKey, unlockText } from "@repo/game";
+import { MONTHS, pack, sealDef, sealKey, unlockText } from "@repo/game";
 import type {
   BriefedUnlock,
   BriefingEntry,
@@ -9,7 +9,6 @@ import type {
   SealKey,
   Unlock,
 } from "@repo/game";
-import { MONTHS } from "../months.ts";
 
 export type MonthSummary = {
   /** 0 is Prologue, 1–12 are January–December. */
