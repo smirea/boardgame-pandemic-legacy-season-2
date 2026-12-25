@@ -5,7 +5,7 @@
     "": {
       "name": "boardgame-pandemic-legacy-season-2",
       "devDependencies": {
-        "@stefan.inc/boardgame-engine": "^0.6.4",
+        "@stefan.inc/boardgame-engine": "^0.6.5",
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.11",
         "concurrently": "^10.1.0",
@@ -32,7 +32,7 @@
     "apps/signal": {
       "name": "@repo/signal",
       "dependencies": {
-        "@stefan.inc/game-networking": "^0.6.0",
+        "@stefan.inc/game-networking": "^0.6.1",
       },
       "devDependencies": {
         "wrangler": "4.169.0",
@@ -44,9 +44,9 @@
         "@fontsource/barlow-semi-condensed": "^5.3.0",
         "@fontsource/im-fell-english": "^5.3.0",
         "@repo/game": "workspace:*",
-        "@stefan.inc/boardgame-engine": "^0.6.4",
-        "@stefan.inc/game-networking": "^0.6.0",
-        "@stefan.inc/local-storage": "^0.1.0",
+        "@stefan.inc/boardgame-engine": "^0.6.5",
+        "@stefan.inc/game-networking": "^0.6.1",
+        "@stefan.inc/local-storage": "^0.1.1",
         "@sveltejs/adapter-static": "^4.0.1",
         "@sveltejs/kit": "^3.4.1",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
@@ -78,7 +78,7 @@
     "packages/game": {
       "name": "@repo/game",
       "dependencies": {
-        "@stefan.inc/boardgame-engine": "^0.6.4",
+        "@stefan.inc/boardgame-engine": "^0.6.5",
         "immer": "^11.2.14",
       },
     },
@@ -391,13 +391,13 @@
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
-    "@stefan.inc/boardgame-engine": ["@stefan.inc/boardgame-engine@0.6.4", "", { "dependencies": { "immer": "^11.2.10" }, "peerDependencies": { "@stefan.inc/feedback-engine": ">=1.12.0", "@stefan.inc/game-networking": ">=0.5.0", "@threlte/core": ">=8.0.0", "@threlte/extras": ">=9.0.0", "svelte": ">=5.29.0", "three": ">=0.170.0" }, "optionalPeers": ["@stefan.inc/feedback-engine", "@stefan.inc/game-networking", "@threlte/core", "@threlte/extras", "svelte", "three"] }, "sha512-dYOv/aeJb7EKA7eqEZufkgzd1LFSdIuUbobXCBDfeS071m7lBx/5DVlwa96E0uAoErEOMe9uXfqo/1kcKd+e2A=="],
+    "@stefan.inc/boardgame-engine": ["@stefan.inc/boardgame-engine@0.6.5", "", { "dependencies": { "immer": "^11.2.10" }, "peerDependencies": { "@stefan.inc/feedback-engine": ">=1.12.0", "@stefan.inc/game-networking": ">=0.5.0", "@threlte/core": ">=8.0.0", "@threlte/extras": ">=9.0.0", "svelte": ">=5.29.0", "three": ">=0.170.0" }, "optionalPeers": ["@stefan.inc/feedback-engine", "@stefan.inc/game-networking", "@threlte/core", "@threlte/extras", "svelte", "three"] }, "sha512-tJr8DR+Wf5yhkR6lJVMYdKsctivsUw/ISMoYNkGdq/6krOyTevew/68hx68QzVdFSlas8Z5t4HU1vAaFO8ghZg=="],
 
     "@stefan.inc/feedback-engine": ["@stefan.inc/feedback-engine@1.17.0", "", { "dependencies": { "dom-accessibility-api": "^0.7.1", "modern-screenshot": "^4.7.0", "oxc-parser": "^0.158.0" }, "peerDependencies": { "svelte": "^5.29.0" }, "bin": { "feedback-engine": "src/cli/index.js" } }, "sha512-8RE4I9j5q9plhyaqDBBFtwH5yd2Nxf9wqQTBQ6ISedYOOqF/59pUL9WnTss9KJJ+qwM6SlKuWndqBewbL+EsQg=="],
 
-    "@stefan.inc/game-networking": ["@stefan.inc/game-networking@0.6.0", "", {}, "sha512-qL7zLkO8JaQI1QkHspdBNNgObgX/bkfGRCqPY0w3GugIAklODrHToWch5OPS4WWHQD2wELXbbWEXxwnNATCB1A=="],
+    "@stefan.inc/game-networking": ["@stefan.inc/game-networking@0.6.1", "", {}, "sha512-RkpslQCjGsUvkzrGfjydErglS7cOme3aLtJ1+dJ9hKJPkjRAUFVxad00GRT5v5k7cnOpAsBtnz79mhZE6HqTGg=="],
 
-    "@stefan.inc/local-storage": ["@stefan.inc/local-storage@0.1.0", "", { "peerDependencies": { "react": ">=18.0.0", "svelte": ">=5.7.0" }, "optionalPeers": ["react", "svelte"] }, "sha512-NZbj6torJ+PwbDYjLJY+LmeYadYGu53LFvBgPhmfmvNgdLxNcRDb3rMOhjit97dBdihvC4nVc6K9SoFm23ilaA=="],
+    "@stefan.inc/local-storage": ["@stefan.inc/local-storage@0.1.1", "", { "peerDependencies": { "react": ">=18.0.0", "svelte": ">=5.7.0" }, "optionalPeers": ["react", "svelte"] }, "sha512-GKq+lJ2Fv9Aizu5D1KphBismCNPUPIUdRj9u5o5yR7UlSQs824peCAnJkr/YpXJEcflwTKrhZUctCM1kdGaP0w=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
 
