@@ -47,7 +47,7 @@ import { composite, heldUnplayable, mayRaw, optionsFor, parseVerb, seatOf } from
 import type { Who } from "./commands.ts";
 import { loadConfig, repoRoot } from "./config.ts";
 import { coverageOfRun } from "./coverage.ts";
-import { recordFile, replaysUrl, servePages } from "./replays.ts";
+import { readJson, recordFile, replaysUrl, servePages } from "./replays.ts";
 import {
   clickAt,
   closeTool,
@@ -128,8 +128,6 @@ type LabState = {
   staged?: number[];
 };
 
-const readJson = <T>(path: string, fallback: T): T =>
-  existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
 const fresh = argv.includes("--fresh");
 const lab: LabState = fresh
   ? { session: null, picks: config.players.map(() => null), chat: [], chatSeen: {}, logSeen: {} }

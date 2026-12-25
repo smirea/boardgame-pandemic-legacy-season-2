@@ -7,6 +7,7 @@ import {
   toSave,
 } from "@repo/game";
 import type { Save } from "@repo/game";
+import type { CDPSession } from "playwright";
 
 /* What the measuring scripts share: the game they stand a browser on, and the window they open it in. */
 
@@ -27,6 +28,14 @@ export function actionSave(month: number): Save {
 }
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Chromium's counters for a page, by name. */
+export const pageMetrics = async (client: CDPSession) => {
+  const { metrics } = (await client.send("Performance.getMetrics")) as {
+    metrics: { name: string; value: number }[];
+  };
+  return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]));
+};
 
 /**
  * Chromium flags for a real, GPU-backed window that keeps drawing whatever covers it: a window another one hides

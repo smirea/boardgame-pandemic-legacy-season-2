@@ -11,8 +11,8 @@ import type { Command, PublicState, Save } from "@repo/game";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
-import type { CDPSession, Page } from "playwright";
-import { actionSave, sleep, WINDOW_ARGS } from "./bench.ts";
+import type { Page } from "playwright";
+import { actionSave, pageMetrics, sleep, WINDOW_ARGS } from "./bench.ts";
 
 /*
  * What the game costs while it is being played. A real, GPU-backed Chromium window stands on a game at an action
@@ -238,13 +238,6 @@ async function load(page: Page, save: Save) {
   await page.waitForSelector(".anchor[data-city]", { timeout: 60_000 });
   await sleep(6000);
 }
-
-const metrics = async (client: CDPSession) => {
-  const { metrics } = (await client.send("Performance.getMetrics")) as {
-    metrics: { name: string; value: number }[];
-  };
-  return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]));
-};
 
 const center = async (selector: string, nth = 0) => {
   const box = await page.locator(selector).nth(nth).boundingBox({ timeout: 1500 });
@@ -686,7 +679,7 @@ try {
           "viz",
         ],
       });
-    const before = await metrics(client);
+    const before = await pageMetrics(client);
     const started = performance.now();
     await page.evaluate(() => {
       const probe = window.__probe;
@@ -708,7 +701,7 @@ try {
         `${scenario.id} broke the screen:\n${await page.locator("pre").first().innerText()}`,
       );
     const seconds = (performance.now() - started) / 1000;
-    const after = await metrics(client);
+    const after = await pageMetrics(client);
     if (flags.profile) {
       const { profile } = await client.send("Profiler.stop");
       mkdirSync(flags.profile, { recursive: true });

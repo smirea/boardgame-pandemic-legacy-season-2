@@ -24,6 +24,7 @@ import type {
   PublicState,
   Purchase,
   SeatId,
+  World,
 } from "@repo/game";
 import { enc, human, isCity, seatName } from "./names.ts";
 
@@ -51,6 +52,15 @@ function describe(state: PublicState, object: object, tag: string) {
     .join(" ");
 }
 
+/** The Rationed Events a game's Player deck may take: every one not in storage. */
+export const rationedReserve = (campaign: World["campaign"]) =>
+  Object.values(campaign.playerCards).filter(
+    (card) =>
+      card.kind === "event" &&
+      card.mode === "rationed" &&
+      !campaign.stored.player.includes(card.id),
+  );
+
 /** Whether the pending choice is this player's to answer. A choice with no owner is anyone's. */
 function ownsPending(state: PublicState, who: Who): boolean {
   const pending = nextDecision(state.world);
@@ -71,6 +81,8 @@ export function optionsFor(
   const { campaign, game } = world;
   const options: Option[] = [];
   const seen = new Set<string>();
+  const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
+    who.id) as PlayerId;
   const add = (key: string, group: string, desc: string, command: Command, cost?: number) => {
     // The engine lists some moves twice, such as picking up 1 cube when 1 is all there is.
     if (seen.has(key) || reject(world, command) !== null) return;
@@ -118,8 +130,6 @@ export function optionsFor(
   }
 
   if (phase === "setup.supply") {
-    const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
-      who.id) as PlayerId;
     const done = game?.supplyDone.includes(player) ?? false;
     add(
       "confirm-supply",
@@ -132,8 +142,6 @@ export function optionsFor(
   }
 
   if (phase === "over") {
-    const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
-      who.id) as PlayerId;
     const done = game?.ended.includes(player) ?? false;
     add(
       "continue",
@@ -146,8 +154,6 @@ export function optionsFor(
   }
 
   if (phase === "upkeep") {
-    const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
-      who.id) as PlayerId;
     if (game?.upkeep?.summary.length) {
       const ready = game.upkeep.summaryDone.includes(player);
       add(
@@ -225,8 +231,6 @@ export function optionsFor(
   }
   const owed = nextDecision(world);
   if (owed?.t === "scarVote") {
-    const player = (world.table.seats.find((entry) => entry.name === who.name)?.player ??
-      who.id) as PlayerId;
     for (const seat of scarCandidates(world, owed))
       add(
         `scar-vote:${seat}`,
@@ -383,12 +387,7 @@ export function parseVerb(state: PublicState, words: string[]): Verb | null {
       return { v: "command", command: { type: "PLACE_SUPPLY", city, count } };
     }
     case "events": {
-      const reserve = Object.values(campaign.playerCards).filter(
-        (card) =>
-          card.kind === "event" &&
-          card.mode === "rationed" &&
-          !campaign.stored.player.includes(card.id),
-      );
+      const reserve = rationedReserve(campaign);
       const count = Math.min(campaign.rationing, reserve.length);
       const cards = rest.map(dec) as CardId[];
       const unknown = cards.filter((card) => !reserve.some((entry) => entry.id === card));

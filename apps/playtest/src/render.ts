@@ -20,11 +20,24 @@ import {
   sealKey,
 } from "@repo/game";
 import type { CardId, CityId, Decision, LogEntry, PublicState, SeatId, World } from "@repo/game";
+import { rationedReserve } from "./commands.ts";
 import type { Option, Who } from "./commands.ts";
 import { flavorFor } from "./flavor.ts";
 import { cardName, characterLine, cityName, enc, human, monthName, seatName } from "./names.ts";
 
 const pct = (value: number) => `${Math.round(value * 100)}%`;
+
+/** One line for each recon route out of the city that the table knows and has not taken. */
+const reconLines = (campaign: World["campaign"], city: CityId, center: boolean | undefined) =>
+  pack.reconRoutes
+    .filter(
+      (route) =>
+        route.city === city && campaign.routes.includes(route.id) && !reconned(campaign, route),
+    )
+    .map(
+      (route) =>
+        `RECON here: ${route.count} ${route.color} cards${route.unique ? " of different cities" : ""}${route.needsCenter ? (center ? ", and its supply center is built" : ", needs a supply center") : ""} (before any ability changes the count: see options for what you can pay)`,
+    );
 
 const objectiveDef = (id: string) => pack.objectives.find((objective) => objective.id === id)!;
 
@@ -324,12 +337,7 @@ function renderSetup(state: PublicState): string[] {
       `Opening infection: ${game.infectionsLeft} Infection card(s) left to flip, one per \`do infect\`${hollow ? `. The last ${hollow} place a Hollow Man and take no cube` : ""}.`,
     ];
   }
-  const reserve = Object.values(campaign.playerCards).filter(
-    (card) =>
-      card.kind === "event" &&
-      card.mode === "rationed" &&
-      !campaign.stored.player.includes(card.id),
-  );
+  const reserve = rationedReserve(campaign);
   const count = Math.min(campaign.rationing, reserve.length);
   return [
     `Event setup: pick ${count} Rationed Events for the Player deck with \`events <card> <card> ...\`, then \`do confirm-events\`.`,
@@ -543,12 +551,6 @@ export function renderBoard(world: World): string {
         ...(location ? [] : record.permanent.map((structure) => `permanent ${structure}`)),
         record.lab ? "lab" : null,
       ].filter(Boolean);
-      const routes = pack.reconRoutes.filter(
-        (route) =>
-          route.city === city.id &&
-          campaign.routes.includes(route.id) &&
-          !reconned(campaign, route),
-      );
       const parts = [
         city.kind === "haven" ? "haven" : `${city.color} pop ${record.population}`,
         city.port ? "port" : null,
@@ -563,10 +565,7 @@ export function renderBoard(world: World): string {
         found && onGrid.has(city.id) && city.kind === "city"
           ? `${pct(found.infection.odds[city.id] ?? 0)} next infect`
           : null,
-        ...routes.map(
-          (route) =>
-            `RECON here: ${route.count} ${route.color} cards${route.unique ? " of different cities" : ""}${route.needsCenter ? (location?.center ? ", and its supply center is built" : ", needs a supply center") : ""} (before any ability changes the count: see options for what you can pay)`,
-        ),
+        ...reconLines(campaign, city.id, location?.center),
       ].filter(Boolean);
       lines.push(
         `  ${city.id} "${cityName(world, city.id)}" · ${parts.join(" · ")}${links.length ? ` · links: ${links.join(" ")}` : ""}`,
@@ -664,15 +663,7 @@ export function renderCity(world: World, id: CityId): string {
       ? `cubes ${location.supplies} · plague ${location.plague} · hollow men ${location.hollow} · center ${location.center} · tower ${location.tower} · shelter ${location.shelter}`
       : "",
     `links: ${neighbours(campaign, id).join(", ") || "none"}`,
-    ...pack.reconRoutes
-      .filter(
-        (route) =>
-          route.city === id && campaign.routes.includes(route.id) && !reconned(campaign, route),
-      )
-      .map(
-        (route) =>
-          `RECON here: ${route.count} ${route.color} cards${route.unique ? " of different cities" : ""}${route.needsCenter ? (location?.center ? ", and its supply center is built" : ", needs a supply center") : ""} (before any ability changes the count: see options for what you can pay)`,
-      ),
+    ...reconLines(campaign, id, location?.center),
     `possible new links: ${
       pack.candidateEdges
         .flatMap((edge) => (edge.a === id ? [edge] : edge.b === id ? [{ ...edge, b: edge.a }] : []))

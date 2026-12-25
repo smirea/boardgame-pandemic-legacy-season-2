@@ -19,7 +19,7 @@ export const notesFile = (run: string) => join(labRoot, "notes", `${run}.json`);
 
 const runsDir = join(labRoot, "runs");
 
-const readJson = <T>(path: string, fallback: T): T =>
+export const readJson = <T>(path: string, fallback: T): T =>
   existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : fallback;
 
 /** Runs that recorded games. A run from before recording existed has nothing to replay. */

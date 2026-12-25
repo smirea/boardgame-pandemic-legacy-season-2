@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import type { CDPSession, Page } from "playwright";
-import { actionSave, sleep, WINDOW_ARGS } from "./bench.ts";
+import { actionSave, pageMetrics, sleep, WINDOW_ARGS } from "./bench.ts";
 
 /*
  * What the game costs while nobody touches it. A real, GPU-backed Chromium window sits on each screen for a
@@ -151,13 +151,6 @@ const processCpu = async (browser: CDPSession) => {
       .filter((info) => info.type === type)
       .reduce((total, info) => total + info.cpuTime, 0);
   return { renderer: sum("renderer"), gpu: sum("GPU") };
-};
-
-const pageMetrics = async (client: CDPSession) => {
-  const { metrics } = (await client.send("Performance.getMetrics")) as {
-    metrics: { name: string; value: number }[];
-  };
-  return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]));
 };
 
 const gpuUtilization = () => {
