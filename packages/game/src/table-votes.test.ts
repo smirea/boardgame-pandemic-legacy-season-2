@@ -30,6 +30,11 @@ const ann = "ann" as PlayerId;
 const ben = "ben" as PlayerId;
 const cat = "cat" as PlayerId;
 
+const annAndBen = () => [
+  { seat: A, player: ann, name: "Ann" },
+  { seat: B, player: ben, name: "Ben" },
+];
+
 function sit(session: GameSession, players: [PlayerId, typeof A][]) {
   for (const [player, seat] of players)
     send(session, { type: "TAKE_SEAT", player, name: player, seat });
@@ -45,6 +50,28 @@ function edited(
   edit(world);
   return createGameSession({ seed: 3, save: toSave(stagePhase(world, at)) });
 }
+
+/** A game just over, lost unless the change says otherwise, with Ann and Ben at the table. */
+function gameOver(change?: (world: World) => void) {
+  return edited(
+    late(),
+    (world) => {
+      world.game!.outcome = { won: false, reason: "test" };
+      world.table.seats = annAndBen();
+      change?.(world);
+    },
+    "over",
+  );
+}
+
+/** January won, so the Legacy deck has a reading for the table at game end. */
+const januaryWon = () =>
+  gameOver((world) => {
+    world.campaign.month = 1;
+    world.campaign.legacyHalt = { kind: "pause", month: 1 };
+    world.campaign.legacyIndex = 6;
+    world.game!.outcome = { won: true, reason: "test" };
+  });
 
 /** A Denver card whose one search box opens a door, in A's hand at Denver. */
 const withDoor = () =>
@@ -157,17 +184,7 @@ test("anyone still at the table may withdraw an undo vote once whoever asked for
 });
 
 test("the table goes to game end when the only player who had not agreed gets up", () => {
-  const over = edited(
-    late(),
-    (world) => {
-      world.game!.outcome = { won: false, reason: "test" };
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
-    },
-    "over",
-  );
+  const over = gameOver();
   send(over, { type: "CONTINUE", player: ann, done: true });
   expect(phase(over)).toBe("over");
   send(over, { type: "LEAVE", player: ben });
@@ -175,18 +192,7 @@ test("the table goes to game end when the only player who had not agreed gets up
 });
 
 test("a player who gets up takes their vote with them, so sitting back down means agreeing again", () => {
-  const over = edited(
-    late(),
-    (world) => {
-      world.game!.outcome = { won: false, reason: "test" };
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-        { seat: C, player: cat, name: "Cat" },
-      ];
-    },
-    "over",
-  );
+  const over = gameOver((world) => world.table.seats.push({ seat: C, player: cat, name: "Cat" }));
   send(over, { type: "CONTINUE", player: ann, done: true });
   send(over, { type: "CONTINUE", player: ben, done: true });
   send(over, { type: "LEAVE", player: ben });
@@ -198,17 +204,7 @@ test("a player who gets up takes their vote with them, so sitting back down mean
 });
 
 test("the table leaves game end for the lobby when the only player not yet done gets up", () => {
-  const over = edited(
-    late(),
-    (world) => {
-      world.game!.outcome = { won: false, reason: "test" };
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
-    },
-    "over",
-  );
+  const over = gameOver();
   send(over, { type: "CONTINUE", player: ann, done: true });
   send(over, { type: "CONTINUE", player: ben, done: true });
   send(over, { type: "FINISH_UPKEEP", player: ann, done: true });
@@ -218,20 +214,7 @@ test("the table leaves game end for the lobby when the only player not yet done 
 });
 
 test("the game-end summary waits for every seated player to vote ready before spending opens", () => {
-  const over = edited(
-    late(),
-    (world) => {
-      world.campaign.month = 1;
-      world.campaign.legacyHalt = { kind: "pause", month: 1 };
-      world.campaign.legacyIndex = 6;
-      world.game!.outcome = { won: true, reason: "test" };
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
-    },
-    "over",
-  );
+  const over = januaryWon();
   send(over, { type: "CONTINUE", player: ann, done: true });
   send(over, { type: "CONTINUE", player: ben, done: true });
   expect(phase(over)).toBe("upkeep");
@@ -265,20 +248,7 @@ test("the game-end summary waits for every seated player to vote ready before sp
 });
 
 test("the game-end summary closes when the only player still holding it up gets up", () => {
-  const over = edited(
-    late(),
-    (world) => {
-      world.campaign.month = 1;
-      world.campaign.legacyHalt = { kind: "pause", month: 1 };
-      world.campaign.legacyIndex = 6;
-      world.game!.outcome = { won: true, reason: "test" };
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
-    },
-    "over",
-  );
+  const over = januaryWon();
   send(over, { type: "CONTINUE", player: ann, done: true });
   send(over, { type: "CONTINUE", player: ben, done: true });
   while (briefingNext(worldOf(over)) !== null) send(over, { type: "BRIEFING_STEP" });
@@ -297,10 +267,7 @@ test("the game-end summary closes when the only player still holding it up gets 
 test("a scar vote is settled when the only player who voted otherwise gets up", () => {
   const voting = edited(late(), (world) => {
     waitOn(world, { t: "scarVote", votes: { [ann]: A, [ben]: B }, not: [] });
-    world.table.seats = [
-      { seat: A, player: ann, name: "Ann" },
-      { seat: B, player: ben, name: "Ben" },
-    ];
+    world.table.seats = annAndBen();
   });
   send(voting, { type: "LEAVE", player: ben });
   expect(pendingOf(worldOf(voting))[0]).toEqual({ t: "scar", seat: A, at: null });
@@ -325,10 +292,7 @@ test("parseSave loads a mid-game save created before supplyDone was added by nor
     late(),
     (world) => {
       world.game!.stockpile = 0;
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
+      world.table.seats = annAndBen();
     },
     "setup.supply",
   );
@@ -346,10 +310,7 @@ test("supply setup begins the opening infection only once every seated player ha
     late(),
     (world) => {
       world.game!.stockpile = 1;
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
+      world.table.seats = annAndBen();
     },
     "setup.supply",
   );
@@ -396,10 +357,7 @@ test("changing placed supplies or buying a free starting ability clears supply c
       world.game!.stockpile = 0;
       world.campaign.freeAbilityUnits = 2;
       world.campaign.abilitiesForSale = ["scout"];
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
+      world.table.seats = annAndBen();
     },
     "setup.supply",
   );
@@ -434,10 +392,7 @@ test("supply setup begins the opening infection when the only player who had not
     late(),
     (world) => {
       world.game!.stockpile = 0;
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
+      world.table.seats = annAndBen();
     },
     "setup.supply",
   );
@@ -450,10 +405,7 @@ test("supply setup begins the opening infection when the only player who had not
     late(),
     (world) => {
       world.game!.stockpile = 0;
-      world.table.seats = [
-        { seat: A, player: ann, name: "Ann" },
-        { seat: B, player: ben, name: "Ben" },
-      ];
+      world.table.seats = annAndBen();
     },
     "setup.supply",
   );

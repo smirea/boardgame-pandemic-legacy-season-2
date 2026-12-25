@@ -68,6 +68,39 @@ const produceCards = (world: World) =>
     .filter((card) => card.kind === "produce")
     .map((card) => card.id);
 
+const epidemicOnTop = (world: World, game: Game, epidemics = 1) => {
+  const epidemic = Object.values(world.campaign.playerCards).find(
+    (entry) => entry.kind === "epidemic",
+  )!.id;
+  game.playerDeck.order = [epidemic, ...game.playerDeck.order.filter((id) => id !== epidemic)];
+  game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics }];
+  game.drawsLeft = 2;
+};
+
+/** Starts a game with the campaign's first characters in seats A, B and C, and says who they are. */
+function startWithCast(session: GameSession, count: 2 | 3) {
+  const cast = Object.values(worldOf(session).campaign.characters).slice(0, count);
+  send(session, {
+    type: "START_GAME",
+    seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
+  });
+  return cast;
+}
+
+/** Starts a game and places its supplies, leaving the cards that open it to be flipped. */
+function startSupplied(session: GameSession, count: 2 | 3) {
+  startWithCast(session, count);
+  send(session, { type: "AUTO_SUPPLY" });
+  send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+}
+
+/** Takes a new game all the way to its first action step. */
+function startPlaying(session: GameSession, count: 2 | 3) {
+  startSupplied(session, count);
+  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
+  send(session, { type: "CONFIRM_EVENTS" });
+}
+
 describe("movement", () => {
   test("Charter Boat discards the current city card and reaches any port on the sea route", () => {
     const session = late((world, game) => {
@@ -694,14 +727,7 @@ describe("Hollow Men and forsaken cities", () => {
 
   test("each card that opens a game is flipped by its own command, and Events wait for the last", () => {
     const session = createGameSession({ seed: 5, save: campaignAt(12) });
-    send(session, {
-      type: "START_GAME",
-      seating: Object.values(worldOf(session).campaign.characters)
-        .slice(0, 2)
-        .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
-    });
-    send(session, { type: "AUTO_SUPPLY" });
-    send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+    startSupplied(session, 2);
     const flipped = () =>
       gameOf(session).log.filter((entry) => entry.t === "infect" && entry.effect !== "skipped")
         .length;
@@ -717,14 +743,7 @@ describe("Hollow Men and forsaken cities", () => {
 
   test("from September the last three setup infections place Hollow Men instead", () => {
     const session = createGameSession({ seed: 5, save: campaignAt(12) });
-    send(session, {
-      type: "START_GAME",
-      seating: Object.values(worldOf(session).campaign.characters)
-        .slice(0, 2)
-        .map((entry, index) => ({ seat: [A, B][index]!, character: entry.id })),
-    });
-    send(session, { type: "AUTO_SUPPLY" });
-    send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
+    startSupplied(session, 2);
     while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
     const game = gameOf(session);
     const hollow = Object.values(game.locations).reduce(
@@ -793,20 +812,12 @@ describe("storage and shields", () => {
   test("from September an Epidemic strikes a stored Infection card before the bottom of the deck", () => {
     const session = late((world, game) => {
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "labBreakthroughs");
-      const epidemic = Object.values(world.campaign.playerCards).find(
-        (card) => card.kind === "epidemic",
-      )!.id;
-      game.playerDeck.order = [
-        epidemic,
-        ...game.playerDeck.order.filter((card) => card !== epidemic),
-      ];
-      game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 10 }];
+      epidemicOnTop(world, game, 10);
       const [stored] = infectionCards(world, "lagos");
       stackInfection(world, []);
       game.infectionDeck.order = game.infectionDeck.order.filter((card) => card !== stored);
       game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
       world.campaign.stored.infection = [stored!];
-      game.drawsLeft = 2;
     }, "playing.draw");
     const bottom = gameOf(session).infectionDeck.order.at(-1)!;
     send(session, { type: "DRAW" });
@@ -1070,15 +1081,7 @@ describe("events and companions", () => {
     const drawing = (antidote: boolean) =>
       late((world, game) => {
         if (antidote) conjure(world, B, { kind: "event", event: "topazExperimentalVaccine" });
-        const epidemic = Object.values(world.campaign.playerCards).find(
-          (card) => card.kind === "epidemic",
-        )!.id;
-        game.playerDeck.order = [
-          epidemic,
-          ...game.playerDeck.order.filter((card) => card !== epidemic),
-        ];
-        game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 10 }];
-        game.drawsLeft = 2;
+        epidemicOnTop(world, game, 10);
       }, "playing.draw");
     const plain = drawing(false);
     send(plain, { type: "DRAW" });
@@ -2317,20 +2320,12 @@ describe("the remaining abilities and the Jade lab", () => {
   test("with the Jade lab found, an Epidemic removes 1 cube from the struck city instead of all", () => {
     const session = late((world, game) => {
       world.campaign.rules = world.campaign.rules.filter((rule) => rule !== "epidemicFromStorage");
-      const epidemic = Object.values(world.campaign.playerCards).find(
-        (card) => card.kind === "epidemic",
-      )!.id;
-      game.playerDeck.order = [
-        epidemic,
-        ...game.playerDeck.order.filter((card) => card !== epidemic),
-      ];
-      game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 10 }];
+      epidemicOnTop(world, game, 10);
       stackInfection(world, []);
       const bottom = world.campaign.infectionCards[game.infectionDeck.order.at(-1)!] as unknown as {
         city: CityId;
       };
       game.locations[bottom.city]!.supplies = 3;
-      game.drawsLeft = 2;
     }, "playing.draw");
     expect(breakthrough(worldOf(session).campaign, "jade")).toBe(true);
     const struck = (
@@ -2519,19 +2514,7 @@ test("reconning East Asia places Jakarta's Player card in discard and Infection 
     explore: [{ month: 8, seal: { t: "door", id: "52" } }],
   });
   const session = createGameSession({ seed: 7, save: september });
-  const chars = Object.values(worldOf(session).campaign.characters).map((entry) => entry.id);
-  send(session, {
-    type: "START_GAME",
-    seating: [
-      { seat: A, character: chars[0]! },
-      { seat: B, character: chars[1]! },
-      { seat: C, character: chars[2]! },
-    ],
-  });
-  send(session, { type: "AUTO_SUPPLY" });
-  send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
-  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
-  send(session, { type: "CONFIRM_EVENTS" });
+  startPlaying(session, 3);
   expect(phase(session)).toBe("playing.actions");
 
   const save = structuredClone(toSave(session));
@@ -2592,18 +2575,7 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
     }
   }
   const session = createGameSession({ seed: 7, save: september });
-  const chars = Object.values(worldOf(session).campaign.characters).map((entry) => entry.id);
-  send(session, {
-    type: "START_GAME",
-    seating: [
-      { seat: A, character: chars[0]! },
-      { seat: B, character: chars[1]! },
-    ],
-  });
-  send(session, { type: "AUTO_SUPPLY" });
-  send(session, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
-  while (phase(session) === "setup.infect") send(session, { type: "INFECT" });
-  send(session, { type: "CONFIRM_EVENTS" });
+  startPlaying(session, 2);
 
   // Simulate a live campaign whose printed East Asia / Utopia cards were omitted before reconning East Asia.
   const broken = structuredClone(toSave(session));
@@ -2674,13 +2646,7 @@ test("parseSave repairs cities whose printed cards were omitted without resurrec
     if (card.kind === "city" && omitted.has(card.city))
       delete setupBroken.world.campaign.infectionCards[id as CardId];
   const setupSession = createGameSession({ seed: 7, save: setupBroken });
-  send(setupSession, {
-    type: "START_GAME",
-    seating: [
-      { seat: A, character: chars[0]! },
-      { seat: B, character: chars[1]! },
-    ],
-  });
+  startWithCast(setupSession, 2);
   const repairedSetup = parseSave(structuredClone(toSave(setupSession)));
   expect(repairedSetup.world.game!.playerDiscard).toEqual([]);
   expect(repairedSetup.world.game!.gameEndArea).toEqual([]);
@@ -2813,11 +2779,7 @@ test("free ability units are spent at setup on abilities only, and what is left 
   save.world.campaign.freeAbilityUnits = 2;
   save.world.campaign.abilitiesForSale = ["scout"];
   const session = createGameSession({ seed: 3, save });
-  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
-  session.dispatch({
-    type: "START_GAME",
-    seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
-  });
+  const cast = startWithCast(session, 3);
   expect(phase(session)).toBe("setup.supply");
   const onGrid = [...grid(worldOf(session).campaign)];
   expect(
@@ -2837,10 +2799,7 @@ test("free ability units are spent at setup on abilities only, and what is left 
   expect(worldOf(session).campaign.freeAbilityUnits).toBe(0);
 
   const unspent = createGameSession({ seed: 3, save: { ...save, world: { ...save.world } } });
-  unspent.dispatch({
-    type: "START_GAME",
-    seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
-  });
+  startWithCast(unspent, 3);
   send(unspent, { type: "AUTO_SUPPLY" });
   send(unspent, { type: "CONFIRM_SUPPLY", player: "host" as PlayerId, done: true });
   expect(worldOf(unspent).campaign.freeAbilityUnits).toBe(0);
@@ -2927,11 +2886,7 @@ test("a recon objective for a region already reconned counts as complete", () =>
   campaign.required = 2;
   expect(campaign.opened).toContain("package:1");
   const session = createGameSession({ seed: 3, save });
-  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
-  session.dispatch({
-    type: "START_GAME",
-    seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
-  });
+  startWithCast(session, 3);
   expect(gameOf(session).waived).toEqual([]);
   expect(gameOf(session).completed).toEqual(["reconRegion"]);
   const world = JSON.parse(JSON.stringify(worldOf(session))) as World;
@@ -3077,11 +3032,7 @@ test("Resilient Population can set aside two discarded Infection cards of one ci
 test("setup says how many cubes are left when a placement asks for more", () => {
   const save = campaignAt(10);
   const session = createGameSession({ seed: 3, save });
-  const cast = Object.values(worldOf(session).campaign.characters).slice(0, 3);
-  session.dispatch({
-    type: "START_GAME",
-    seating: cast.map((entry, index) => ({ seat: [A, B, C][index]!, character: entry.id })),
-  });
+  startWithCast(session, 3);
   const left = gameOf(session).stockpile;
   const target = [...grid(worldOf(session).campaign)][3]!;
   expect(reject(worldOf(session), { type: "PLACE_SUPPLY", city: target, count: left + 1 })).toBe(
@@ -3394,14 +3345,6 @@ test("a character cannot take a scar it already carries", () => {
   expect(character(worldOf(session), A).slots[1]).toEqual({ kind: "scar", id: "xenophobia" });
 });
 
-const epidemicOnTop = (world: World, game: World["game"] & object) => {
-  const epidemic = Object.values(world.campaign.playerCards).find(
-    (entry) => entry.kind === "epidemic",
-  )!.id;
-  game.playerDeck.order = [epidemic, ...game.playerDeck.order.filter((id) => id !== epidemic)];
-  game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 1 }];
-  game.drawsLeft = 2;
-};
 const improve = (world: World, id: string, improvement: "wellStocked" | "lockdown") => {
   const card = world.campaign.infectionCards[infectionCards(world, id)[0]!]!;
   if (card.kind === "city") card.improvement = improvement;
@@ -3483,19 +3426,24 @@ test("no other Event may be played while a drawn card is still being resolved", 
   ).toBe("Resolve the card that was just drawn first");
 });
 
-test("the Carrier scar covers another scar only when no empty slot or ability is left", () => {
-  const session = late((world, game) => {
+const atSample = (slots: Character["slots"], track: Character["exposureTrack"]) =>
+  late((world, game) => {
     if (!world.campaign.rules.includes("carrier")) world.campaign.rules.push("carrier");
     world.campaign.locations[pack.sampleFrom]!.revealed = true;
     game.players[A]!.location = pack.sampleFrom;
-    Object.assign(character(world, A), { exposureTrack: ["scar", "empty", "skull"], exposure: 0 });
-    character(world, A).slots = [
+    Object.assign(character(world, A), { slots, exposureTrack: track, exposure: 0 });
+  });
+
+test("the Carrier scar covers another scar only when no empty slot or ability is left", () => {
+  const session = atSample(
+    [
       { kind: "scar", id: "insomniac" },
       { kind: "scar", id: "xenophobia" },
       { kind: "scar", id: "exhausted" },
       null,
-    ];
-  });
+    ],
+    ["scar", "empty", "skull"],
+  );
   act(session, { a: "selfInject" });
   const slots = character(worldOf(session), A).slots;
   expect(slots[3]).toEqual({ kind: "scar", id: "carrier" });
@@ -3617,14 +3565,6 @@ test("a game result records who played", () => {
   expect(world.campaign.results.at(-1)!.characters).toEqual(seated);
 });
 
-const atSample = (slots: Character["slots"], track: Character["exposureTrack"]) =>
-  late((world, game) => {
-    if (!world.campaign.rules.includes("carrier")) world.campaign.rules.push("carrier");
-    world.campaign.locations[pack.sampleFrom]!.revealed = true;
-    game.players[A]!.location = pack.sampleFrom;
-    Object.assign(character(world, A), { slots, exposureTrack: track, exposure: 0 });
-  });
-
 test("the Carrier scar covers empty slots before it covers an ability", () => {
   const session = atSample(
     [{ kind: "ability", id: "helmsman" }, null, { kind: "ability", id: "foreman" }, null],
@@ -3676,11 +3616,7 @@ describe("counting aids", () => {
 });
 
 /** A two-player January game on its first action step, optionally reshaped before it resumes. */
-function january(
-  edit?: (world: World, game: Game) => void,
-  phase: Phase = "playing.actions",
-): GameSession {
-  const session = createGameSession({ seed: 42 });
+function createAdaAndBo(session: GameSession) {
   const havens = pack.cities.filter((candidate) => candidate.kind === "haven" && !candidate.lost);
   session.dispatch({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
   session.dispatch({
@@ -3689,6 +3625,14 @@ function january(
     job: "instructor",
     home: havens[0]!.id,
   });
+}
+
+function january(
+  edit?: (world: World, game: Game) => void,
+  phase: Phase = "playing.actions",
+): GameSession {
+  const session = createGameSession({ seed: 42 });
+  createAdaAndBo(session);
   session.dispatch({ type: "BEGIN_CAMPAIGN" });
   session.dispatch({
     type: "START_GAME",
@@ -3761,21 +3705,13 @@ describe("infection", () => {
 
   test("an epidemic raises the rate, strips the bottom city without a plague cube, and restacks the discards on top", () => {
     const session = january((world, game) => {
-      const epidemic = Object.values(world.campaign.playerCards).find(
-        (card) => card.kind === "epidemic",
-      )!.id;
-      game.playerDeck.order = [
-        epidemic,
-        ...game.playerDeck.order.filter((card) => card !== epidemic),
-      ];
-      game.playerDeck.piles = [{ size: game.playerDeck.order.length, epidemics: 5 }];
+      epidemicOnTop(world, game, 5);
       stackInfection(world, ["cairo"]);
       const bottom = game.infectionDeck.order.at(-1)!;
       game.locations[(world.campaign.infectionCards[bottom] as { city: CityId }).city]!.supplies =
         3;
       game.infectionDiscard = [game.infectionDeck.order.shift()!];
       game.infectionDeck.strata = [game.infectionDeck.order.toSorted()];
-      game.drawsLeft = 2;
     }, "playing.draw");
     const before = gameOf(session);
     const bottomCity = (
@@ -4195,14 +4131,7 @@ describe("between games", () => {
 
 test("a prologue game leaves no permanent mark on the campaign", () => {
   const session = createGameSession({ seed: 7 });
-  const havens = pack.cities.filter((candidate) => candidate.kind === "haven" && !candidate.lost);
-  session.dispatch({ type: "CREATE_CHARACTER", name: "Ada", job: "farmer", home: havens[0]!.id });
-  session.dispatch({
-    type: "CREATE_CHARACTER",
-    name: "Bo",
-    job: "instructor",
-    home: havens[0]!.id,
-  });
+  createAdaAndBo(session);
   const before = structuredClone(worldOf(session).campaign);
   send(session, {
     type: "START_GAME",
@@ -4457,15 +4386,7 @@ describe("scars and the sticker pool", () => {
     const session = late((world, game) => {
       scarred(world, B, "demoralized");
       game.players[B]!.supplies = 3;
-      const epidemic = Object.values(world.campaign.playerCards).find(
-        (card) => card.kind === "epidemic",
-      )!.id;
-      const rest = game.playerDeck.order.filter((id) => id !== epidemic);
-      game.playerDeck = {
-        order: [epidemic, ...rest],
-        piles: [{ size: rest.length + 1, epidemics: 1 }],
-      };
-      game.drawsLeft = 2;
+      epidemicOnTop(world, game);
     }, "playing.draw");
     send(session, { type: "DRAW" });
     send(session, { type: "DECIDE", decide: { d: "skip" } });
