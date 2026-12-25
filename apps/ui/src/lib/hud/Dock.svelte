@@ -402,6 +402,20 @@
   }
 </script>
 
+<!-- The hands a choice may be answered from, when there is more than one. -->
+{#snippet handSwitch(seats: SeatId[], testid: string)}
+  {#if seats.length > 1}
+    <div class="hand-switch" data-testid={testid}>
+      <span>Hand:</span>
+      {#each seats as other (other)}
+        <button type="button" class:current={other === seat} onclick={() => onview(other)}>
+          {seatName(world, other)}
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 <svelte:window onkeydown={(event) => event.key === "Escape" && (pickedGiveCard = null)} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -761,20 +775,7 @@
             <div class="say">
               <strong>{handPick.title}</strong>
               <span>{handPick.prompt}{touchAvailable.current ? "" : " Esc or a right click cancels."}</span>
-              {#if handPickSeats.length > 1}
-                <div class="hand-switch" data-testid="hand-pick-seats">
-                  <span>Hand:</span>
-                  {#each handPickSeats as other (other)}
-                    <button
-                      type="button"
-                      class:current={other === seat}
-                      onclick={() => onview(other)}
-                    >
-                      {seatName(world, other)}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
+              {@render handSwitch(handPickSeats, "hand-pick-seats")}
             </div>
             <div class="step-actions">
               {#if handPick.toggle && onhandtoggle}
@@ -866,20 +867,7 @@
                 Select a highlighted card in hand to discard.
               {/if}
             </p>
-            {#if pendingHandSeats.length > 1}
-              <div class="hand-switch" data-testid="pending-hand-seats">
-                <span>Hand:</span>
-                {#each pendingHandSeats as other (other)}
-                  <button
-                    type="button"
-                    class:current={other === seat}
-                    onclick={() => onview(other)}
-                  >
-                    {seatName(world, other)}
-                  </button>
-                {/each}
-              </div>
-            {/if}
+            {@render handSwitch(pendingHandSeats, "pending-hand-seats")}
             {#if pendingHandKind === "giveCard" && pickedGiveCard && giveRecipients.length}
               <div class="chips" data-testid="give-card-recipients">
                 {#each giveRecipients as decide (decide.to)}

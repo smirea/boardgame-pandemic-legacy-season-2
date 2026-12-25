@@ -119,9 +119,6 @@
     smokeMat.uniforms.uCoreColor!.value.set(colors.core);
     smokeMat.uniforms.uSmokeColor!.value.set(colors.smoke);
     smokeMat.uniforms.uSeed!.value = spec.seed ?? 3.1;
-    if (smokeMesh && active && camera.current) {
-      smokeMesh.quaternion.copy(camera.current.quaternion);
-    }
     invalidate();
   });
 

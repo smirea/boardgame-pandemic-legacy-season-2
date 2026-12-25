@@ -59,7 +59,6 @@
   let popShown = $state(0);
   let sampleShown = $state(false);
   let labsShown = $state(0);
-  let subtotalShown = $state(false);
   let forsakenShown = $state(0);
   let verdictReady = $state(false);
   let hoveredRow = $state<HoverRow | null>(null);
@@ -101,6 +100,7 @@
     "verdict",
   ];
   const reached = (name: Step) => STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(name);
+  const subtotalShown = $derived(reached("subtotal"));
 
   const visibleRegions = $derived(data.populationGroups.slice(0, regionsShown));
   const visibleLabs = $derived(data.labs.slice(0, labsShown));
@@ -257,7 +257,6 @@
     popShown = 0;
     sampleShown = false;
     labsShown = 0;
-    subtotalShown = false;
     forsakenShown = 0;
     verdictReady = false;
     deltaPopup = null;
@@ -352,7 +351,6 @@
 
     // 5. Subtotal hold — calm before the penalties
     step = "subtotal";
-    subtotalShown = true;
     deltaPopup = null;
     sfxReckoning("subtotal");
     if (!(await wait(980, id))) return;
@@ -409,7 +407,6 @@
     popShown = data.breakdown.population.total;
     sampleShown = true;
     labsShown = data.labs.length;
-    subtotalShown = true;
     forsakenShown = data.forsaken.length;
     targetScore = data.breakdown.total;
     shownScore = data.breakdown.total;

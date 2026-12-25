@@ -134,6 +134,10 @@
   const info = $derived(insights(world));
   const gridSet = $derived(new Set(onGrid(world)));
   const playing = $derived(snap.phase.startsWith("playing"));
+  /** What the game in play waits on. */
+  const awaited = $derived(playing ? nextDecision(snap.world) : undefined);
+  /** Whether what changed was lived through, to be shown and heard: a spectator's jump was not. */
+  const lived = $derived(!spectator || announce);
   $effect.pre(() => setNames(campaign.names));
 
   // Which seats are this browser's is game state, keyed by the id the browser keeps, so a reload sits back down.
@@ -333,30 +337,26 @@
   /** A scar being chosen fills every screen, so the whole table sees the card it lands on. */
   const scarOwed = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? nextDecision(snap.world) : undefined;
-    return pending?.t === "scar"
-      ? { seat: pending.seat, chooser: pending.seat ?? game!.active }
+    return awaited?.t === "scar"
+      ? { seat: awaited.seat, chooser: awaited.seat ?? game!.active }
       : null;
   });
   /** A character who died is replaced on a screen of its own, once the table has seen the death. */
   const replacing = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? nextDecision(snap.world) : undefined;
-    return pending?.t === "replace" ? pending.seat : null;
+    return awaited?.t === "replace" ? awaited.seat : null;
   });
   /** A scar the Legacy deck owes is put to the table first: everyone votes for the character who takes it. */
   const scarVoting = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? nextDecision(snap.world) : undefined;
-    return pending?.t === "scarVote" ? pending : null;
+    return awaited?.t === "scarVote" ? awaited : null;
   });
   /** A newly unlocked card waiting to be given to any player's hand, shown over the board once the briefing closes. */
   const awardingCard = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? nextDecision(snap.world) : undefined;
-    if (pending?.t !== "awardCard") return null;
-    const card = campaign.playerCards[pending.card];
-    return card ? { pending, card } : null;
+    if (awaited?.t !== "awardCard") return null;
+    const card = campaign.playerCards[awaited.card];
+    return card ? { pending: awaited, card } : null;
   });
   // A haven the character screen points at, which the camera looks at behind it.
   let focus = $state.raw<{ city: CityId; x: number; y: number } | null>(null);
@@ -608,7 +608,6 @@
       stowing: world.table.briefing.stowing,
       summary: filteredUpkeepSummary.length,
     };
-    const lived = !spectator || announce;
     untrack(() => {
       if (now.entries.length || now.summary > 0) recap = null;
       // Only a reading the table put away together, everyone having clicked Done.
@@ -620,8 +619,7 @@
   /** Cards a Monitor, a Cautious Approach or a search turned over, in front of the whole table until put away. */
   const revealing = $derived.by(() => {
     if (briefingUp) return null;
-    const pending = playing ? nextDecision(snap.world) : undefined;
-    return pending?.t === "reveal" || pending?.t === "search" ? pending : null;
+    return awaited?.t === "reveal" || awaited?.t === "search" ? awaited : null;
   });
   /** Covers that block the board until closed or stepped aside with Show board (excluding a spectator's beside briefing). */
   const modalCovered = $derived(
@@ -646,7 +644,6 @@
   /** Anything that covers the board. While one does, Show board lifts it off the table and puts it back. */
   const covered = $derived(briefingOpen || modalCovered);
   $effect(() => {
-    const lived = !spectator || announce;
     const quiet =
       briefingOpen ||
       storyOpen ||
@@ -745,7 +742,6 @@
   $effect(() => {
     const shown = outcomeShown;
     const won = game?.outcome?.won ?? false;
-    const lived = !spectator || announce;
     untrack(() => {
       if (shown && !outcomeHeard && lived) gameAudio.outcome(won);
       outcomeHeard = game?.outcome != null && (shown || outcomeHeard);
@@ -805,7 +801,6 @@
   // Before anything draws the new state, so the board and the incident track never show what the show holds back.
   $effect.pre(() => {
     const next = world;
-    const lived = !spectator || announce;
     const phase = snap.phase;
     // The reading and its game-end summary cover the board too, so the population show waits until the table agrees
     // to leave the summary, and for an exposure the game's last move scratched open.
@@ -818,7 +813,6 @@
   });
   $effect(() => {
     const next = world;
-    const lived = !spectator || announce;
     const phase = snap.phase;
     const quiet =
       briefingOpen || storyOpen || revealing !== null || upkeepSummary !== null || recap !== null;
@@ -835,7 +829,6 @@
   const legacy = new LegacyShow();
   $effect.pre(() => {
     const next = world;
-    const lived = !spectator || announce;
     untrack(() => legacy.observe(next, lived));
   });
   $effect(() => () => legacy.stop());
@@ -864,7 +857,7 @@
       return spectator || (!solo && mine.length === 0);
     },
     get lived() {
-      return !spectator || announce;
+      return lived;
     },
     show,
     send,
@@ -980,7 +973,6 @@
   $effect(() => {
     const nextPlayer = campaign.stored.player;
     const nextInfection = campaign.stored.infection;
-    const lived = !spectator || announce;
     untrack(() => {
       const added: { id: CardId; pile: "player" | "infection" }[] = [
         ...nextPlayer

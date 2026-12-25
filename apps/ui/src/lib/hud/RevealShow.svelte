@@ -185,12 +185,8 @@
   let lastRevealCount = 0;
   $effect(() => {
     const count = reveal?.cards.length ?? 0;
-    if (reveal) {
-      if (count > lastRevealCount) sfxCardFlip();
-      lastRevealCount = count;
-    } else {
-      lastRevealCount = 0;
-    }
+    if (count > lastRevealCount) sfxCardFlip();
+    lastRevealCount = count;
   });
 
   $effect(() => {
@@ -385,13 +381,7 @@
           choosingKeep &&
           eligibleSet.has(id) &&
           (kept || pick.take === 1 || picked.length < pick.take)}
-        {@const showBeacon =
-          id !== null &&
-          mine &&
-          choosingKeep &&
-          eligibleSet.has(id) &&
-          !kept &&
-          (pick.take === 1 || picked.length < pick.take)}
+        {@const showBeacon = canPick && !kept}
         {@const dimmed =
           outcome !== null &&
           !kept &&

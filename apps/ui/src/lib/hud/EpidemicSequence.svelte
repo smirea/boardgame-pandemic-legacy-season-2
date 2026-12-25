@@ -27,7 +27,6 @@
   // It holds the table for the first step, then stands aside: the next two are taken at the turn desk, and the
   // city that is struck shows on the board.
   const docked = $derived(!increasing);
-  const increased = $derived(!increasing);
 
   const rates = pack.numbers.infectionRates;
   const currentAt = $derived(Math.min(game?.rateIndex ?? 0, rates.length - 1));
@@ -96,10 +95,10 @@
 
   type StepState = "pending" | "active" | "done";
   const increaseState = $derived<StepState>(
-    stage === "epidemicInfect" && !increased ? "active" : "done",
+    stage === "epidemicInfect" && !docked ? "active" : "done",
   );
   const infectState = $derived<StepState>(
-    stage === "epidemicInfect" ? (increased ? "active" : "pending") : "done",
+    stage === "epidemicInfect" ? (docked ? "active" : "pending") : "done",
   );
   const intensifyState = $derived<StepState>(stage === "intensify" ? "active" : "pending");
 </script>
@@ -133,7 +132,7 @@
           <div class="title-wrap">
             <strong>EPIDEMIC</strong>
             <span class="sub">
-              {#if stage === "epidemicInfect" && !increased}
+              {#if stage === "epidemicInfect" && !docked}
                 Step 1 of 3 · Increase
               {:else if stage === "epidemicInfect"}
                 {wearingOff ? "Step 2 of 3 · It's wearing off" : "Step 2 of 3 · Infect"}

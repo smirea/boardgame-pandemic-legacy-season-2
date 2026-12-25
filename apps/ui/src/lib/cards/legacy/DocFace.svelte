@@ -526,17 +526,10 @@
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean);
-      if (lines.length > 1 && DATE_HEAD.test(lines[0]!) && lines[0] === lines[0]!.toUpperCase()) {
-        out.push(lines.slice(1).join(" "));
-      } else if (
-        lines.length === 1 &&
-        DATE_HEAD.test(lines[0]!) &&
-        lines[0] === lines[0]!.toUpperCase()
-      ) {
-        continue;
-      } else {
+      // A part that opens on a date line prints without it, and one that is only that line not at all.
+      if (!DATE_HEAD.test(lines[0]!) || lines[0] !== lines[0]!.toUpperCase())
         out.push(lines.join("\n"));
-      }
+      else if (lines.length > 1) out.push(lines.slice(1).join(" "));
     }
     return out;
   });

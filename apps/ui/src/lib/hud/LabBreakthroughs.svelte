@@ -113,13 +113,8 @@
     const point = onspot;
     if (!open || !point) return;
     const spots = new Map<CityId, CitySpot>();
-    if (hovered) {
-      const entry = labs.find((lab) => lab.id === hovered);
-      if (entry?.cityId) spots.set(entry.cityId, { tone: "lab", label: null });
-    } else {
-      for (const entry of labs) {
-        if (entry.cityId) spots.set(entry.cityId, { tone: "lab", label: null });
-      }
+    for (const entry of hovered ? labs.filter((lab) => lab.id === hovered) : labs) {
+      if (entry.cityId) spots.set(entry.cityId, { tone: "lab", label: null });
     }
     point(spots.size ? spots : null);
     return () => point(null);

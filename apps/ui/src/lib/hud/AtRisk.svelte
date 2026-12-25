@@ -22,7 +22,6 @@
   const cities = $derived(infection.atRisk);
   /** More cities than this widen the slip, so a late game's whole list still fits the screen: it cannot be scrolled. */
   const LONG = 10;
-  const incidents = $derived(cities.filter((entry) => entry.outbreak).length);
   const outbreaks = $derived(
     new Set(cities.flatMap((entry) => (entry.outbreak ? [entry.city] : []))),
   );
@@ -99,7 +98,7 @@
   bind:open
 >
   {#snippet counter()}
-    <span class="risk" class:none={!cities.length} class:danger={incidents > 0}>
+    <span class="risk" class:none={!cities.length} class:danger={outbreaks.size > 0}>
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M8 1.6 15 14H1Z" />
         <path class="mark" d="M8 6v3.6M8 11.4v.4" />

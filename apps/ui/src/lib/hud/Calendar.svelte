@@ -53,6 +53,18 @@
   </i>
 {/snippet}
 
+<!-- A month as the board prints it: its two games either side of its name, and its objectives under it. -->
+{#snippet face(entry: (typeof months)[number])}
+  <span class="line">
+    {@render mark(entry.slots[0]!, "early")}
+    <span class="name">{entry.name.slice(0, 3)}</span>
+    {@render mark(entry.slots[1]!, "late")}
+  </span>
+  <span class="goals" data-required={entry.required}>
+    {#each { length: entry.required } as _, index (index)}<i></i>{/each}
+  </span>
+{/snippet}
+
 {#snippet month(entry: (typeof months)[number])}
   <li
     class="month"
@@ -66,14 +78,7 @@
       ...entry.attempts,
     ].join(". ")}
   >
-    <span class="line">
-      {@render mark(entry.slots[0]!, "early")}
-      <span class="name">{entry.name.slice(0, 3)}</span>
-      {@render mark(entry.slots[1]!, "late")}
-    </span>
-    <span class="goals" data-required={entry.required}>
-      {#each { length: entry.required } as _, index (index)}<i></i>{/each}
-    </span>
+    {@render face(entry)}
 
     <!-- The month's printed numbers: what the board says before any Legacy card adds to them. -->
     <div class="tip" role="tooltip" data-testid="calendar-tip">
@@ -119,14 +124,7 @@
   >
     {#if current}
       <span class="month current" data-month={current.month}>
-        <span class="line">
-          {@render mark(current.slots[0]!, "early")}
-          <span class="name">{current.name.slice(0, 3)}</span>
-          {@render mark(current.slots[1]!, "late")}
-        </span>
-        <span class="goals" data-required={current.required}>
-          {#each { length: current.required } as _, index (index)}<i></i>{/each}
-        </span>
+        {@render face(current)}
       </span>
     {:else}
       <span class="month current prologue"

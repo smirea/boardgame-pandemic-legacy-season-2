@@ -24,20 +24,19 @@
   $effect(() => {
     if (picked) return covers?.add(() => (picked = null));
   });
+
+  function closeScene() {
+    if (picked) picked = null;
+    else onclose();
+  }
 </script>
 
 {#if active}
   <StoryStage
     scene={active}
     delivered={campaign.sampleDelivered}
-    ondone={() => {
-      if (picked) picked = null;
-      else onclose();
-    }}
-    onclose={() => {
-      if (picked) picked = null;
-      else onclose();
-    }}
+    ondone={closeScene}
+    onclose={closeScene}
   />
 {:else}
   <section
